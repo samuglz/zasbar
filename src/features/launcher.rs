@@ -259,7 +259,7 @@ fn target(id: &str) -> Option<std::path::PathBuf> {
 
 /// Se puede ejecutar como administrador.
 fn runs(path: &Path) -> bool {
-    path.extension().and_then(|e| e.to_str()).is_some_and(|e| ["exe", "msi", "bat", "cmd"].iter().any(|x| e.eq_ignore_ascii_case(x)))
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| ["exe", "msi", "msc", "bat", "cmd"].iter().any(|x| e.eq_ignore_ascii_case(x)))
 }
 
 fn command(id: String, title: &str, glyph: char) -> Item {
@@ -324,7 +324,7 @@ mod tests {
         assert_eq!(favorite(COMMAND.into(), String::new()).unwrap().glyph, Some('\u{E77F}'));
         assert_eq!(known_command(">sistema2").unwrap().0, "Shut Down");
         assert!(favorite(r"*Z:\no\existe.txt".into(), "existe.txt".into()).is_none());
-        assert!(runs(Path::new("a.EXE")) && !runs(Path::new("a.txt")));
+        assert!(runs(Path::new("a.EXE")) && runs(Path::new("services.msc")) && !runs(Path::new("a.txt")));
     }
 
     #[test]

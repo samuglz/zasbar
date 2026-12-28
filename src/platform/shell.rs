@@ -58,6 +58,10 @@ pub fn open_app(id: &str) -> bool {
 
 /// El ejecutable de una app del menú Inicio. Las de la Store y los enlaces (juegos de Steam) no tienen.
 pub fn app_path(id: &str) -> Option<PathBuf> {
+    // Algunas (Android Studio) tienen la propia ruta como identificador.
+    if Path::new(id).is_absolute() && Path::new(id).is_file() {
+        return Some(id.into());
+    }
     let name = HSTRING::from(format!("shell:AppsFolder\\{id}"));
     let path = unsafe {
         // Si el hilo ya usa COM, no hace nada.
