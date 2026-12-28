@@ -16,6 +16,10 @@ impl Apps {
         Self { list: Mutex::default(), usage }
     }
 
+    pub fn title(&self, id: &str) -> Option<String> {
+        self.list.lock().unwrap().iter().find(|a| a.id == id).map(|a| a.title.clone())
+    }
+
     /// Lento (~1 s): llamar fuera del hilo de la interfaz.
     pub fn load(&self) {
         let apps = parse(&shell::start_apps());

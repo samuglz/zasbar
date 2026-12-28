@@ -1,7 +1,9 @@
 use super::{
+    actions::{self, action, MenuAction}, marks::Marks, usage::Usage,
     apps::Apps, calculator::Calculator, clipboard::Clipboard, emoji::Emojis, files::Files, i18n::tr, matching::Query, settings::Settings, system::Action, todo::Todo, Feature, Hint, Item, Outcome,
 };
-use std::sync::Arc;
+use crate::platform::shell;
+use std::{path::Path, sync::Arc};
 
 const MAX_RESULTS: usize = 8;
 /// Huecos que se guardan para archivos aunque sobren apps.
@@ -31,6 +33,9 @@ pub struct Launcher {
     pub emojis: Arc<Emojis>,
     pub todo: Arc<Todo>,
     pub settings: Arc<Settings>,
+    pub usage: Arc<Usage>,
+    pub favorites: Arc<Marks>,
+    pub hidden: Arc<Marks>,
 }
 
 impl Feature for Launcher {
@@ -84,7 +89,96 @@ impl Feature for Launcher {
                 icon: None,
             });
         }
-        merge(head, self.apps.search(query), files)
+        let mut apps = self.apps.search(query);
+        // Sin nada escrito, los favoritos van aparte y arriba.
+        let favorites: Vec<Item> = if query.is_empty() {
+            self.favorites.all().into_iter().filter_map(|(id, title)| favorite(id, title)).collect()
+        } else {
+            Vec::new()
+        };
+        for list in [&mut head, &mut apps, &mut files] {
+            list.retain(|i| !self.hidden.contains(&i.id) && !favorites.iter().any(|f| f.id == i.id));
+        }
+        favorites.into_iter().chain(merge(head, apps, files)).collect()
+    }
+
+    fn heading(&self, item: &Item, query: &str) -> Option<&'static str> {
+        if !query.is_empty() || self.favorites.all().is_empty() {
+            return None;
+        }
+        Some(if self.favorites.contains(&item.id) { tr("Favorites") } else { tr("Suggestions") })
+    }
+
+    fn actions(&self, id: &str) -> Vec<MenuAction> {
+        if id == INDEXING {
+            return Vec::new();
+        }
+        if id.starts_with(CALC) {
+            return vec![actions::open(tr("Copy result"))];
+        }
+        let mut list = vec![actions::open(tr("Open"))];
+        let command = id.starts_with('>');
+        let file = id.strip_prefix(FILE);
+        if !command {
+            let path = target(id);
+            if path.as_deref().is_some_and(runs) {
+                list.push(action(0, "admin", tr("Run as administrator"), "Ctrl Shift ↵"));
+            }
+            if path.is_some() {
+                list.push(action(0, "reveal", tr("Show in Explorer"), ""));
+            }
+        }
+        let favorite = if self.favorites.contains(id) { tr("Remove from favorites") } else { tr("Add to favorites") };
+        list.push(action(1, "favorite", favorite, "Ctrl Shift F"));
+        if !command {
+            if target(id).is_some() {
+                list.push(action(2, "copy_path", tr("Copy path"), "Ctrl Alt C"));
+            }
+            list.push(action(2, "copy_name", tr("Copy name"), "Alt Shift C"));
+            list.push(action(3, "forget", tr("Reset ranking"), ""));
+        } else {
+            list.push(action(3, "configure", tr("Configure"), "Ctrl Shift ,"));
+        }
+        list.push(MenuAction { danger: true, confirm: Some(tr("Hide it from the results?")), ..action(4, "hide", tr("Hide from results"), "") });
+        if !command && file.is_none() {
+            list.push(MenuAction { danger: true, ..action(4, "uninstall", tr("Uninstall…"), "") });
+        }
+        list
+    }
+
+    fn act(&self, id: &str, key: &str) -> Outcome {
+        let done = |ok: bool| if ok { Outcome::Close } else { Outcome::Stay };
+        match key {
+            "admin" => done(target(id).is_some_and(|p| shell::run_as_admin(&p))),
+            "reveal" => done(target(id).is_some_and(|p| shell::reveal(&p))),
+            "copy_path" => target(id).map_or(Outcome::Stay, |p| actions::copy(&p.display().to_string())),
+            "copy_name" => actions::copy(&self.title(id)),
+            "favorite" => {
+                if self.favorites.contains(id) {
+                    self.favorites.remove(id);
+                } else {
+                    self.favorites.add(id, &self.title(id));
+                }
+                Outcome::Refresh { clear: false }
+            }
+            "forget" => {
+                self.usage.forget(id.strip_prefix(FILE).unwrap_or(id));
+                Outcome::Refresh { clear: false }
+            }
+            "hide" => {
+                self.hidden.add(id, &self.title(id));
+                self.favorites.remove(id);
+                Outcome::Refresh { clear: false }
+            }
+            "uninstall" => done(shell::open_uri("ms-settings:appsfeatures")),
+            "configure" => Outcome::Configure(match id {
+                COMMAND => 3,
+                EMOJIS_ID => 4,
+                TODO_ID => 7,
+                _ => 6,
+            }),
+            _ => Outcome::Stay,
+        }
     }
 
     fn run(&self, id: &str) -> Outcome {
@@ -111,6 +205,61 @@ impl Feature for Launcher {
             self.apps.run(id)
         }
     }
+}
+
+impl Launcher {
+    /// El nombre de un resultado a partir de su id.
+    fn title(&self, id: &str) -> String {
+        if let Some(path) = id.strip_prefix(FILE) {
+            return Path::new(path).file_name().map_or_else(|| path.into(), |n| n.to_string_lossy().into_owned());
+        }
+        if let Some((_, title)) = self.favorites.all().into_iter().find(|(i, _)| i == id) {
+            return title;
+        }
+        // La lista de comandos o de apps, según el caso.
+        match known_command(id) {
+            Some((name, _)) => tr(name).into(),
+            None => self.apps.title(id).unwrap_or_else(|| id.into()),
+        }
+    }
+}
+
+/// Nombre en inglés y símbolo de un comando.
+fn known_command(id: &str) -> Option<(&'static str, char)> {
+    match id {
+        COMMAND => Some((HISTORY, '\u{E77F}')),
+        EMOJIS_ID => Some((EMOJIS, '\u{E76E}')),
+        TODO_ID => Some((TODO, '\u{E9D5}')),
+        _ => {
+            let action = Action::ALL.get(id.strip_prefix(SYSTEM)?.parse::<usize>().ok()?)?;
+            Some((action.name(), action.glyph()))
+        }
+    }
+}
+
+/// La fila de un favorito; `None` si era un archivo que ya no está.
+fn favorite(id: String, title: String) -> Option<Item> {
+    if let Some((name, glyph)) = known_command(&id) {
+        return Some(command(id, tr(name), glyph));
+    }
+    let (detail, icon) = match id.strip_prefix(FILE) {
+        Some(path) => (Path::new(path).parent()?.display().to_string(), Path::new(path).exists().then(|| path.to_string())?),
+        None => (String::new(), format!("shell:AppsFolder\\{id}")),
+    };
+    Some(Item { glyph: None, done: None, id, title, detail, code: String::new(), expression: None, icon: Some(icon) })
+}
+
+/// El archivo que hay detrás de un resultado, si lo hay.
+fn target(id: &str) -> Option<std::path::PathBuf> {
+    match id.strip_prefix(FILE) {
+        Some(path) => Some(path.into()),
+        None => shell::app_path(id),
+    }
+}
+
+/// Se puede ejecutar como administrador.
+fn runs(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| ["exe", "msi", "bat", "cmd"].iter().any(|x| e.eq_ignore_ascii_case(x)))
 }
 
 fn command(id: String, title: &str, glyph: char) -> Item {
@@ -168,6 +317,14 @@ mod tests {
         assert!(!starts_command("s", "Shut Down"));
         assert!(!starts_command("std", "Shut Down"));
         assert!(!starts_command("", "Restart"));
+    }
+
+    #[test]
+    fn reconoce_comandos_favoritos_y_ejecutables() {
+        assert_eq!(favorite(COMMAND.into(), String::new()).unwrap().glyph, Some('\u{E77F}'));
+        assert_eq!(known_command(">sistema2").unwrap().0, "Shut Down");
+        assert!(favorite(r"*Z:\no\existe.txt".into(), "existe.txt".into()).is_none());
+        assert!(runs(Path::new("a.EXE")) && !runs(Path::new("a.txt")));
     }
 
     #[test]

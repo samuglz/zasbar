@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     features::{
-        clipboard::Clipboard, files::Files, i18n::{self, tr}, settings::{pixels, Settings, Values}, system::Action, todo::Todo, usage::Usage,
+        clipboard::Clipboard, files::Files, i18n::{self, tr}, settings::{pixels, Settings, Values}, system::Action, todo::Todo, usage::Usage, marks::Marks,
     },
     platform::{appearance, autostart, dialog, keyboard::{self, Chord}, locale},
 };
@@ -22,6 +22,7 @@ pub struct Services {
     pub files: Arc<Files>,
     pub usage: Arc<Usage>,
     pub todo: Arc<Todo>,
+    pub hidden: Arc<Marks>,
 }
 
 fn show_folders(ui: &Ui, folders: &[PathBuf]) {
@@ -98,6 +99,8 @@ fn load(ui: &Ui, services: &Services) {
         [tr("Primary screen"), tr("Screen with the mouse"), tr("Screen with the active window")].into_iter().map(Into::into).collect();
     state.set_screens(ModelRc::new(VecModel::from(screens)));
     state.set_screen(SCREENS.iter().position(|&s| s == values.screen).unwrap_or(0) as i32);
+    let hidden: Vec<SharedString> = services.hidden.all().into_iter().map(|(_, title)| title.into()).collect();
+    state.set_hidden(ModelRc::new(VecModel::from(hidden)));
     let modes: Vec<SharedString> = [tr("Expanded"), tr("Compact")].into_iter().map(Into::into).collect();
     state.set_window_modes(ModelRc::new(VecModel::from(modes)));
     state.set_window_mode(i32::from(values.compact));
@@ -301,6 +304,15 @@ pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
         apply_theme(&ui, &s.settings);
         // La lista que tenía el foco desaparece: se devuelve a la ventana.
         ui.invoke_focus_keys();
+        load(&ui, &s);
+    });
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    state.on_unhide(move |n| {
+        let Some(ui) = weak.upgrade() else { return };
+        if let Some((id, _)) = s.hidden.all().get(n as usize) {
+            s.hidden.remove(id);
+        }
         load(&ui, &s);
     });
 

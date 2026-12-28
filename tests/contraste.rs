@@ -38,12 +38,12 @@ fn theme(light: bool) -> HashMap<&'static str, [f64; 4]> {
 fn los_dos_temas_se_leen() {
     for light in [false, true] {
         let t = theme(light);
-        assert_eq!(t.len(), 10, "colores sin las dos versiones");
+        assert_eq!(t.len(), 11, "colores sin las dos versiones");
         let background = t["background"];
         let selected = over(t["selected"], background);
         // Fondo, ratón encima, fila elegida y recuadro dentro de la fila elegida.
         let backs = [background, over(t["hover"], background), selected, over(t["selected"], selected)];
-        for name in ["text", "muted", "warning"] {
+        for name in ["text", "muted", "warning", "danger-text"] {
             for (n, back) in backs.into_iter().enumerate() {
                 let r = ratio(t[name], back);
                 assert!(r >= 4.5, "claro={light}: {name} sobre el fondo {n} da {r:.2}");

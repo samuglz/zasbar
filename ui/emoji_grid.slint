@@ -21,6 +21,7 @@ export component EmojiGrid inherits Rectangle {
     in property <length> cell-side;
     in property <int> selected;
     callback activated(int);
+    callback menu(int);
     clip: true;
 
     // Deja a la vista la línea de la selección (con su cabecera si es la primera).
@@ -115,6 +116,9 @@ export component EmojiGrid inherits Rectangle {
                             }
                         }
                         clicked => { root.activated(line.first + n); }
+                        pointer-event(e) => {
+                            if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) { root.menu(line.first + n); }
+                        }
                     }
                 }
             }

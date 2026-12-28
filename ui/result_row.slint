@@ -14,6 +14,7 @@ export struct Row {
     task: bool,
     done: bool,
     section: bool,
+    heading: string,
     // Altura a la que empieza, contando los títulos de encima.
     top: length,
 }
@@ -22,6 +23,7 @@ export component ResultRow inherits Rectangle {
     in property <Row> entry;
     in property <bool> selected;
     callback activated();
+    callback menu();
 
     height: Theme.row-height;
     border-radius: Theme.radius;
@@ -97,5 +99,8 @@ export component ResultRow inherits Rectangle {
     }
     touch := TouchArea {
         clicked => { root.activated(); }
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) { root.menu(); }
+        }
     }
 }

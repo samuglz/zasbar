@@ -1,6 +1,6 @@
 //! Emojis y símbolos, con nombres en varios idiomas.
 
-use super::{i18n::{self, tr}, matching::Query, settings::Settings, usage::Usage, Feature, Hint, Item, Outcome};
+use super::{actions::{self, MenuAction}, i18n::{self, tr}, matching::Query, settings::Settings, usage::Usage, Feature, Hint, Item, Outcome};
 use std::{
     cmp::Reverse,
     sync::{
@@ -173,6 +173,23 @@ impl Feature for Emojis {
             items.extend(rest.iter().map(|e| self.item(e, tr(CATEGORIES[e.category]), tone)));
         }
         items
+    }
+
+    fn actions(&self, id: &str) -> Vec<MenuAction> {
+        let mut list = vec![actions::open(tr("Paste")), actions::action(1, "copy", tr("Copy"), "")];
+        if all().any(|e| e.glyph == id && !e.codes.is_empty()) {
+            list.push(actions::action(1, "copy_code", tr("Copy :code:"), ""));
+        }
+        list
+    }
+
+    fn act(&self, id: &str, key: &str) -> Outcome {
+        let Some(e) = all().find(|e| e.glyph == id) else { return Outcome::Stay };
+        match key {
+            "copy" => actions::copy(toned(e.glyph, e.tones, self.settings.get().emoji_tone)),
+            "copy_code" => e.codes.split(' ').next().map_or(Outcome::Stay, |c| actions::copy(&format!(":{c}:"))),
+            _ => Outcome::Stay,
+        }
     }
 
     fn run(&self, id: &str) -> Outcome {

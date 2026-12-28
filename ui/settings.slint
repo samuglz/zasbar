@@ -31,6 +31,7 @@ export global SettingsState {
     in property <int> screen;
     in property <[string]> window-modes;
     in property <int> window-mode;
+    in property <[string]> hidden;
     in property <Shortcut> emoji-shortcut;
     in property <Shortcut> microphone-shortcut;
     in property <Shortcut> speakers-shortcut;
@@ -50,6 +51,7 @@ export global SettingsState {
     callback choose-theme(int);
     callback choose-screen(int);
     callback choose-window-mode(int);
+    callback unhide(int);
     callback record(int);
     callback add-folder();
     callback remove-folder(int);
@@ -130,6 +132,11 @@ export component SettingsPage inherits Rectangle {
                             title: @tr("Learned order");
                             note: @tr("What you open most comes first");
                             ConfirmButton { action: @tr("Forget"); question: @tr("Forget the learned order?"); key: "usage"; }
+                        }
+                        if SettingsState.hidden.length > 0: Text { height: 30px; text: @tr("Hidden from results"); color: Theme.muted; font-size: 12px; vertical-alignment: bottom; }
+                        for name[i] in SettingsState.hidden: SettingRow {
+                            title: name;
+                            Button { text: @tr("Show again"); clicked => { SettingsState.unhide(i); } }
                         }
                     }
 

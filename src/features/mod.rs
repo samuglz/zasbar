@@ -1,3 +1,4 @@
+pub mod actions;
 pub mod apps;
 pub mod calculator;
 pub mod clipboard;
@@ -6,6 +7,7 @@ pub mod files;
 pub mod grid;
 pub mod i18n;
 pub mod launcher;
+pub mod marks;
 mod matching;
 pub mod settings;
 pub mod system;
@@ -94,6 +96,8 @@ pub enum Outcome {
     Refresh { clear: bool },
     /// Cerrar y mostrar un aviso flotante.
     Notify(Notice),
+    /// Abrir la configuración por ese apartado.
+    Configure(i32),
     /// Preguntar antes de hacerlo.
     Confirm(system::Action),
     /// Seguir en la ventana con otra utilidad.
@@ -134,7 +138,18 @@ pub trait Feature: Send + Sync {
     fn hints(&self) -> Vec<Hint>;
     fn search(&self, query: &str) -> Vec<Item>;
     fn run(&self, id: &str) -> Outcome;
-    fn remove(&self, _id: &str) {}
+    /// Entradas del menú de un resultado; la primera, lo que hace Enter.
+    fn actions(&self, _id: &str) -> Vec<actions::MenuAction> {
+        Vec::new()
+    }
+    /// Cualquier entrada del menú que no sea `open`.
+    fn act(&self, _id: &str, _key: &str) -> Outcome {
+        Outcome::Stay
+    }
+    /// Título del grupo al que pertenece un resultado, si la lista va por grupos.
+    fn heading(&self, _item: &Item, _query: &str) -> Option<&'static str> {
+        None
+    }
     /// Se llama cada vez que se abre la ventana.
     fn opened(&self) {}
     /// Sin nada escrito solo se ve la barra de búsqueda.

@@ -410,3 +410,72 @@ msgstr "Expandido"
 
 msgid "Compact"
 msgstr "Compacto"
+
+msgid "Actions"
+msgstr "Acciones"
+
+msgid "Search actions…"
+msgstr "Buscar acciones…"
+
+msgid "Run as administrator"
+msgstr "Ejecutar como administrador"
+
+msgid "Show in Explorer"
+msgstr "Mostrar en el Explorador"
+
+msgid "Add to favorites"
+msgstr "Añadir a favoritos"
+
+msgid "Remove from favorites"
+msgstr "Quitar de favoritos"
+
+msgid "Copy path"
+msgstr "Copiar ruta"
+
+msgid "Copy name"
+msgstr "Copiar nombre"
+
+msgid "Reset ranking"
+msgstr "Olvidar orden"
+
+msgid "Configure"
+msgstr "Configurar"
+
+msgid "Hide from results"
+msgstr "Ocultar de los resultados"
+
+msgid "Hide it from the results?"
+msgstr "¿Ocultarlo de los resultados?"
+
+msgid "Uninstall…"
+msgstr "Desinstalar…"
+
+msgid "Favorites"
+msgstr "Favoritos"
+
+msgid "Suggestions"
+msgstr "Sugerencias"
+
+msgid "Copy :code:"
+msgstr "Copiar :código:"
+
+msgid "Copied"
+msgstr "Copiado"
+
+msgid "Delete this text from the history?"
+msgstr "¿Borrar este texto del historial?"
+
+msgid "Delete this task?"
+msgstr "¿Borrar esta tarea?"
+
+msgid "Add task"
+msgstr "Añadir tarea"
+
+msgid "Check or uncheck"
+msgstr "Marcar o desmarcar"
+
+msgid "Hidden from results"
+msgstr "Ocultos de los resultados"
+
+msgid "Show again"
+msgstr "Volver a mostrar"

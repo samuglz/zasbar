@@ -1,5 +1,5 @@
 use super::i18n::tr;
-use super::{data_file, read_data, write_data, Feature, Hint, Item, Outcome};
+use super::{actions::{self, MenuAction}, data_file, read_data, write_data, Feature, Hint, Item, Outcome};
 use crate::platform::clipboard;
 use std::{
     path::PathBuf,
@@ -85,10 +85,25 @@ impl Feature for Clipboard {
         }
     }
 
-    fn remove(&self, id: &str) {
-        let mut entries = self.entries.lock().unwrap();
-        entries.retain(|e| e != id);
-        self.save(&entries);
+    fn actions(&self, _id: &str) -> Vec<MenuAction> {
+        vec![
+            actions::open(tr("Paste")),
+            actions::action(1, "copy", tr("Copy"), ""),
+            actions::delete(tr("Delete this text from the history?")),
+        ]
+    }
+
+    fn act(&self, id: &str, key: &str) -> Outcome {
+        match key {
+            "copy" => actions::copy(id),
+            "delete" => {
+                let mut entries = self.entries.lock().unwrap();
+                entries.retain(|e| e != id);
+                self.save(&entries);
+                Outcome::Refresh { clear: false }
+            }
+            _ => Outcome::Stay,
+        }
     }
 }
 

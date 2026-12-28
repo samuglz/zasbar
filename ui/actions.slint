@@ -1,0 +1,141 @@
+import { Theme } from "theme.slint";
+import { Keycap } from "key_hints.slint";
+
+export struct ActionRow {
+    label: string,
+    keys: [string],
+    danger: bool,
+    // Raya encima: empieza otro grupo.
+    line: bool,
+    // Altura a la que empieza, contando las rayas.
+    top: length,
+}
+
+// El menú `Ctrl+K` del resultado elegido. Lo rellena `app`.
+export global Actions {
+    in-out property <bool> open;
+    in-out property <string> title;
+    in-out property <[ActionRow]> rows;
+    in-out property <int> chosen;
+    in-out property <length> height;
+    callback search(string);
+    callback run(int);
+}
+
+export component ActionsMenu inherits Rectangle {
+    callback dismissed();
+
+    TouchArea {
+        clicked => { root.dismissed(); }
+    }
+
+    public function reveal() {
+        if (Actions.chosen >= Actions.rows.length) { return; }
+        let top = Actions.rows[Actions.chosen].top;
+        if (top < -list.content-y) { list.content-y = -top; }
+        if (top + 41px > list.height - list.content-y) { list.content-y = min(0px, list.height - top - 41px); }
+    }
+    property <int> chosen: Actions.chosen;
+    changed chosen => { root.reveal(); }
+
+    Rectangle {
+        width: 340px;
+        height: 30px + list.height + 40px + 2px;
+        x: parent.width - self.width - 8px;
+        y: parent.height - self.height - 38px;
+        background: Theme.background;
+        border-width: 1px;
+        border-color: Theme.border;
+        border-radius: 10px;
+        clip: true;
+        TouchArea { }
+
+        Text {
+            x: 14px;
+            y: 1px;
+            width: parent.width - 28px;
+            height: 30px;
+            text: Actions.title;
+            color: Theme.muted;
+            font-size: 12px;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+        list := Flickable {
+            y: 31px;
+            height: max(36px, min(Actions.height, root.height - 38px - 30px - 40px - 8px));
+            content-height: max(self.height, Actions.height);
+
+            if Actions.rows.length == 0: Text {
+                height: 36px;
+                width: parent.width;
+                text: @tr("No results");
+                color: Theme.muted;
+                font-size: 12px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            for row[i] in Actions.rows: Rectangle {
+                y: row.top;
+                height: row.line ? 41px : 32px;
+                width: parent.width;
+                if row.line: Rectangle { y: 4px; height: 1px; background: Theme.divider; }
+                Rectangle {
+                    x: 6px;
+                    y: row.line ? 9px : 0px;
+                    width: parent.width - 12px;
+                    height: 32px;
+                    border-radius: 6px;
+                    background: i == Actions.chosen ? Theme.selected : touch.has-hover ? Theme.hover : transparent;
+                    accessible-role: button;
+                    accessible-label: row.label;
+                    accessible-action-default => { Actions.run(i); }
+                    Text {
+                        x: 8px;
+                        height: 100%;
+                        text: row.label;
+                        color: row.danger ? Theme.danger-text : Theme.text;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                    }
+                    HorizontalLayout {
+                        x: parent.width - self.preferred-width - 4px;
+                        width: self.preferred-width;
+                        height: parent.height;
+                        spacing: 4px;
+                        for key in row.keys: VerticalLayout {
+                            alignment: center;
+                            Keycap { text: key; }
+                        }
+                    }
+                    touch := TouchArea { clicked => { Actions.run(i); } }
+                }
+            }
+        }
+        Rectangle { y: parent.height - 40px; height: 1px; background: Theme.divider; }
+        if input.text == "": Text {
+            x: 14px;
+            y: parent.height - 39px;
+            height: 38px;
+            text: @tr("Search actions…");
+            color: Theme.muted;
+            font-size: 13px;
+            vertical-alignment: center;
+        }
+        input := TextInput {
+            x: 14px;
+            y: parent.height - 39px;
+            width: parent.width - 28px;
+            height: 38px;
+            color: Theme.text;
+            font-size: 13px;
+            selection-background-color: Theme.accent;
+            selection-foreground-color: white;
+            vertical-alignment: center;
+            single-line: true;
+            accessible-label: @tr("Search actions…");
+            init => { self.focus(); }
+            edited => { Actions.search(self.text); }
+        }
+    }
+}

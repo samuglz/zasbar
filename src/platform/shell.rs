@@ -3,7 +3,10 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
-use windows::Win32::UI::Shell::*;
+use windows::{
+    core::{w, HSTRING, PCWSTR},
+    Win32::{Storage::EnhancedStorage::PKEY_Link_TargetParsingPath, System::Com::{CoInitializeEx, CoTaskMemFree, COINIT_APARTMENTTHREADED}, UI::Shell::*, UI::WindowsAndMessaging::SW_SHOWNORMAL},
+};
 
 /// La carpeta del usuario actual.
 pub fn user_profile() -> Option<PathBuf> {
@@ -53,3 +56,39 @@ pub fn open_app(id: &str) -> bool {
         .is_ok()
 }
 
+/// El ejecutable de una app del menú Inicio. Las de la Store y los enlaces (juegos de Steam) no tienen.
+pub fn app_path(id: &str) -> Option<PathBuf> {
+    let name = HSTRING::from(format!("shell:AppsFolder\\{id}"));
+    let path = unsafe {
+        // Si el hilo ya usa COM, no hace nada.
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let item: IShellItem2 = SHCreateItemFromParsingName(&name, None).ok()?;
+        let raw = item.GetString(&PKEY_Link_TargetParsingPath).ok()?;
+        let path = raw.to_string().ok();
+        CoTaskMemFree(Some(raw.as_ptr().cast()));
+        PathBuf::from(path?)
+    };
+    path.is_file().then_some(path)
+}
+
+/// Windows pide permiso (UAC) antes de abrirlo.
+pub fn run_as_admin(path: &Path) -> bool {
+    let file = HSTRING::from(path.as_os_str());
+    let folder = HSTRING::from(path.parent().map(Path::as_os_str).unwrap_or_default());
+    let result = unsafe { ShellExecuteW(None, w!("runas"), &file, PCWSTR::null(), &folder, SW_SHOWNORMAL) };
+    // Por herencia de Windows 3.1, más de 32 es que ha ido bien.
+    result.0 as usize > 32
+}
+
+/// Abre la carpeta que lo contiene, con él seleccionado.
+pub fn reveal(path: &Path) -> bool {
+    Command::new("explorer.exe")
+        .raw_arg(format!("/select,\"{}\"", path.display()))
+        .spawn()
+        .is_ok()
+}
+
+/// Una página del sistema, como `ms-settings:…`.
+pub fn open_uri(uri: &str) -> bool {
+    Command::new("explorer.exe").arg(uri).spawn().is_ok()
+}

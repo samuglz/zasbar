@@ -5,7 +5,8 @@ teclado sin gastar memoria de más y sin depender de programas externos.
 
 ## Qué hace
 
-- Buscar y abrir aplicaciones y archivos
+- Buscar y abrir aplicaciones y archivos, con favoritos
+- Menú de acciones (`Ctrl+K` o botón derecho): administrador, Explorador, copiar ruta, ocultar…
 - Calculadora y conversor de px, rem y em
 - Historial del portapapeles
 - Emojis y símbolos

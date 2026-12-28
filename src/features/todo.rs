@@ -1,7 +1,7 @@
 //! Lista de tareas, en `tareas.txt` (una por línea: `1` hecha o `0` pendiente, y el texto).
 
 use super::i18n::tr;
-use super::{data_file, read_data, write_data, Feature, Hint, Item, Outcome};
+use super::{actions::{self, MenuAction}, data_file, read_data, write_data, Feature, Hint, Item, Outcome};
 use std::{path::PathBuf, sync::Mutex};
 
 #[derive(Debug, PartialEq)]
@@ -83,14 +83,25 @@ impl Feature for Todo {
         Outcome::Refresh { clear: false }
     }
 
-    fn remove(&self, id: &str) {
-        if let Some(n) = number(id) {
-            self.change(|tasks| {
-                if n < tasks.len() {
-                    tasks.remove(n);
-                }
-            });
+    fn actions(&self, id: &str) -> Vec<MenuAction> {
+        if number(id).is_none() {
+            return vec![actions::open(tr("Add task"))];
         }
+        vec![actions::open(tr("Check or uncheck")), actions::delete(tr("Delete this task?"))]
+    }
+
+    fn act(&self, id: &str, key: &str) -> Outcome {
+        let Some(n) = number(id).filter(|_| key == "delete") else { return Outcome::Stay };
+        self.change(|tasks| {
+            if n < tasks.len() {
+                tasks.remove(n);
+            }
+        });
+        Outcome::Refresh { clear: false }
+    }
+
+    fn heading(&self, item: &Item, _query: &str) -> Option<&'static str> {
+        item.done.map(|done| if done { tr("Completed") } else { tr("To do") })
     }
 }
 
@@ -134,8 +145,8 @@ mod tests {
 
         todo.clear_done();
         assert_eq!(titles(""), [("pan".into(), false)]);
-        todo.remove("t0");
-        todo.remove("t9");
+        todo.act("t0", "delete");
+        todo.act("t9", "delete");
         assert!(titles("").is_empty());
     }
 }

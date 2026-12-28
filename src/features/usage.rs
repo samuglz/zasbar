@@ -26,6 +26,14 @@ impl Usage {
         }
     }
 
+    pub fn forget(&self, id: &str) {
+        let mut counts = self.counts.lock().unwrap();
+        counts.remove(id);
+        if let Some(file) = &self.file {
+            write_data(file, &serialize(&counts));
+        }
+    }
+
     pub fn clear(&self) {
         let mut counts = self.counts.lock().unwrap();
         counts.clear();

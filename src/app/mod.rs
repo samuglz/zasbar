@@ -1,5 +1,7 @@
 //! Único módulo que conoce a la vez la interfaz, las utilidades y Windows.
 
+use crate::features::actions::{MenuAction, OPEN};
+use crate::features::marks::Marks;
 use crate::features::system::Action;
 use crate::{
     features::{apps::Apps, clipboard::Clipboard, emoji::Emojis, files::Files, grid, launcher::Launcher, settings::Settings, todo::Todo, usage::Usage, Feature, Item, Notice, Outcome},
@@ -25,6 +27,11 @@ slint::include_modules!();
 /// Estado que vive en el hilo de la interfaz.
 #[derive(Default)]
 struct View {
+    /// El menú abierto: sobre qué resultado, sus acciones y cuáles quedan tras filtrar.
+    menu: RefCell<(String, Vec<MenuAction>)>,
+    menu_shown: RefCell<Vec<usize>>,
+    /// La acción que espera a que se confirme.
+    pending: RefCell<Option<(String, &'static str)>>,
     /// Lo que se está mostrando, en el mismo orden que las filas.
     items: RefCell<Vec<Item>>,
     // shortcut: el icono se carga al mostrarlo por primera vez, en el hilo de la interfaz;
@@ -100,15 +107,17 @@ fn refresh(ui: &Ui) {
         return;
     }
     let (mut top, mut group) = (0.0, None);
+    let query = ui.get_query();
     let rows: Vec<Row> = items
         .iter()
         .map(|i| {
-            let section = i.done.is_some() && i.done != group;
-            group = i.done;
+            let heading = feature.heading(i, &query);
+            let section = heading.is_some() && heading != group;
+            group = heading;
             let start = top;
             top += ROW_HEIGHT + if section { SECTION_HEIGHT } else { 0.0 };
             let (from, to) = i.detail.split_once('|').unwrap_or_default();
-            Row { glyph: i.glyph.map(String::from).unwrap_or_default().into(), task: i.done.is_some(), done: i.done == Some(true), section, top: start, from: from.into(), to: to.into(), title: i.title.as_str().into(), detail: i.detail.as_str().into(), expression: i.expression.as_deref().unwrap_or_default().into(), icon: i.icon.as_deref().map(icon).unwrap_or_default() }
+            Row { glyph: i.glyph.map(String::from).unwrap_or_default().into(), task: i.done.is_some(), done: i.done == Some(true), section, heading: heading.unwrap_or_default().into(), top: start, from: from.into(), to: to.into(), title: i.title.as_str().into(), detail: i.detail.as_str().into(), expression: i.expression.as_deref().unwrap_or_default().into(), icon: i.icon.as_deref().map(icon).unwrap_or_default() }
         })
         .collect();
     *view().items.borrow_mut() = items;
@@ -222,6 +231,120 @@ fn ask(ui: &Ui, action: Action, close_window: bool) {
     dialog.set_open(true);
 }
 
+/// Hace lo que la utilidad haya decidido.
+fn apply(ui: &Ui, outcome: Outcome) {
+    let mut typed = None;
+    let paste = match outcome {
+        Outcome::Stay => return,
+        Outcome::Switch(next) => return show(ui, next),
+        Outcome::Confirm(action) => return ask(ui, action, false),
+        Outcome::Configure(tab) => {
+            let services = view().settings.borrow().clone();
+            if let Some(services) = services {
+                settings::open(ui, &services);
+                ui.global::<SettingsState>().set_tab(tab);
+                ui.invoke_focus_keys();
+            }
+            return;
+        }
+        Outcome::Refresh { clear } => {
+            if clear {
+                ui.set_query(SharedString::default());
+                ui.set_selected(0);
+            }
+            refresh(ui);
+            ui.set_selected(ui.get_selected().min(view().items.borrow().len() as i32 - 1).max(0));
+            return ui.invoke_reveal();
+        }
+        Outcome::Close => false,
+        Outcome::Notify(notice) => {
+            notify(ui, notice);
+            false
+        }
+        Outcome::Paste => true,
+        Outcome::Type(text) => {
+            typed = Some(text);
+            true
+        }
+    };
+    hide(ui);
+    if paste {
+        let previous = view().previous.get();
+        // Da tiempo a que la ventana termine de ocultarse.
+        slint::Timer::single_shot(Duration::from_millis(60), move || match typed {
+            Some(text) => window::type_into(previous, &text),
+            None => window::paste_into(previous),
+        });
+    }
+}
+
+/// Las acciones del resultado `n`, en un menú. Devuelve si hay alguna.
+fn load_menu(ui: &Ui, n: i32) -> bool {
+    let (Some(feature), Some(id)) = (current(), selected_id(n)) else { return false };
+    let actions = feature.actions(&id);
+    if actions.is_empty() {
+        return false;
+    }
+    let title = view().items.borrow().get(n as usize).map(|i| i.title.clone()).unwrap_or_default();
+    ui.global::<Actions>().set_title(title.into());
+    *view().menu.borrow_mut() = (id, actions);
+    true
+}
+
+/// Las que coinciden con lo escrito en su buscador.
+fn fill_menu(ui: &Ui, query: &str) {
+    let query = query.trim().to_lowercase();
+    let view = view();
+    let menu = view.menu.borrow();
+    let shown: Vec<usize> = (0..menu.1.len()).filter(|&n| menu.1[n].label.to_lowercase().contains(&query)).collect();
+    let (mut top, mut group) = (0.0, None);
+    let rows: Vec<ActionRow> = shown
+        .iter()
+        .map(|&n| {
+            let a = &menu.1[n];
+            let line = group.is_some_and(|g| g != a.group);
+            group = Some(a.group);
+            let start = top;
+            top += if line { 41.0 } else { 32.0 };
+            let keys = a.keys.split(' ').filter(|k| !k.is_empty()).map(SharedString::from);
+            ActionRow { label: a.label.into(), keys: ModelRc::new(VecModel::from_iter(keys)), danger: a.danger, line, top: start }
+        })
+        .collect();
+    let state = ui.global::<Actions>();
+    state.set_rows(ModelRc::new(VecModel::from(rows)));
+    state.set_height(top);
+    state.set_chosen(0);
+    drop(menu);
+    *view.menu_shown.borrow_mut() = shown;
+}
+
+/// Ejecuta una acción del menú cargado, preguntando antes si hace falta.
+fn choose(ui: &Ui, key: &str) {
+    ui.global::<Actions>().set_open(false);
+    let view = view();
+    let menu = view.menu.borrow();
+    let id = menu.0.clone();
+    let Some(action) = menu.1.iter().find(|a| a.key == key) else { return };
+    let (key, label, danger, confirm) = (action.key, action.label, action.danger, action.confirm);
+    drop(menu);
+    let Some(question) = confirm else { return perform(ui, &id, key) };
+    *view.pending.borrow_mut() = Some((id, key));
+    let dialog = ui.global::<Dialog>();
+    dialog.set_title(question.into());
+    dialog.set_message(SharedString::default());
+    dialog.set_action(label.into());
+    dialog.set_danger(danger);
+    dialog.set_key("menu".into());
+    dialog.set_close_window(false);
+    dialog.set_choice(0);
+    dialog.set_open(true);
+}
+
+fn perform(ui: &Ui, id: &str, key: &str) {
+    let Some(feature) = current() else { return };
+    apply(ui, if key == OPEN { feature.run(id) } else { feature.act(id, key) });
+}
+
 fn selected_id(n: i32) -> Option<String> {
     view().items.borrow().get(n as usize).map(|i| i.id.clone())
 }
@@ -236,6 +359,7 @@ fn end_recording(ui: &Ui) {
 
 fn hide(ui: &Ui) {
     end_recording(ui);
+    ui.global::<Actions>().set_open(false);
     ui.global::<Dialog>().set_open(false);
     view().focus_watch.stop();
     let _ = ui.window().hide();
@@ -351,42 +475,42 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let weak = ui.as_weak();
     ui.on_launch(move |n| {
         let (Some(ui), Some(feature)) = (weak.upgrade(), current()) else { return };
-        let Some(id) = selected_id(n) else { return };
-        let mut typed = None;
-        let paste = match feature.run(&id) {
-            Outcome::Stay => return,
-            Outcome::Switch(next) => return show(&ui, next),
-            Outcome::Confirm(action) => return ask(&ui, action, false),
-            Outcome::Refresh { clear } => {
-                if clear {
-                    ui.set_query(SharedString::default());
-                    ui.set_selected(0);
-                }
-                refresh(&ui);
-                ui.set_selected(ui.get_selected().min(view().items.borrow().len() as i32 - 1).max(0));
-                return ui.invoke_reveal();
-            }
-            Outcome::Close => false,
-            Outcome::Notify(notice) => {
-                notify(&ui, notice);
-                false
-            }
-            Outcome::Paste => true,
-            Outcome::Type(text) => {
-                typed = Some(text);
-                true
-            }
-        };
-        hide(&ui);
-        if paste {
-            let previous = view().previous.get();
-            // Da tiempo a que la ventana termine de ocultarse.
-            slint::Timer::single_shot(Duration::from_millis(60), move || {
-                match typed {
-                    Some(text) => window::type_into(previous, &text),
-                    None => window::paste_into(previous),
-                }
-            });
+        if let Some(id) = selected_id(n) {
+            apply(&ui, feature.run(&id));
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.on_open_menu(move |n| {
+        let Some(ui) = weak.upgrade() else { return };
+        if load_menu(&ui, n) {
+            fill_menu(&ui, "");
+            ui.global::<Actions>().set_open(true);
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.on_action_shortcut(move |key| {
+        let Some(ui) = weak.upgrade() else { return };
+        if load_menu(&ui, ui.get_selected()) {
+            choose(&ui, &key);
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.global::<Actions>().on_search(move |query| {
+        if let Some(ui) = weak.upgrade() {
+            fill_menu(&ui, &query);
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.global::<Actions>().on_run(move |row| {
+        let Some(ui) = weak.upgrade() else { return };
+        let n = view().menu_shown.borrow().get(row as usize).copied();
+        let key = n.and_then(|n| view().menu.borrow().1.get(n).map(|a| a.key));
+        if let Some(key) = key {
+            choose(&ui, key);
         }
     });
 
@@ -415,16 +539,6 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     let weak = ui.as_weak();
-    ui.on_remove(move |n| {
-        let (Some(ui), Some(feature)) = (weak.upgrade(), current()) else { return };
-        if let Some(id) = selected_id(n) {
-            feature.remove(&id);
-            refresh(&ui);
-            ui.set_selected(n.min(view().items.borrow().len() as i32 - 1).max(0));
-        }
-    });
-
-    let weak = ui.as_weak();
     ui.on_dismiss(move || {
         if let Some(ui) = weak.upgrade() {
             hide(&ui);
@@ -438,7 +552,12 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     let emojis = Arc::new(Emojis::new(usage.clone(), config.clone()));
     let todo = Arc::new(Todo::load());
+    let favorites = Arc::new(Marks::load("favoritos.txt"));
+    let hidden = Arc::new(Marks::load("ocultos.txt"));
     let launcher: Arc<dyn Feature> = Arc::new(Launcher {
+        usage: usage.clone(),
+        favorites,
+        hidden: hidden.clone(),
         todo: todo.clone(),
         emojis: emojis.clone(),
         apps: apps.clone(),
@@ -478,6 +597,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         files,
         usage,
         todo: todo.clone(),
+        hidden,
     };
     *view().settings.borrow_mut() = Some(services.clone());
     settings::connect(&ui, &tray.as_weak(), services.clone());
@@ -510,6 +630,13 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let weak = ui.as_weak();
     ui.on_run_action(move |name| {
         let Some(ui) = weak.upgrade() else { return };
+        if name == "menu" {
+            let pending = view().pending.borrow_mut().take();
+            if let Some((id, key)) = pending {
+                perform(&ui, &id, key);
+            }
+            return;
+        }
         let Some(action) = Action::ALL.into_iter().find(|a| a.name() == name.as_str()) else { return };
         hide(&ui);
         notify(&ui, action.perform());

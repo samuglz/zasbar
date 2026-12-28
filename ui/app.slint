@@ -6,6 +6,7 @@ import { SettingsPage, SettingsState } from "settings.slint";
 import { EmojiGrid, GridLine } from "emoji_grid.slint";
 import { Button } from "controls.slint";
 import { ConfirmDialog, Dialog } from "dialog.slint";
+import { Actions, ActionsMenu } from "actions.slint";
 import { Hint, KeyHints } from "key_hints.slint";
 
 // Inter va dentro del ejecutable (licencia en fonts/LICENSE.txt).
@@ -13,7 +14,7 @@ import "fonts/Inter-Medium.ttf";
 import "fonts/Inter-SemiBold.ttf";
 
 export { Tray } from "tray.slint";
-export { Dialog, SettingsState, Theme }
+export { Actions, Dialog, SettingsState, Theme }
 
 export component Ui inherits Window {
     title: "Zasbar";
@@ -41,7 +42,9 @@ export component Ui inherits Window {
     callback edited();
     callback launch(int);
     callback dismiss();
-    callback remove(int);
+    // Botón derecho o Ctrl+K sobre un resultado, y los atajos de sus acciones.
+    callback open-menu(int);
+    callback action-shortcut(string);
     callback open-settings();
     callback record-key();
     callback cancel-record();
@@ -77,6 +80,16 @@ export component Ui inherits Window {
     function open-filters() { root.picked = root.filter; root.picking = true; }
     function pick(n: int) { root.picking = false; root.choose-filter(n); }
 
+    function shortcut(key: string) {
+        Actions.open = false;
+        root.action-shortcut(key);
+    }
+
+    property <bool> menu-open: Actions.open;
+    changed menu-open => {
+        if (!self.menu-open && !SettingsState.open) { search.focus-input(); }
+    }
+
     // Al volver de la configuración, el cursor regresa al buscador.
     property <bool> settings-open: SettingsState.open;
     changed settings-open => {
@@ -103,6 +116,7 @@ export component Ui inherits Window {
     public function reset() {
         picking = false;
         SettingsState.open = false;
+        Actions.open = false;
         search.text = "";
         selected = 0;
         list.content-y = 0px;
@@ -134,6 +148,27 @@ export component Ui inherits Window {
                 if (e.text == Key.Return) { root.pick(root.picked); }
                 return accept;
             }
+            // Atajos de las acciones: valen con el menú abierto o cerrado.
+            if (e.modifiers.control && (e.text == "k" || e.text == "K")) {
+                if (Actions.open) { Actions.open = false; } else if (!root.collapsed) { root.open-menu(root.selected); }
+                return accept;
+            }
+            if (!root.collapsed) {
+                if (e.modifiers.control && e.modifiers.shift && e.text == Key.Return) { root.shortcut("admin"); return accept; }
+                if (e.modifiers.control && e.modifiers.shift && (e.text == "f" || e.text == "F")) { root.shortcut("favorite"); return accept; }
+                if (e.modifiers.control && e.modifiers.shift && (e.text == "," || e.text == ";" || e.text == "<")) { root.shortcut("configure"); return accept; }
+                if (e.modifiers.control && e.modifiers.alt && (e.text == "c" || e.text == "C")) { root.shortcut("copy_path"); return accept; }
+                if (e.modifiers.alt && e.modifiers.shift && (e.text == "c" || e.text == "C")) { root.shortcut("copy_name"); return accept; }
+                if (e.modifiers.shift && e.text == Key.Delete) { root.shortcut("delete"); return accept; }
+            }
+            if (Actions.open) {
+                if (e.text == Key.Escape) { Actions.open = false; return accept; }
+                if (e.text == Key.DownArrow) { Actions.chosen = max(0, min(Actions.chosen + 1, Actions.rows.length - 1)); return accept; }
+                if (e.text == Key.UpArrow) { Actions.chosen = max(Actions.chosen - 1, 0); return accept; }
+                if (e.text == Key.Return) { Actions.run(Actions.chosen); return accept; }
+                // Lo demás es para su buscador.
+                return reject;
+            }
             if (root.grid) {
                 if (e.modifiers.control && e.text == "p") { root.open-filters(); return accept; }
                 if (e.text == Key.LeftArrow) { root.move-in-grid(0); return accept; }
@@ -142,7 +177,6 @@ export component Ui inherits Window {
                 if (e.text == Key.DownArrow) { root.move-in-grid(3); return accept; }
             }
             if (e.modifiers.control && e.text == ",") { root.open-settings(); return accept; }
-            if (e.text == Key.Delete && e.modifiers.shift) { root.remove(root.selected); return accept; }
             if (e.text == Key.Escape) { root.dismiss(); return accept; }
             if (e.text == Key.DownArrow) { root.selected = max(0, min(root.selected + 1, root.rows.length - 1)); root.reveal(); return accept; }
             if (e.text == Key.UpArrow) { root.selected = max(root.selected - 1, 0); root.reveal(); return accept; }
@@ -178,6 +212,7 @@ export component Ui inherits Window {
                 cell-side: root.cell-side;
                 selected: root.selected;
                 activated(n) => { root.launch(n); }
+                menu(n) => { root.selected = n; root.open-menu(n); }
             }
             list := Flickable {
                 visible: !root.grid && !root.collapsed;
@@ -189,7 +224,7 @@ export component Ui inherits Window {
                     for row[i] in root.rows: VerticalLayout {
                         if row.section: Text {
                         height: Theme.section-height;
-                        text: "  " + (row.done ? @tr("Completed") : @tr("To do"));
+                        text: "  " + row.heading;
                         color: Theme.text;
                         font-size: Theme.section-text;
                         font-weight: 600;
@@ -199,6 +234,7 @@ export component Ui inherits Window {
                             entry: row;
                             selected: i == root.selected;
                             activated => { root.launch(i); }
+                            menu => { root.selected = i; root.open-menu(i); }
                         }
                         if row.expression != "": CalcCard {
                             entry: row;
@@ -243,6 +279,15 @@ export component Ui inherits Window {
                         ? [{ label: @tr("Copy result"), keys: ["↵"] }, { label: @tr("Close"), keys: ["Esc"] }]
                         : root.hints;
                 }
+                if root.grid || root.rows.length > 0: HorizontalLayout {
+                    padding-left: 10px;
+                    spacing: 10px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle { width: 1px; height: 14px; background: Theme.border; }
+                    }
+                    KeyHints { hints: [{ label: @tr("Actions"), keys: ["Ctrl", "K"] }]; }
+                }
             }
         }
 
@@ -278,6 +323,7 @@ export component Ui inherits Window {
         }
 
         if SettingsState.open: SettingsPage { }
+        if Actions.open: ActionsMenu { dismissed => { Actions.open = false; } }
         if Dialog.open: ConfirmDialog { answered(yes) => { root.answer(yes); } }
     }
 
