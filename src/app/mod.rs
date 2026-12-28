@@ -327,6 +327,7 @@ fn hide_on_focus_loss(ui: &Ui) {
 
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let ui = Ui::new()?;
+    ui.set_version(concat!("v", env!("CARGO_PKG_VERSION")).into());
     let config = Arc::new(Settings::load());
     settings::apply_language(&config);
     settings::apply_theme(&ui, &config);

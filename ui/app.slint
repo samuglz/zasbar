@@ -41,6 +41,7 @@ export component Ui inherits Window {
     callback record-key();
     callback cancel-record();
     callback run-action(string);
+    in property <string> version;
 
     // Rejilla (emojis).
     in property <bool> grid;
@@ -214,6 +215,15 @@ export component Ui inherits Window {
                 height: 34px;
                 padding-left: 12px;
                 padding-right: 8px;
+                HorizontalLayout {
+                    padding-right: 12px;
+                    Text {
+                        text: root.version;
+                        color: Theme.muted;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                    }
+                }
                 KeyHints { hints: [{ label: @tr("Settings"), keys: ["Ctrl", ","] }]; }
                 Text {
                     horizontal-stretch: 1;
