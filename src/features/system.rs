@@ -2,18 +2,6 @@
 
 use super::{i18n::tr, Notice};
 use crate::platform::{audio, power};
-use std::{
-    sync::Mutex,
-    time::{Duration, Instant},
-};
-
-/// Tiempo para repetir la orden de apagar, reiniciar o hibernar.
-const CONFIRM_WITHIN: Duration = Duration::from_secs(5);
-/// Antes de esto se toma como un rebote o una tecla mantenida.
-const CONFIRM_AFTER: Duration = Duration::from_millis(600);
-
-type Pending = Option<(Action, Instant)>;
-static PENDING: Mutex<Pending> = Mutex::new(None);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Action {
@@ -24,11 +12,12 @@ pub enum Action {
     Hibernate,
 }
 
-/// Qué pasó al pedir una acción.
-pub enum Trigger {
-    /// Falta repetirla; el aviso dice cómo.
-    Confirm(Notice),
-    Done(Notice),
+/// Lo que hay que preguntar antes de una acción; `danger` si se puede perder trabajo.
+pub struct Question {
+    pub title: &'static str,
+    pub message: &'static str,
+    pub action: &'static str,
+    pub danger: bool,
 }
 
 impl Action {
@@ -56,36 +45,31 @@ impl Action {
         }
     }
 
-    /// Cierran la sesión: piden confirmación.
+    /// Cierran o suspenden el equipo.
     pub fn is_power(self) -> bool {
         matches!(self, Action::Shutdown | Action::Restart | Action::Hibernate)
     }
 
-    /// El texto que pide repetir, si se está esperando la confirmación.
-    pub fn waiting(self) -> Option<&'static str> {
-        let pending = *PENDING.lock().unwrap();
-        pending.filter(|(a, at)| *a == self && at.elapsed() < CONFIRM_WITHIN).map(|_| self.ask())
+    pub fn question(self) -> Option<Question> {
+        let lost = tr("Unsaved work may be lost.");
+        let (title, message, danger) = match self {
+            Action::Shutdown => (tr("Shut down the computer?"), lost, true),
+            Action::Restart => (tr("Restart the computer?"), lost, true),
+            // Al volver todo sigue como estaba.
+            Action::Hibernate => (tr("Hibernate the computer?"), "", false),
+            Action::Microphone | Action::Speakers => return None,
+        };
+        Some(Question { title, message, action: tr(self.name()), danger })
     }
 
-    fn ask(self) -> &'static str {
+    pub fn perform(self) -> Notice {
         match self {
-            Action::Shutdown => tr("Press again to shut down"),
-            Action::Restart => tr("Press again to restart"),
-            _ => tr("Press again to hibernate"),
-        }
-    }
-
-    pub fn trigger(self) -> Trigger {
-        if self.is_power() && !confirm(&mut PENDING.lock().unwrap(), self, Instant::now()) {
-            return Trigger::Confirm(Notice { glyph: self.glyph(), text: self.ask() });
-        }
-        Trigger::Done(match self {
             Action::Microphone => notice(self, audio::toggle_mute(true)),
             Action::Speakers => notice(self, audio::toggle_mute(false)),
             Action::Shutdown => self.power(&["/s", "/t", "0"], tr("Shutting down…"), tr("Could not shut down")),
             Action::Restart => self.power(&["/r", "/t", "0"], tr("Restarting…"), tr("Could not restart")),
             Action::Hibernate => self.power(&["/h"], tr("Hibernating…"), tr("Hibernation is not available")),
-        })
+        }
     }
 
     fn power(self, args: &[&str], done: &'static str, failed: &'static str) -> Notice {
@@ -95,15 +79,6 @@ impl Action {
             Notice { glyph: '\u{E783}', text: failed }
         }
     }
-}
-
-/// Verdadero a la segunda vez, si llega a tiempo y no es la misma pulsación repetida.
-fn confirm(pending: &mut Pending, action: Action, now: Instant) -> bool {
-    let confirmed = pending.is_some_and(|(a, at)| {
-        a == action && (CONFIRM_AFTER..CONFIRM_WITHIN).contains(&now.duration_since(at))
-    });
-    *pending = (!confirmed).then_some((action, now));
-    confirmed
 }
 
 /// Lo que se avisa según cómo haya quedado. Los iconos son de Segoe MDL2 Assets.
@@ -132,21 +107,13 @@ mod tests {
         assert_eq!(notice(Action::Speakers, None).glyph, '\u{E783}');
     }
 
-    /// Solo la confirmación: ningún test llega a ejecutar `shutdown`.
+    /// Sin ejecutar nada: ningún test llega a llamar a `shutdown`.
     #[test]
-    fn apagar_pide_repetirlo() {
-        let (mut pending, start) = (None, Instant::now());
-        let at = |ms| start + Duration::from_millis(ms);
-        assert!(!confirm(&mut pending, Action::Shutdown, at(0)));
-        // Tecla mantenida: no vale, por muchas veces que llegue.
-        assert!(!confirm(&mut pending, Action::Shutdown, at(500)));
-        assert!(!confirm(&mut pending, Action::Shutdown, at(530)));
-        // Otra acción no confirma la anterior.
-        assert!(!confirm(&mut pending, Action::Restart, at(2000)));
-        assert!(!confirm(&mut pending, Action::Shutdown, at(3000)));
-        // Tarde.
-        assert!(!confirm(&mut pending, Action::Shutdown, at(9000)));
-        assert!(confirm(&mut pending, Action::Shutdown, at(10000)));
-        assert!(pending.is_none());
+    fn apagar_y_reiniciar_preguntan_en_rojo() {
+        let danger = |a: Action| a.question().map(|q| q.danger);
+        assert_eq!(danger(Action::Shutdown), Some(true));
+        assert_eq!(danger(Action::Restart), Some(true));
+        assert_eq!(danger(Action::Hibernate), Some(false));
+        assert_eq!(danger(Action::Microphone), None);
     }
 }

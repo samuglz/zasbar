@@ -94,6 +94,8 @@ pub enum Outcome {
     Refresh { clear: bool },
     /// Cerrar y mostrar un aviso flotante.
     Notify(Notice),
+    /// Preguntar antes de hacerlo.
+    Confirm(system::Action),
     /// Seguir en la ventana con otra utilidad.
     Switch(std::sync::Arc<dyn Feature>),
 }

@@ -1,6 +1,6 @@
 //! Único módulo que conoce a la vez la interfaz, las utilidades y Windows.
 
-use crate::features::system::Trigger;
+use crate::features::system::Action;
 use crate::{
     features::{apps::Apps, clipboard::Clipboard, emoji::Emojis, files::Files, grid, launcher::Launcher, settings::Settings, todo::Todo, usage::Usage, Feature, Item, Notice, Outcome},
     platform::{autostart, hook, icons, keyboard, screen::{self, Screen}, toast, window},
@@ -206,6 +206,21 @@ fn notify(ui: &Ui, notice: Notice) {
     toast::show(notice.glyph, notice.text, bgr(theme.get_background()), bgr(theme.get_text()), target_area(window::foreground()));
 }
 
+/// Abre el diálogo de confirmación de una acción del sistema.
+fn ask(ui: &Ui, action: Action, close_window: bool) {
+    let Some(question) = action.question() else { return };
+    let dialog = ui.global::<Dialog>();
+    dialog.set_title(question.title.into());
+    dialog.set_message(question.message.into());
+    dialog.set_action(question.action.into());
+    dialog.set_danger(question.danger);
+    dialog.set_key(action.name().into());
+    dialog.set_close_window(close_window);
+    // Cancelar de entrada: un Enter de más no apaga nada.
+    dialog.set_choice(0);
+    dialog.set_open(true);
+}
+
 fn selected_id(n: i32) -> Option<String> {
     view().items.borrow().get(n as usize).map(|i| i.id.clone())
 }
@@ -220,6 +235,7 @@ fn end_recording(ui: &Ui) {
 
 fn hide(ui: &Ui) {
     end_recording(ui);
+    ui.global::<Dialog>().set_open(false);
     view().focus_watch.stop();
     let _ = ui.window().hide();
 }
@@ -233,6 +249,7 @@ fn hwnd(ui: &Ui) -> Option<isize> {
 
 fn show(ui: &Ui, feature: Arc<dyn Feature>) {
     end_recording(ui);
+    ui.global::<Dialog>().set_open(false);
     follow_theme(ui);
     if !window::we_have_focus() {
         view().previous.set(window::foreground());
@@ -337,6 +354,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         let paste = match feature.run(&id) {
             Outcome::Stay => return,
             Outcome::Switch(next) => return show(&ui, next),
+            Outcome::Confirm(action) => return ask(&ui, action, false),
             Outcome::Refresh { clear } => {
                 if clear {
                     ui.set_query(SharedString::default());
@@ -480,10 +498,20 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         Target::Clipboard => show(ui, clipboard.clone()),
         Target::Emoji => show(ui, emojis.clone()),
         Target::Todo => show(ui, todo.clone()),
-        Target::System(action) => match action.trigger() {
-            Trigger::Confirm(notice) | Trigger::Done(notice) => notify(ui, notice),
-        },
+        Target::System(action) if action.question().is_some() => {
+            show(ui, main.clone());
+            ask(ui, action, true);
+        }
+        Target::System(action) => notify(ui, action.perform()),
     };
+
+    let weak = ui.as_weak();
+    ui.on_run_action(move |name| {
+        let Some(ui) = weak.upgrade() else { return };
+        let Some(action) = Action::ALL.into_iter().find(|a| a.name() == name.as_str()) else { return };
+        hide(&ui);
+        notify(&ui, action.perform());
+    });
 
     // Combinaciones con la tecla Windows.
     let (weak, s, on_key) = (ui.as_weak(), services.clone(), act.clone());

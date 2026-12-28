@@ -38,7 +38,7 @@ fn theme(light: bool) -> HashMap<&'static str, [f64; 4]> {
 fn los_dos_temas_se_leen() {
     for light in [false, true] {
         let t = theme(light);
-        assert_eq!(t.len(), 9, "colores sin las dos versiones");
+        assert_eq!(t.len(), 10, "colores sin las dos versiones");
         let background = t["background"];
         let selected = over(t["selected"], background);
         // Fondo, ratón encima, fila elegida y recuadro dentro de la fila elegida.
@@ -51,5 +51,7 @@ fn los_dos_temas_se_leen() {
         }
         assert!(ratio(rgba("ffffff"), t["accent"]) >= 4.5, "claro={light}: blanco sobre acento");
         assert!(ratio(t["accent"], background) >= 3.0, "claro={light}: acento sobre fondo");
+        assert!(ratio(rgba("ffffff"), t["danger"]) >= 4.5, "claro={light}: blanco sobre peligro");
+        assert!(ratio(t["danger"], background) >= 3.0, "claro={light}: peligro sobre fondo");
     }
 }

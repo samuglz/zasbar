@@ -1,5 +1,5 @@
 use super::{
-    apps::Apps, calculator::Calculator, clipboard::Clipboard, emoji::Emojis, files::Files, i18n::tr, matching::Query, settings::Settings, system::{Action, Trigger}, todo::Todo, Feature, Hint, Item, Outcome,
+    apps::Apps, calculator::Calculator, clipboard::Clipboard, emoji::Emojis, files::Files, i18n::tr, matching::Query, settings::Settings, system::Action, todo::Todo, Feature, Hint, Item, Outcome,
 };
 use std::sync::Arc;
 
@@ -62,8 +62,7 @@ impl Feature for Launcher {
             // Apagar y compañía solo si se empieza a escribir su nombre, no por letras sueltas.
             let found = if action.is_power() { starts_command(query, action.name()) } else { matches_command(query, action.name()) };
             if found {
-                let title = action.waiting().unwrap_or_else(|| tr(action.name()));
-                head.push(command(format!("{SYSTEM}{n}"), title, action.glyph()));
+                head.push(command(format!("{SYSTEM}{n}"), tr(action.name()), action.glyph()));
             }
         }
         let mut files = if !enabled.files || query.trim().chars().count() < MIN_FILE_QUERY {
@@ -88,10 +87,9 @@ impl Feature for Launcher {
         if id == INDEXING {
             Outcome::Stay
         } else if let Some(n) = id.strip_prefix(SYSTEM) {
-            match n.parse().ok().and_then(|n: usize| Action::ALL.get(n)).map(|a| a.trigger()) {
-                // La ventana sigue abierta: el resultado pasa a pedir que se repita.
-                Some(Trigger::Confirm(_)) => Outcome::Refresh { clear: false },
-                Some(Trigger::Done(notice)) => Outcome::Notify(notice),
+            match n.parse().ok().and_then(|n: usize| Action::ALL.get(n).copied()) {
+                Some(action) if action.question().is_some() => Outcome::Confirm(action),
+                Some(action) => Outcome::Notify(action.perform()),
                 None => Outcome::Stay,
             }
         } else if id == TODO_ID {

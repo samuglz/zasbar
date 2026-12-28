@@ -1,0 +1,102 @@
+import { Theme } from "theme.slint";
+
+// La pregunta pendiente. Hay una sola a la vez, superpuesta a lo que se esté viendo.
+export global Dialog {
+    in-out property <bool> open;
+    in-out property <string> title;
+    in-out property <string> message;
+    in-out property <string> action;
+    // Qué hay que hacer si se confirma.
+    in-out property <string> key;
+    // Rojo si se pierde algo; si no, el color de acento.
+    in-out property <bool> danger;
+    // La ventana se abrió solo para preguntar: cancelar la cierra.
+    in-out property <bool> close-window;
+    // 0 cancelar, 1 confirmar.
+    in-out property <int> choice;
+
+    public function ask(title: string, message: string, action: string, danger: bool, key: string) {
+        self.title = title;
+        self.message = message;
+        self.action = action;
+        self.danger = danger;
+        self.key = key;
+        self.close-window = false;
+        self.choice = 0;
+        self.open = true;
+    }
+}
+
+component DialogButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> chosen;
+    in property <color> fill;
+    in property <color> ink;
+    callback clicked();
+
+    height: 32px;
+    min-width: label.preferred-width + 28px;
+    border-radius: 8px;
+    border-width: root.chosen ? 2px : 0px;
+    border-color: Theme.text;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => { root.clicked(); }
+
+    // El color va en un hijo para que el anillo de elegido quede separado.
+    Rectangle {
+        width: parent.width - 6px;
+        height: parent.height - 6px;
+        border-radius: 6px;
+        background: touch.has-hover ? root.fill.darker(10%) : root.fill;
+        label := Text {
+            text: root.text;
+            color: root.ink;
+            font-size: 13px;
+            font-weight: 600;
+        }
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component ConfirmDialog inherits Rectangle {
+    callback answered(bool);
+
+    background: #00000066;
+    TouchArea { clicked => { root.answered(false); } }
+
+    Rectangle {
+        width: 340px;
+        height: content.preferred-height;
+        background: Theme.background;
+        border-width: 1px;
+        border-color: Theme.border;
+        border-radius: 12px;
+        TouchArea { }
+        content := VerticalLayout {
+            padding: 18px;
+            spacing: 8px;
+            Text { text: Dialog.title; color: Theme.text; font-size: 16px; font-weight: 600; wrap: word-wrap; }
+            if Dialog.message != "": Text { text: Dialog.message; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
+            HorizontalLayout {
+                padding-top: 10px;
+                spacing: 6px;
+                alignment: end;
+                DialogButton {
+                    text: @tr("Cancel");
+                    chosen: Dialog.choice == 0;
+                    fill: Theme.selected;
+                    ink: Theme.text;
+                    clicked => { root.answered(false); }
+                }
+                DialogButton {
+                    text: Dialog.action;
+                    chosen: Dialog.choice == 1;
+                    fill: Dialog.danger ? Theme.danger : Theme.accent;
+                    ink: white;
+                    clicked => { root.answered(true); }
+                }
+            }
+        }
+    }
+}

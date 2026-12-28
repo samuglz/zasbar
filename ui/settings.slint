@@ -120,7 +120,7 @@ export component SettingsPage inherits Rectangle {
                         SettingRow {
                             title: @tr("Learned order");
                             note: @tr("What you open most comes first");
-                            ConfirmButton { action: @tr("Forget"); confirmed => { SettingsState.clear-usage(); } }
+                            ConfirmButton { action: @tr("Forget"); question: @tr("Forget the learned order?"); key: "usage"; }
                         }
                     }
 
@@ -212,7 +212,7 @@ export component SettingsPage inherits Rectangle {
                         }
                         SettingRow {
                             title: @tr("Shut Down");
-                            note: @tr("Asks you to repeat it. Backspace while recording removes it");
+                            note: @tr("Asks for confirmation. Backspace while recording removes it");
                             Button {
                                 text: SettingsState.recording == 7 ? @tr("Press the keys…")
                                     : SettingsState.shutdown-shortcut.text == "" ? @tr("No shortcut") : SettingsState.shutdown-shortcut.text;
@@ -223,7 +223,7 @@ export component SettingsPage inherits Rectangle {
                         }
                         SettingRow {
                             title: @tr("Restart");
-                            note: @tr("Asks you to repeat it. Backspace while recording removes it");
+                            note: @tr("Asks for confirmation. Backspace while recording removes it");
                             Button {
                                 text: SettingsState.recording == 8 ? @tr("Press the keys…")
                                     : SettingsState.restart-shortcut.text == "" ? @tr("No shortcut") : SettingsState.restart-shortcut.text;
@@ -234,7 +234,7 @@ export component SettingsPage inherits Rectangle {
                         }
                         SettingRow {
                             title: @tr("Hibernate");
-                            note: @tr("Asks you to repeat it. Backspace while recording removes it");
+                            note: @tr("Asks for confirmation. Backspace while recording removes it");
                             Button {
                                 text: SettingsState.recording == 9 ? @tr("Press the keys…")
                                     : SettingsState.hibernate-shortcut.text == "" ? @tr("No shortcut") : SettingsState.hibernate-shortcut.text;
@@ -259,7 +259,7 @@ export component SettingsPage inherits Rectangle {
                         }
                         SettingRow {
                             title: @tr("Done tasks");
-                            ConfirmButton { action: @tr("Delete done"); confirmed => { SettingsState.clear-done(); } }
+                            ConfirmButton { action: @tr("Delete done"); question: @tr("Delete completed tasks?"); key: "done"; }
                         }
                     }
 
@@ -296,7 +296,7 @@ export component SettingsPage inherits Rectangle {
                         }
                         SettingRow {
                             title: @tr("Saved history");
-                            ConfirmButton { action: @tr("Clear history"); confirmed => { SettingsState.clear-clipboard(); } }
+                            ConfirmButton { action: @tr("Clear history"); question: @tr("Clear the clipboard history?"); key: "clipboard"; }
                         }
                     }
                     if SettingsState.tab == 4: VerticalLayout {

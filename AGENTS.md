@@ -30,6 +30,9 @@ interfaces intermedias.
    tiene su propia opción en el menú de Configuración.
 8. Las apps se abren a través del Explorador, para que no sean procesos hijos del lanzador.
 
+9. Toda confirmación usa el diálogo de `ui/dialog.slint` (Cancelar y confirmar), nunca el texto de la fila
+   o del botón. Confirmar va en `Theme.danger` si se puede perder algo y en `Theme.accent` si no.
+
 `tests/arquitectura.rs` comprueba las reglas 1 (parte de Rust) y 3. El resto se revisan a mano.
 No relajes ese test para que pase un cambio: corrige el cambio.
 

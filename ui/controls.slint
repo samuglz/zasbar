@@ -1,5 +1,6 @@
 import { Theme } from "theme.slint";
 import { Keycap } from "key_hints.slint";
+import { Dialog } from "dialog.slint";
 
 export component Button inherits Rectangle {
     in property <string> text;
@@ -36,17 +37,14 @@ export component Button inherits Rectangle {
     touch := TouchArea { clicked => { root.clicked(); } }
 }
 
-// Para lo que no se puede deshacer: el primer clic solo pregunta.
+// Para lo que no se puede deshacer: pregunta antes; la respuesta la atiende `Ui`.
 export component ConfirmButton inherits Button {
     in property <string> action;
-    callback confirmed();
-    property <bool> asking;
+    in property <string> question;
+    in property <string> key;
 
-    text: asking ? @tr("Are you sure? {}", action) : action;
-    clicked => {
-        if (asking) { root.confirmed(); }
-        asking = !asking;
-    }
+    text: action;
+    clicked => { Dialog.ask(root.question, @tr("This can't be undone."), root.action, true, root.key); }
 }
 
 export component SettingRow inherits HorizontalLayout {

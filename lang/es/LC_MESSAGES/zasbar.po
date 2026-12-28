@@ -21,9 +21,6 @@ msgstr "Operación"
 msgid "Result"
 msgstr "Resultado"
 
-msgid "Are you sure? {}"
-msgstr "¿Seguro? {}"
-
 msgid "Settings"
 msgstr "Configuración"
 
@@ -357,15 +354,6 @@ msgstr "Reiniciar"
 msgid "Hibernate"
 msgstr "Hibernar"
 
-msgid "Press again to shut down"
-msgstr "Repite para apagar"
-
-msgid "Press again to restart"
-msgstr "Repite para reiniciar"
-
-msgid "Press again to hibernate"
-msgstr "Repite para hibernar"
-
 msgid "Shutting down…"
 msgstr "Apagando…"
 
@@ -384,5 +372,32 @@ msgstr "No se pudo reiniciar"
 msgid "Hibernation is not available"
 msgstr "La hibernación no está disponible"
 
-msgid "Asks you to repeat it. Backspace while recording removes it"
-msgstr "Pide repetirlo. Retroceso al grabar lo quita"
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "This can't be undone."
+msgstr "No se puede deshacer."
+
+msgid "Forget the learned order?"
+msgstr "¿Olvidar el orden aprendido?"
+
+msgid "Delete completed tasks?"
+msgstr "¿Borrar las tareas completadas?"
+
+msgid "Clear the clipboard history?"
+msgstr "¿Vaciar el historial del portapapeles?"
+
+msgid "Unsaved work may be lost."
+msgstr "Se puede perder el trabajo sin guardar."
+
+msgid "Shut down the computer?"
+msgstr "¿Apagar el equipo?"
+
+msgid "Restart the computer?"
+msgstr "¿Reiniciar el equipo?"
+
+msgid "Hibernate the computer?"
+msgstr "¿Hibernar el equipo?"
+
+msgid "Asks for confirmation. Backspace while recording removes it"
+msgstr "Pide confirmación. Retroceso al grabar lo quita"

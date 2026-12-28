@@ -5,6 +5,7 @@ import { CalcCard } from "calc_card.slint";
 import { SettingsPage, SettingsState } from "settings.slint";
 import { EmojiGrid, GridLine } from "emoji_grid.slint";
 import { Button } from "controls.slint";
+import { ConfirmDialog, Dialog } from "dialog.slint";
 import { Hint, KeyHints } from "key_hints.slint";
 
 // Inter va dentro del ejecutable (licencia en fonts/LICENSE.txt).
@@ -12,7 +13,7 @@ import "fonts/Inter-Medium.ttf";
 import "fonts/Inter-SemiBold.ttf";
 
 export { Tray } from "tray.slint";
-export { SettingsState, Theme }
+export { Dialog, SettingsState, Theme }
 
 export component Ui inherits Window {
     title: "Zasbar";
@@ -39,6 +40,7 @@ export component Ui inherits Window {
     callback open-settings();
     callback record-key();
     callback cancel-record();
+    callback run-action(string);
 
     // Rejilla (emojis).
     in property <bool> grid;
@@ -77,6 +79,21 @@ export component Ui inherits Window {
 
     public function focus-keys() { keys.focus(); }
 
+    function answer(yes: bool) {
+        Dialog.open = false;
+        if (!yes) {
+            if (Dialog.close-window) { root.dismiss(); }
+        } else if (Dialog.key == "usage") {
+            SettingsState.clear-usage();
+        } else if (Dialog.key == "clipboard") {
+            SettingsState.clear-clipboard();
+        } else if (Dialog.key == "done") {
+            SettingsState.clear-done();
+        } else {
+            root.run-action(Dialog.key);
+        }
+    }
+
     public function reset() {
         picking = false;
         SettingsState.open = false;
@@ -88,6 +105,14 @@ export component Ui inherits Window {
 
     keys := FocusScope {
         capture-key-pressed(e) => {
+            if (Dialog.open) {
+                if (e.text == Key.Escape) { root.answer(false); }
+                if (e.text == Key.LeftArrow) { Dialog.choice = 0; }
+                if (e.text == Key.RightArrow) { Dialog.choice = 1; }
+                if (e.text == Key.Tab || e.text == Key.Backtab) { Dialog.choice = 1 - Dialog.choice; }
+                if (e.text == Key.Return || e.text == " ") { root.answer(Dialog.choice == 1); }
+                return accept;
+            }
             if (SettingsState.recording != 0) {
                 if (e.text == Key.Escape) { root.cancel-record(); } else { root.record-key(); }
                 return accept;
@@ -239,6 +264,7 @@ export component Ui inherits Window {
         }
 
         if SettingsState.open: SettingsPage { }
+        if Dialog.open: ConfirmDialog { answered(yes) => { root.answer(yes); } }
     }
 
     // Borde por encima de todo.
