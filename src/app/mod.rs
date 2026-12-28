@@ -266,7 +266,7 @@ fn show(ui: &Ui, feature: Arc<dyn Feature>) {
     let area = target_area(view().previous.get());
     let width = ui.window().size().width as f32 / ui.window().scale_factor();
     let place = move |ui: &Ui| {
-        let (x, y) = area.launcher_position(if width > 0.0 { width } else { 640.0 });
+        let (x, y) = area.launcher_position(if width > 0.0 { width } else { 640.0 }, ui.get_full_height());
         ui.window().set_position(slint::PhysicalPosition::new(x, y));
     };
     // Antes de mostrar, para que no se vea saltar de un monitor a otro.

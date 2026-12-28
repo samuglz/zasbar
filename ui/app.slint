@@ -26,7 +26,7 @@ export component Ui inherits Window {
     // En modo compacto y sin nada escrito solo queda la barra.
     in property <bool> compact;
     property <bool> collapsed: compact && search.text == "" && !SettingsState.open && !Dialog.open;
-    property <length> full-height: 56px + 8 * Theme.row-height + 2 * Theme.gap + 34px + 2px;
+    out property <length> full-height: 56px + 8 * Theme.row-height + 2 * Theme.gap + 34px + 2px;
     property <length> body-height: full-height - 56px - 34px - 2px;
     height: collapsed ? 56px : full-height;
     background: Theme.background;
@@ -229,7 +229,6 @@ export component Ui inherits Window {
                         vertical-alignment: center;
                     }
                 }
-                KeyHints { hints: [{ label: @tr("Settings"), keys: ["Ctrl", ","] }]; }
                 Text {
                     horizontal-stretch: 1;
                     text: root.grid && root.names.length == 0 ? @tr("No results") : "";

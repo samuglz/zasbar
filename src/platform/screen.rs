@@ -24,15 +24,18 @@ pub struct Area {
     pub top: i32,
     pub width: i32,
     pub height: i32,
+    /// Mitad vertical del monitor entero, contando la barra de tareas.
+    pub middle: i32,
     /// 96 es el 100 %.
     pub dpi: u32,
 }
 
 impl Area {
-    /// Dónde poner una ventana de `width` puntos lógicos: centrada y en el quinto superior.
-    pub fn launcher_position(&self, width: f32) -> (i32, i32) {
-        let pixels = (width * self.dpi as f32 / 96.0).round() as i32;
-        (self.left + (self.width - pixels) / 2, self.top + self.height / 5)
+    /// Dónde poner la ventana, de `width` puntos lógicos y `height` una vez desplegada: en el
+    /// centro del monitor. En modo compacto la barra queda arriba y crece hasta centrarse.
+    pub fn launcher_position(&self, width: f32, height: f32) -> (i32, i32) {
+        let pixels = |points: f32| (points * self.dpi as f32 / 96.0).round() as i32;
+        (self.left + (self.width - pixels(width)) / 2, self.middle - pixels(height) / 2)
     }
 }
 
@@ -53,8 +56,8 @@ pub fn area(screen: Screen, active: isize) -> Area {
         let _ = GetMonitorInfoW(monitor, &mut info);
         let (mut dpi, mut vertical) = (96, 96);
         let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut vertical);
-        let work = info.rcWork;
-        Area { left: work.left, top: work.top, width: work.right - work.left, height: work.bottom - work.top, dpi }
+        let (work, full) = (info.rcWork, info.rcMonitor);
+        Area { left: work.left, top: work.top, width: work.right - work.left, height: work.bottom - work.top, middle: (full.top + full.bottom) / 2, dpi }
     }
 }
 
@@ -64,9 +67,9 @@ mod tests {
 
     #[test]
     fn centra_en_el_monitor_con_su_escala() {
-        let left = Area { left: -1920, top: 0, width: 1920, height: 1040, dpi: 96 };
-        assert_eq!(left.launcher_position(640.0), (-1280, 208));
-        let scaled = Area { left: 1920, top: 100, width: 2560, height: 1400, dpi: 144 };
-        assert_eq!(scaled.launcher_position(640.0), (2720, 380));
+        let left = Area { left: -1920, top: 0, width: 1920, height: 1040, middle: 540, dpi: 96 };
+        assert_eq!(left.launcher_position(640.0, 428.0), (-1280, 326));
+        let scaled = Area { left: 1920, top: 100, width: 2560, height: 1400, middle: 820, dpi: 144 };
+        assert_eq!(scaled.launcher_position(640.0, 428.0), (2720, 499));
     }
 }
