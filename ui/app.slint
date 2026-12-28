@@ -282,6 +282,8 @@ export component Ui inherits Window {
                 if root.grid || root.rows.length > 0: HorizontalLayout {
                     padding-left: 10px;
                     spacing: 10px;
+                    // Sin esto se queda con el hueco sobrante y aparta los recordatorios del borde.
+                    horizontal-stretch: 0;
                     VerticalLayout {
                         alignment: center;
                         Rectangle { width: 1px; height: 14px; background: Theme.border; }
