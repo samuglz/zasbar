@@ -129,7 +129,7 @@ const ROW_HEIGHT: f32 = 40.0;
 const SECTION_HEIGHT: f32 = 36.0;
 
 /// Medidas de la rejilla; las mismas que usa `ui/emoji_grid.slint`.
-const GRID_WIDTH: f32 = 616.0;
+const GRID_WIDTH: f32 = 726.0;
 const GRID_GAP: f32 = 8.0;
 const HEADER_HEIGHT: f32 = 30.0;
 
@@ -390,7 +390,7 @@ fn show(ui: &Ui, feature: Arc<dyn Feature>) {
     let area = target_area(view().previous.get());
     let width = ui.window().size().width as f32 / ui.window().scale_factor();
     let place = move |ui: &Ui| {
-        let (x, y) = area.launcher_position(if width > 0.0 { width } else { 640.0 }, ui.get_full_height());
+        let (x, y) = area.launcher_position(if width > 0.0 { width } else { 750.0 }, ui.get_full_height());
         ui.window().set_position(slint::PhysicalPosition::new(x, y));
     };
     // Antes de mostrar, para que no se vea saltar de un monitor a otro.
