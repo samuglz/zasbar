@@ -11,7 +11,7 @@ use std::{
 
 /// Para añadir un idioma: su `.po` y una línea aquí (código, nombre propio y archivo).
 const LANGUAGES: [(&str, &str, &str); 1] =
-    [("es", "Español", include_str!("../../lang/es/LC_MESSAGES/zas.po"))];
+    [("es", "Español", include_str!("../../lang/es/LC_MESSAGES/zasbar.po"))];
 
 static CATALOGS: LazyLock<Vec<HashMap<&str, &str>>> =
     LazyLock::new(|| LANGUAGES.iter().map(|(_, _, po)| parse(po)).collect());

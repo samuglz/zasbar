@@ -15,7 +15,7 @@ use windows::{
     },
 };
 
-const CLASS: PCWSTR = w!("zas-aviso");
+const CLASS: PCWSTR = w!("zasbar-aviso");
 const VISIBLE_MS: u32 = 1500;
 
 #[derive(Default)]

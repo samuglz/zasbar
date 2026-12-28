@@ -1,5 +1,5 @@
 fn main() {
-    embed_resource::compile("ui/zas.rc", embed_resource::NONE).manifest_optional().expect("no se pudo incluir el icono");
+    embed_resource::compile("ui/zasbar.rc", embed_resource::NONE).manifest_optional().expect("no se pudo incluir el icono");
     let config = slint_build::CompilerConfiguration::new()
         .with_bundled_translations("lang")
         .with_default_translation_context(slint_build::DefaultTranslationContext::None);

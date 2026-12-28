@@ -48,9 +48,9 @@ fn view() -> Rc<View> {
 }
 
 /// Nombre de la entrada de arranque automático.
-const APP_NAME: &str = "Zas";
+const APP_NAME: &str = "Zasbar";
 /// Como se llamaba antes: su arranque automático se traspasa.
-const OLD_NAME: &str = "Lanzador";
+const OLD_NAMES: [&str; 2] = ["Zas", "Lanzador"];
 
 
 fn icon(id: &str) -> Image {
@@ -425,9 +425,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         clipboard: history.clone(),
         settings: config.clone(),
     });
-    if autostart::is_enabled(OLD_NAME) {
-        autostart::set_enabled(OLD_NAME, false);
-        autostart::set_enabled(APP_NAME, true);
+    for old in OLD_NAMES {
+        if autostart::is_enabled(old) {
+            autostart::set_enabled(old, false);
+            autostart::set_enabled(APP_NAME, true);
+        }
     }
     let tray = Tray::new()?;
     tray.set_autostart(autostart::is_enabled(APP_NAME));

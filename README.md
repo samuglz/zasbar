@@ -1,4 +1,4 @@
-# Zas
+# Zasbar
 
 Lanzador ligero para Windows, escrito en Rust. Abre aplicaciones y archivos desde un atajo de
 teclado sin gastar memoria de más y sin depender de programas externos.
@@ -32,12 +32,12 @@ Hace falta [Rust](https://rustup.rs) con las herramientas de compilación de Mic
 cargo build --release
 ```
 
-El programa queda en `target\release\zas.exe`. Los datos se guardan en `%LOCALAPPDATA%\zas`,
+El programa queda en `target\release\zasbar.exe`. Los datos se guardan en `%LOCALAPPDATA%\zasbar`,
 sin cifrar, incluido el historial del portapapeles.
 
 ## Distribuir
 
-Cada descarga de `zas.exe` debe ir acompañada de `LICENSE` y `THIRD-PARTY-LICENSES.txt`.
+Cada descarga de `zasbar.exe` debe ir acompañada de `LICENSE` y `THIRD-PARTY-LICENSES.txt`.
 Al cambiar las dependencias, regenera este último:
 
 ```
@@ -46,11 +46,11 @@ pwsh tools/gen_licenses.ps1
 
 ## Licencia
 
-El código de Zas se publica con la [licencia MIT](LICENSE).
+El código de Zasbar se publica con la [licencia MIT](LICENSE).
 
 La interfaz usa [Slint](https://slint.dev) con su licencia
 [Royalty-free 2.0](https://github.com/slint-ui/slint/blob/master/LICENSES/LicenseRef-Slint-Royalty-free-2.0.md).
-Quien redistribuya Zas debe cumplir también esa licencia, o elegir otra de las de Slint.
+Quien redistribuya Zasbar debe cumplir también esa licencia, o elegir otra de las de Slint.
 
 El resto de avisos (librerías, tipografía Inter y datos de emojis) están en
 [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).

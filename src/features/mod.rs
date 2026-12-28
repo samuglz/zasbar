@@ -22,14 +22,17 @@ fn data_file(name: &str) -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA").map(|dir| data_dir(Path::new(&dir)).join(name))
 }
 
-/// La carpeta `zas`, trayendo la de cuando se llamaba `lanzador`. Si no se puede renombrar,
-/// se sigue usando la antigua para no perder nada.
+/// La carpeta `zasbar`, trayendo la de un nombre anterior. Si no se puede renombrar, se sigue
+/// usando la antigua para no perder nada.
 fn data_dir(base: &Path) -> PathBuf {
-    let (new, old) = (base.join("zas"), base.join("lanzador"));
-    if !new.exists() && old.exists() && fs::rename(&old, &new).is_err() && !new.exists() {
-        return old;
+    let new = base.join("zasbar");
+    if new.exists() {
+        return new;
     }
-    new
+    match ["zas", "lanzador"].map(|name| base.join(name)).into_iter().find(|old| old.exists()) {
+        Some(old) if fs::rename(&old, &new).is_err() && !new.exists() => old,
+        _ => new,
+    }
 }
 
 #[cfg(test)]
@@ -38,19 +41,21 @@ mod tests {
 
     #[test]
     fn trae_los_datos_de_la_carpeta_antigua() {
-        let base = std::env::temp_dir().join(format!("zas-datos-{}", std::process::id()));
-        fs::create_dir_all(base.join("lanzador")).unwrap();
-        fs::write(base.join("lanzador").join("tareas.txt"), "0 pan\n").unwrap();
+        let base = std::env::temp_dir().join(format!("zasbar-datos-{}", std::process::id()));
+        for old in ["zas", "lanzador"] {
+            fs::create_dir_all(base.join(old)).unwrap();
+            fs::write(base.join(old).join("tareas.txt"), "0 pan\n").unwrap();
 
-        let dir = data_dir(&base);
-        assert_eq!(dir, base.join("zas"));
-        assert_eq!(fs::read_to_string(dir.join("tareas.txt")).unwrap(), "0 pan\n");
-        assert!(!base.join("lanzador").exists());
+            let dir = data_dir(&base);
+            assert_eq!(dir, base.join("zasbar"));
+            assert_eq!(fs::read_to_string(dir.join("tareas.txt")).unwrap(), "0 pan\n");
+            assert!(!base.join(old).exists());
 
-        // Con las dos, manda la nueva.
-        fs::create_dir_all(base.join("lanzador")).unwrap();
-        assert_eq!(data_dir(&base), base.join("zas"));
-        fs::remove_dir_all(base).unwrap();
+            // Con las dos, manda la nueva.
+            fs::create_dir_all(base.join(old)).unwrap();
+            assert_eq!(data_dir(&base), base.join("zasbar"));
+            fs::remove_dir_all(&base).unwrap();
+        }
     }
 }
 

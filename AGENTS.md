@@ -1,4 +1,4 @@
-# Zas
+# Zasbar
 
 Lanzador ligero para Windows en Rust con interfaz Slint. Alternativa personal a Raycast:
 el objetivo principal es gastar poca RAM y no depender de programas externos.
@@ -36,7 +36,7 @@ No relajes ese test para que pase un cambio: corrige el cambio.
 ## Idiomas
 
 Todo texto visible se escribe en inglés dentro de `tr("…")` (Rust) o `@tr("…")` (Slint) y se traduce
-en `lang/<idioma>/LC_MESSAGES/zas.po`. Un test falla si falta alguna traducción.
+en `lang/<idioma>/LC_MESSAGES/zasbar.po`. Un test falla si falta alguna traducción.
 
 ## Comandos
 

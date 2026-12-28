@@ -1,4 +1,4 @@
-# Reúne en THIRD-PARTY-LICENSES.txt los avisos de todo lo que va dentro de zas.exe.
+# Reúne en THIRD-PARTY-LICENSES.txt los avisos de todo lo que va dentro de zasbar.exe.
 #   pwsh tools/gen_licenses.ps1
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
@@ -10,13 +10,13 @@ $used = @{}
 cargo tree --edges normal --target x86_64-pc-windows-msvc --prefix none --format '{p}' |
     ForEach-Object { $name, $version = $_ -split ' '; $used["$name $($version.TrimStart('v'))"] = $true }
 $packages = (cargo metadata --format-version 1 | ConvertFrom-Json).packages |
-    Where-Object { $_.name -ne 'zas' -and $used["$($_.name) $($_.version)"] } | Sort-Object name, version
+    Where-Object { $_.name -ne 'zasbar' -and $used["$($_.name) $($_.version)"] } | Sort-Object name, version
 
 $out = [Text.StringBuilder]::new()
 function Add($text) { [void]$out.AppendLine($text) }
 function Section($title) { Add ''; Add ('=' * 78); Add $title; Add ('=' * 78); Add '' }
 
-Add 'Avisos de terceros incluidos en Zas.'
+Add 'Avisos de terceros incluidos en Zasbar.'
 Section 'Tipografía Inter'
 Add (Get-Content ui\fonts\LICENSE.txt -Raw -Encoding utf8)
 Section 'Datos de emojis (Unicode CLDR y gemoji)'
