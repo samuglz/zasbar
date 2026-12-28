@@ -29,6 +29,8 @@ export global SettingsState {
     in property <int> theme;
     in property <[string]> screens;
     in property <int> screen;
+    in property <[string]> window-modes;
+    in property <int> window-mode;
     in property <Shortcut> emoji-shortcut;
     in property <Shortcut> microphone-shortcut;
     in property <Shortcut> speakers-shortcut;
@@ -47,6 +49,7 @@ export global SettingsState {
     callback choose-language(int);
     callback choose-theme(int);
     callback choose-screen(int);
+    callback choose-window-mode(int);
     callback record(int);
     callback add-folder();
     callback remove-folder(int);
@@ -102,6 +105,12 @@ export component SettingsPage inherits Rectangle {
                             options: SettingsState.themes;
                             current: SettingsState.theme;
                             chosen(n) => { SettingsState.choose-theme(n); }
+                        }
+                        SelectRow {
+                            title: @tr("Window mode");
+                            options: SettingsState.window-modes;
+                            current: SettingsState.window-mode;
+                            chosen(n) => { SettingsState.choose-window-mode(n); }
                         }
                         SelectRow {
                             title: @tr("Show on");

@@ -38,6 +38,10 @@ impl Feature for Launcher {
         tr("Search apps and files, or calculate…")
     }
 
+    fn compact(&self) -> bool {
+        self.settings.get().compact
+    }
+
     fn hints(&self) -> Vec<Hint> {
         vec![(tr("Open or copy"), "↵"), (tr("Close"), "Esc")]
     }

@@ -26,6 +26,8 @@ pub struct Values {
     pub emoji_columns: u8,
     /// 0 amarillo, 1 a 5 de más claro a más oscuro.
     pub emoji_tone: u8,
+    /// Abrir solo con la barra de búsqueda hasta que se escriba.
+    pub compact: bool,
     /// Monitor en el que aparecer: `primary`, `mouse` o `window`.
     pub screen: String,
     /// `auto` (el de Windows), `dark` o `light`.
@@ -55,6 +57,7 @@ impl Default for Values {
             hibernate_shortcut: String::new(),
             emoji_columns: 8,
             emoji_tone: 0,
+            compact: false,
             screen: "primary".into(),
             theme: "auto".into(),
             language: "auto".into(),
@@ -107,6 +110,7 @@ fn parse(text: &str) -> Values {
             "atajo_apagar" => values.shutdown_shortcut = value.into(),
             "atajo_reiniciar" => values.restart_shortcut = value.into(),
             "atajo_hibernar" => values.hibernate_shortcut = value.into(),
+            "compacto" => values.compact = value == "si",
             "tema" if !value.is_empty() => values.theme = value.into(),
             "monitor" if !value.is_empty() => values.screen = value.into(),
             "columnas_emojis" => values.emoji_columns = value.parse().unwrap_or(8).clamp(6, 10),
@@ -130,7 +134,7 @@ pub fn pixels(text: &str) -> Option<f64> {
 fn serialize(values: &Values) -> String {
     let yes = |on| if on { "si" } else { "no" };
     format!(
-        "atajo_abrir={}\natajo_portapapeles={}\ncalculadora={}\narchivos={}\nguardar_portapapeles={}\nocultos={}\natajo_emojis={}\ncolumnas_emojis={}\ntono_emojis={}\nidioma={}\npx_por_rem={}\natajo_micro={}\natajo_altavoces={}\natajo_tareas={}\ntema={}\nmonitor={}\natajo_apagar={}\natajo_reiniciar={}\natajo_hibernar={}\n",
+        "atajo_abrir={}\natajo_portapapeles={}\ncalculadora={}\narchivos={}\nguardar_portapapeles={}\nocultos={}\natajo_emojis={}\ncolumnas_emojis={}\ntono_emojis={}\nidioma={}\npx_por_rem={}\natajo_micro={}\natajo_altavoces={}\natajo_tareas={}\ntema={}\nmonitor={}\natajo_apagar={}\natajo_reiniciar={}\natajo_hibernar={}\ncompacto={}\n",
         values.open_shortcut,
         values.clipboard_shortcut,
         yes(values.calculator),
@@ -150,6 +154,7 @@ fn serialize(values: &Values) -> String {
         values.shutdown_shortcut,
         values.restart_shortcut,
         values.hibernate_shortcut,
+        yes(values.compact),
     )
 }
 
@@ -166,6 +171,7 @@ mod tests {
             rem_px: 10.5,
             files: true,
             include_hidden: true,
+            compact: true,
             screen: "mouse".into(),
             theme: "light".into(),
             language: "es".into(),

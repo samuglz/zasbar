@@ -401,3 +401,12 @@ msgstr "¿Hibernar el equipo?"
 
 msgid "Asks for confirmation. Backspace while recording removes it"
 msgstr "Pide confirmación. Retroceso al grabar lo quita"
+
+msgid "Window mode"
+msgstr "Modo de ventana"
+
+msgid "Expanded"
+msgstr "Expandido"
+
+msgid "Compact"
+msgstr "Compacto"

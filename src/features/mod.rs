@@ -137,6 +137,10 @@ pub trait Feature: Send + Sync {
     fn remove(&self, _id: &str) {}
     /// Se llama cada vez que se abre la ventana.
     fn opened(&self) {}
+    /// Sin nada escrito solo se ve la barra de búsqueda.
+    fn compact(&self) -> bool {
+        false
+    }
     /// Los resultados se muestran en rejilla, por secciones.
     fn grid(&self) -> bool {
         false

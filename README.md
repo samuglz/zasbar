@@ -12,7 +12,7 @@ teclado sin gastar memoria de más y sin depender de programas externos.
 - Lista de tareas
 - Silenciar el micrófono y los altavoces
 - Apagar, reiniciar e hibernar, con confirmación
-- Tema claro u oscuro, varios monitores, español e inglés
+- Modo expandido o compacto, tema claro u oscuro, varios monitores, español e inglés
 
 ## Atajos
 

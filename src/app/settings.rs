@@ -98,6 +98,9 @@ fn load(ui: &Ui, services: &Services) {
         [tr("Primary screen"), tr("Screen with the mouse"), tr("Screen with the active window")].into_iter().map(Into::into).collect();
     state.set_screens(ModelRc::new(VecModel::from(screens)));
     state.set_screen(SCREENS.iter().position(|&s| s == values.screen).unwrap_or(0) as i32);
+    let modes: Vec<SharedString> = [tr("Expanded"), tr("Compact")].into_iter().map(Into::into).collect();
+    state.set_window_modes(ModelRc::new(VecModel::from(modes)));
+    state.set_window_mode(i32::from(values.compact));
     state.set_calculator(values.calculator);
     state.set_rem_px(values.rem_px.to_string().into());
     state.set_files(values.files);
@@ -299,6 +302,15 @@ pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
         // La lista que tenía el foco desaparece: se devuelve a la ventana.
         ui.invoke_focus_keys();
         load(&ui, &s);
+    });
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    state.on_choose_window_mode(move |n| {
+        let Some(ui) = weak.upgrade() else { return };
+        s.settings.update(|v| v.compact = n == 1);
+        ui.invoke_focus_keys();
+        load(&ui, &s);
+        super::retitle(&ui);
     });
 
     let (weak, s) = (ui.as_weak(), services.clone());

@@ -81,6 +81,7 @@ fn current() -> Option<Arc<dyn Feature>> {
 fn retitle(ui: &Ui) {
     let Some(feature) = current() else { return };
     ui.set_placeholder(feature.placeholder().into());
+    ui.set_compact(feature.compact());
     let hints: Vec<Hint> = feature
         .hints()
         .into_iter()
