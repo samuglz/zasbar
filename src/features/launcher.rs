@@ -16,6 +16,8 @@ const HISTORY: &str = "Clipboard History";
 
 // Marcas para saber de qué utilidad es cada resultado; ningún id de app empieza así.
 const CALC: char = '=';
+/// Delante de lo escrito, para buscarlo en la web.
+const WEB: char = '?';
 const FILE: char = '*';
 const COMMAND: &str = ">portapapeles";
 const INDEXING: &str = ">indexando";
@@ -99,7 +101,11 @@ impl Feature for Launcher {
         for list in [&mut head, &mut apps, &mut files] {
             list.retain(|i| !self.hidden.contains(&i.id) && !favorites.iter().any(|f| f.id == i.id));
         }
-        favorites.into_iter().chain(merge(head, apps, files)).collect()
+        let mut list: Vec<Item> = favorites.into_iter().chain(merge(head, apps, files)).collect();
+        if list.is_empty() && !query.trim().is_empty() {
+            list.push(web_search(query.trim()));
+        }
+        list
     }
 
     fn heading(&self, item: &Item, query: &str) -> Option<&'static str> {
@@ -112,6 +118,9 @@ impl Feature for Launcher {
     fn actions(&self, id: &str) -> Vec<MenuAction> {
         if id == INDEXING {
             return Vec::new();
+        }
+        if id.starts_with(WEB) {
+            return vec![actions::open(tr("Search on Google"))];
         }
         if id.starts_with(CALC) {
             return vec![actions::open(tr("Copy result"))];
@@ -182,6 +191,9 @@ impl Feature for Launcher {
     }
 
     fn run(&self, id: &str) -> Outcome {
+        if let Some(query) = id.strip_prefix(WEB) {
+            return if shell::open_uri(&google(query)) { Outcome::Close } else { Outcome::Stay };
+        }
         if id == INDEXING {
             Outcome::Stay
         } else if let Some(n) = id.strip_prefix(SYSTEM) {
@@ -262,6 +274,20 @@ fn runs(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| ["exe", "msi", "msc", "bat", "cmd"].iter().any(|x| e.eq_ignore_ascii_case(x)))
 }
 
+/// Lo que se ofrece cuando no se encuentra nada.
+fn web_search(query: &str) -> Item {
+    let title = tr("Search “{}” on Google").replace("{}", query);
+    Item { detail: tr("Web").into(), ..command(format!("{WEB}{query}"), &title, '\u{E721}') }
+}
+
+fn google(query: &str) -> String {
+    let encoded: String = query
+        .bytes()
+        .map(|b| if b.is_ascii_alphanumeric() { char::from(b).to_string() } else { format!("%{b:02X}") })
+        .collect();
+    format!("https://www.google.com/search?q={encoded}")
+}
+
 fn command(id: String, title: &str, glyph: char) -> Item {
     Item { glyph: Some(glyph), done: None,
         id,
@@ -325,6 +351,11 @@ mod tests {
         assert_eq!(known_command(">sistema2").unwrap().0, "Shut Down");
         assert!(favorite(r"*Z:\no\existe.txt".into(), "existe.txt".into()).is_none());
         assert!(runs(Path::new("a.EXE")) && runs(Path::new("services.msc")) && !runs(Path::new("a.txt")));
+    }
+
+    #[test]
+    fn la_busqueda_web_va_codificada() {
+        assert_eq!(google("a b&c=ñ"), "https://www.google.com/search?q=a%20b%26c%3D%C3%B1");
     }
 
     #[test]

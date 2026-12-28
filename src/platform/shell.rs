@@ -94,5 +94,5 @@ pub fn reveal(path: &Path) -> bool {
 
 /// Una página del sistema, como `ms-settings:…`.
 pub fn open_uri(uri: &str) -> bool {
-    Command::new("explorer.exe").arg(uri).spawn().is_ok()
+    Command::new("explorer.exe").raw_arg(format!("\"{uri}\"")).spawn().is_ok()
 }

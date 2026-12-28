@@ -479,3 +479,12 @@ msgstr "Ocultos de los resultados"
 
 msgid "Show again"
 msgstr "Volver a mostrar"
+
+msgid "Search “{}” on Google"
+msgstr "Buscar «{}» en Google"
+
+msgid "Search on Google"
+msgstr "Buscar en Google"
+
+msgid "Web"
+msgstr "Web"
