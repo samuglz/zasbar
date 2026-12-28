@@ -33,9 +33,12 @@ export global SettingsState {
     in property <Shortcut> microphone-shortcut;
     in property <Shortcut> speakers-shortcut;
     in property <Shortcut> todo-shortcut;
+    in property <Shortcut> shutdown-shortcut;
+    in property <Shortcut> restart-shortcut;
+    in property <Shortcut> hibernate-shortcut;
     in property <int> emoji-columns;
     in property <int> emoji-tone;
-    // 0 nada, 1 abrir, 2 portapapeles, 3 emojis, 4 micrófono, 5 altavoces, 6 tareas
+    // 0 nada, 1 abrir, 2 portapapeles, 3 emojis, 4 micrófono, 5 altavoces, 6 tareas, 7 apagar, 8 reiniciar, 9 hibernar
     in property <int> recording;
     in property <string> message;
 
@@ -205,6 +208,39 @@ export component SettingsPage inherits Rectangle {
                                 keys: SettingsState.recording == 5 ? [] : SettingsState.speakers-shortcut.keys;
                                 active: SettingsState.recording == 5;
                                 clicked => { SettingsState.record(5); }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("Shut Down");
+                            note: @tr("Asks you to repeat it. Backspace while recording removes it");
+                            Button {
+                                text: SettingsState.recording == 7 ? @tr("Press the keys…")
+                                    : SettingsState.shutdown-shortcut.text == "" ? @tr("No shortcut") : SettingsState.shutdown-shortcut.text;
+                                keys: SettingsState.recording == 7 ? [] : SettingsState.shutdown-shortcut.keys;
+                                active: SettingsState.recording == 7;
+                                clicked => { SettingsState.record(7); }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("Restart");
+                            note: @tr("Asks you to repeat it. Backspace while recording removes it");
+                            Button {
+                                text: SettingsState.recording == 8 ? @tr("Press the keys…")
+                                    : SettingsState.restart-shortcut.text == "" ? @tr("No shortcut") : SettingsState.restart-shortcut.text;
+                                keys: SettingsState.recording == 8 ? [] : SettingsState.restart-shortcut.keys;
+                                active: SettingsState.recording == 8;
+                                clicked => { SettingsState.record(8); }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("Hibernate");
+                            note: @tr("Asks you to repeat it. Backspace while recording removes it");
+                            Button {
+                                text: SettingsState.recording == 9 ? @tr("Press the keys…")
+                                    : SettingsState.hibernate-shortcut.text == "" ? @tr("No shortcut") : SettingsState.hibernate-shortcut.text;
+                                keys: SettingsState.recording == 9 ? [] : SettingsState.hibernate-shortcut.keys;
+                                active: SettingsState.recording == 9;
+                                clicked => { SettingsState.record(9); }
                             }
                         }
                     }

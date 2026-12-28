@@ -7,6 +7,7 @@ pub mod hook;
 pub mod icons;
 pub mod keyboard;
 pub mod locale;
+pub mod power;
 pub mod screen;
 pub mod shell;
 pub mod toast;

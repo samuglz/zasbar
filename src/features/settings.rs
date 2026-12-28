@@ -17,6 +17,10 @@ pub struct Values {
     /// Silenciar el micrófono y los altavoces; pueden estar vacíos.
     pub microphone_shortcut: String,
     pub speakers_shortcut: String,
+    /// Apagar, reiniciar e hibernar; pueden estar vacíos.
+    pub shutdown_shortcut: String,
+    pub restart_shortcut: String,
+    pub hibernate_shortcut: String,
     /// Abre la lista de tareas; puede estar vacío.
     pub todo_shortcut: String,
     pub emoji_columns: u8,
@@ -46,6 +50,9 @@ impl Default for Values {
             microphone_shortcut: String::new(),
             speakers_shortcut: String::new(),
             todo_shortcut: String::new(),
+            shutdown_shortcut: String::new(),
+            restart_shortcut: String::new(),
+            hibernate_shortcut: String::new(),
             emoji_columns: 8,
             emoji_tone: 0,
             screen: "primary".into(),
@@ -97,6 +104,9 @@ fn parse(text: &str) -> Values {
             "atajo_micro" => values.microphone_shortcut = value.into(),
             "atajo_altavoces" => values.speakers_shortcut = value.into(),
             "atajo_tareas" => values.todo_shortcut = value.into(),
+            "atajo_apagar" => values.shutdown_shortcut = value.into(),
+            "atajo_reiniciar" => values.restart_shortcut = value.into(),
+            "atajo_hibernar" => values.hibernate_shortcut = value.into(),
             "tema" if !value.is_empty() => values.theme = value.into(),
             "monitor" if !value.is_empty() => values.screen = value.into(),
             "columnas_emojis" => values.emoji_columns = value.parse().unwrap_or(8).clamp(6, 10),
@@ -120,7 +130,7 @@ pub fn pixels(text: &str) -> Option<f64> {
 fn serialize(values: &Values) -> String {
     let yes = |on| if on { "si" } else { "no" };
     format!(
-        "atajo_abrir={}\natajo_portapapeles={}\ncalculadora={}\narchivos={}\nguardar_portapapeles={}\nocultos={}\natajo_emojis={}\ncolumnas_emojis={}\ntono_emojis={}\nidioma={}\npx_por_rem={}\natajo_micro={}\natajo_altavoces={}\natajo_tareas={}\ntema={}\nmonitor={}\n",
+        "atajo_abrir={}\natajo_portapapeles={}\ncalculadora={}\narchivos={}\nguardar_portapapeles={}\nocultos={}\natajo_emojis={}\ncolumnas_emojis={}\ntono_emojis={}\nidioma={}\npx_por_rem={}\natajo_micro={}\natajo_altavoces={}\natajo_tareas={}\ntema={}\nmonitor={}\natajo_apagar={}\natajo_reiniciar={}\natajo_hibernar={}\n",
         values.open_shortcut,
         values.clipboard_shortcut,
         yes(values.calculator),
@@ -137,6 +147,9 @@ fn serialize(values: &Values) -> String {
         values.todo_shortcut,
         values.theme,
         values.screen,
+        values.shutdown_shortcut,
+        values.restart_shortcut,
+        values.hibernate_shortcut,
     )
 }
 
@@ -161,6 +174,9 @@ mod tests {
             speakers_shortcut: "Ctrl+Alt+M".into(),
             todo_shortcut: "Alt+Shift+T".into(),
             emoji_columns: 6,
+            shutdown_shortcut: "Ctrl+Alt+P".into(),
+            restart_shortcut: "Ctrl+Alt+R".into(),
+            hibernate_shortcut: "Ctrl+Alt+H".into(),
             emoji_tone: 2,
             record_clipboard: false,
         };

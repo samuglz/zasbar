@@ -111,6 +111,9 @@ fn load(ui: &Ui, services: &Services) {
     state.set_microphone_shortcut(readable(&values.microphone_shortcut));
     state.set_speakers_shortcut(readable(&values.speakers_shortcut));
     state.set_todo_shortcut(readable(&values.todo_shortcut));
+    state.set_shutdown_shortcut(readable(&values.shutdown_shortcut));
+    state.set_restart_shortcut(readable(&values.restart_shortcut));
+    state.set_hibernate_shortcut(readable(&values.hibernate_shortcut));
     state.set_emoji_columns(values.emoji_columns.into());
     state.set_emoji_tone(values.emoji_tone.into());
     show_folders(ui, &services.files.folders());
@@ -128,6 +131,9 @@ pub fn apply_hotkeys(settings: &Settings) -> Option<String> {
         (Target::Todo, &values.todo_shortcut),
         (Target::System(Action::Microphone), &values.microphone_shortcut),
         (Target::System(Action::Speakers), &values.speakers_shortcut),
+        (Target::System(Action::Shutdown), &values.shutdown_shortcut),
+        (Target::System(Action::Restart), &values.restart_shortcut),
+        (Target::System(Action::Hibernate), &values.hibernate_shortcut),
     ]);
     let name = match failed.first()? {
         Target::Open => values.open_shortcut,
@@ -136,6 +142,9 @@ pub fn apply_hotkeys(settings: &Settings) -> Option<String> {
         Target::Todo => values.todo_shortcut,
         Target::System(Action::Microphone) => values.microphone_shortcut,
         Target::System(Action::Speakers) => values.speakers_shortcut,
+        Target::System(Action::Shutdown) => values.shutdown_shortcut,
+        Target::System(Action::Restart) => values.restart_shortcut,
+        Target::System(Action::Hibernate) => values.hibernate_shortcut,
     };
     Some(tr("Can't use {}: another application has it (is it already open?)").replace("{}", &name))
 }
@@ -158,7 +167,7 @@ pub fn open(ui: &Ui, services: &Services) {
     state.set_open(true);
 }
 
-/// El atajo que se graba con cada número: 1 abrir, 2 portapapeles, 3 emojis, 4 micrófono, 5 altavoces, 6 tareas.
+/// El atajo que se graba con cada número: 1 abrir, 2 portapapeles, 3 emojis, 4 micrófono, 5 altavoces, 6 tareas, 7 apagar, 8 reiniciar, 9 hibernar.
 fn slot(values: &mut Values, target: i32) -> &mut String {
     match target {
         1 => &mut values.open_shortcut,
@@ -166,7 +175,10 @@ fn slot(values: &mut Values, target: i32) -> &mut String {
         3 => &mut values.emoji_shortcut,
         4 => &mut values.microphone_shortcut,
         5 => &mut values.speakers_shortcut,
-        _ => &mut values.todo_shortcut,
+        6 => &mut values.todo_shortcut,
+        7 => &mut values.shutdown_shortcut,
+        8 => &mut values.restart_shortcut,
+        _ => &mut values.hibernate_shortcut,
     }
 }
 
@@ -192,7 +204,7 @@ pub fn record(ui: &Ui, services: &Services, chord: Chord) {
 
     let before = services.settings.get();
     let mut others = before.clone();
-    if (1..=6).any(|n| n != target && *slot(&mut others, n) == shortcut) {
+    if (1..=9).any(|n| n != target && *slot(&mut others, n) == shortcut) {
         state.set_message(tr("Another action already uses that shortcut").into());
         return;
     }

@@ -1,5 +1,5 @@
 use super::{
-    apps::Apps, calculator::Calculator, clipboard::Clipboard, emoji::Emojis, files::Files, i18n::tr, matching::Query, settings::Settings, system::Action, todo::Todo, Feature, Hint, Item, Outcome,
+    apps::Apps, calculator::Calculator, clipboard::Clipboard, emoji::Emojis, files::Files, i18n::tr, matching::Query, settings::Settings, system::{Action, Trigger}, todo::Todo, Feature, Hint, Item, Outcome,
 };
 use std::sync::Arc;
 
@@ -59,8 +59,11 @@ impl Feature for Launcher {
             }
         }
         for (n, action) in Action::ALL.into_iter().enumerate() {
-            if matches_command(query, action.name()) {
-                head.push(command(format!("{SYSTEM}{n}"), tr(action.name()), action.glyph()));
+            // Apagar y compañía solo si se empieza a escribir su nombre, no por letras sueltas.
+            let found = if action.is_power() { starts_command(query, action.name()) } else { matches_command(query, action.name()) };
+            if found {
+                let title = action.waiting().unwrap_or_else(|| tr(action.name()));
+                head.push(command(format!("{SYSTEM}{n}"), title, action.glyph()));
             }
         }
         let mut files = if !enabled.files || query.trim().chars().count() < MIN_FILE_QUERY {
@@ -85,7 +88,12 @@ impl Feature for Launcher {
         if id == INDEXING {
             Outcome::Stay
         } else if let Some(n) = id.strip_prefix(SYSTEM) {
-            n.parse().ok().and_then(|n: usize| Action::ALL.get(n)).map_or(Outcome::Stay, |a| Outcome::Notify(a.perform()))
+            match n.parse().ok().and_then(|n: usize| Action::ALL.get(n)).map(|a| a.trigger()) {
+                // La ventana sigue abierta: el resultado pasa a pedir que se repita.
+                Some(Trigger::Confirm(_)) => Outcome::Refresh { clear: false },
+                Some(Trigger::Done(notice)) => Outcome::Notify(notice),
+                None => Outcome::Stay,
+            }
         } else if id == TODO_ID {
             Outcome::Switch(self.todo.clone())
         } else if id == EMOJIS_ID {
@@ -119,6 +127,11 @@ fn matches_command(query: &str, name: &'static str) -> bool {
     query.score(tr(name), false).or_else(|| query.score(name, false)).is_some()
 }
 
+fn starts_command(query: &str, name: &'static str) -> bool {
+    let query = query.trim().to_lowercase();
+    query.len() >= 2 && [tr(name), name].iter().any(|n| n.to_lowercase().starts_with(&query))
+}
+
 /// Primero `head`, luego las apps y los archivos, sin que unas tapen a los otros.
 fn merge(mut head: Vec<Item>, apps: Vec<Item>, files: Vec<Item>) -> Vec<Item> {
     let card = head.iter().filter(|i| i.expression.is_some()).count() * (CARD_ROWS - 1);
@@ -145,6 +158,14 @@ mod tests {
                 icon: None,
             })
             .collect()
+    }
+
+    #[test]
+    fn apagar_hay_que_nombrarlo() {
+        assert!(starts_command("Shut", "Shut Down"));
+        assert!(!starts_command("s", "Shut Down"));
+        assert!(!starts_command("std", "Shut Down"));
+        assert!(!starts_command("", "Restart"));
     }
 
     #[test]

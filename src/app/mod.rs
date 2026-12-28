@@ -1,5 +1,6 @@
 //! Único módulo que conoce a la vez la interfaz, las utilidades y Windows.
 
+use crate::features::system::Trigger;
 use crate::{
     features::{apps::Apps, clipboard::Clipboard, emoji::Emojis, files::Files, grid, launcher::Launcher, settings::Settings, todo::Todo, usage::Usage, Feature, Item, Notice, Outcome},
     platform::{autostart, hook, icons, keyboard, screen::{self, Screen}, toast, window},
@@ -479,7 +480,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         Target::Clipboard => show(ui, clipboard.clone()),
         Target::Emoji => show(ui, emojis.clone()),
         Target::Todo => show(ui, todo.clone()),
-        Target::System(action) => notify(ui, action.perform()),
+        Target::System(action) => match action.trigger() {
+            Trigger::Confirm(notice) | Trigger::Done(notice) => notify(ui, notice),
+        },
     };
 
     // Combinaciones con la tecla Windows.

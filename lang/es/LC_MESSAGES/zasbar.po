@@ -347,3 +347,42 @@ msgstr "Acerca de"
 
 msgid "Open source under the MIT license"
 msgstr "Código abierto con licencia MIT"
+
+msgid "Shut Down"
+msgstr "Apagar"
+
+msgid "Restart"
+msgstr "Reiniciar"
+
+msgid "Hibernate"
+msgstr "Hibernar"
+
+msgid "Press again to shut down"
+msgstr "Repite para apagar"
+
+msgid "Press again to restart"
+msgstr "Repite para reiniciar"
+
+msgid "Press again to hibernate"
+msgstr "Repite para hibernar"
+
+msgid "Shutting down…"
+msgstr "Apagando…"
+
+msgid "Restarting…"
+msgstr "Reiniciando…"
+
+msgid "Hibernating…"
+msgstr "Hibernando…"
+
+msgid "Could not shut down"
+msgstr "No se pudo apagar"
+
+msgid "Could not restart"
+msgstr "No se pudo reiniciar"
+
+msgid "Hibernation is not available"
+msgstr "La hibernación no está disponible"
+
+msgid "Asks you to repeat it. Backspace while recording removes it"
+msgstr "Pide repetirlo. Retroceso al grabar lo quita"
