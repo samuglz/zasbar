@@ -16,8 +16,9 @@ const HISTORY: &str = "Clipboard History";
 
 // Marcas para saber de qué utilidad es cada resultado; ningún id de app empieza así.
 const CALC: char = '=';
-/// Delante de lo escrito, para buscarlo en la web.
+/// Delante del buscador (su número en `ENGINES`) y lo escrito, para buscarlo en la web.
 const WEB: char = '?';
+const ENGINES: [(&str, &str); 2] = [("Google", "https://www.google.com/search?q="), ("DuckDuckGo", "https://duckduckgo.com/?q=")];
 const FILE: char = '*';
 const COMMAND: &str = ">portapapeles";
 const INDEXING: &str = ">indexando";
@@ -103,7 +104,7 @@ impl Feature for Launcher {
         }
         let mut list: Vec<Item> = favorites.into_iter().chain(merge(head, apps, files)).collect();
         if list.is_empty() && !query.trim().is_empty() {
-            list.push(web_search(query.trim()));
+            list.extend((0..ENGINES.len()).map(|n| web_search(n, query.trim())));
         }
         list
     }
@@ -120,7 +121,7 @@ impl Feature for Launcher {
             return Vec::new();
         }
         if id.starts_with(WEB) {
-            return vec![actions::open(tr("Search on Google"))];
+            return vec![actions::open(tr("Search on the web"))];
         }
         if id.starts_with(CALC) {
             return vec![actions::open(tr("Copy result"))];
@@ -192,7 +193,8 @@ impl Feature for Launcher {
 
     fn run(&self, id: &str) -> Outcome {
         if let Some(query) = id.strip_prefix(WEB) {
-            return if shell::open_uri(&google(query)) { Outcome::Close } else { Outcome::Stay };
+            let opened = web_url(query).is_some_and(|url| shell::open_uri(&url));
+            return if opened { Outcome::Close } else { Outcome::Stay };
         }
         if id == INDEXING {
             Outcome::Stay
@@ -275,17 +277,21 @@ fn runs(path: &Path) -> bool {
 }
 
 /// Lo que se ofrece cuando no se encuentra nada.
-fn web_search(query: &str) -> Item {
-    let title = tr("Search “{}” on Google").replace("{}", query);
-    Item { detail: tr("Web").into(), ..command(format!("{WEB}{query}"), &title, '\u{E721}') }
+fn web_search(engine: usize, query: &str) -> Item {
+    let title = tr("Search “{}” on {engine}").replace("{engine}", ENGINES[engine].0).replace("{}", query);
+    Item { detail: tr("Web").into(), ..command(format!("{WEB}{engine}{query}"), &title, '\u{E721}') }
 }
 
-fn google(query: &str) -> String {
-    let encoded: String = query
+/// La dirección de un resultado web, a partir de su id sin la marca.
+fn web_url(id: &str) -> Option<String> {
+    let mut rest = id.chars();
+    let (_, address) = ENGINES.get(rest.next()?.to_digit(10)? as usize)?;
+    let encoded: String = rest
+        .as_str()
         .bytes()
         .map(|b| if b.is_ascii_alphanumeric() { char::from(b).to_string() } else { format!("%{b:02X}") })
         .collect();
-    format!("https://www.google.com/search?q={encoded}")
+    Some(format!("{address}{encoded}"))
 }
 
 fn command(id: String, title: &str, glyph: char) -> Item {
@@ -355,7 +361,9 @@ mod tests {
 
     #[test]
     fn la_busqueda_web_va_codificada() {
-        assert_eq!(google("a b&c=ñ"), "https://www.google.com/search?q=a%20b%26c%3D%C3%B1");
+        assert_eq!(web_url("0a b&c=ñ").unwrap(), "https://www.google.com/search?q=a%20b%26c%3D%C3%B1");
+        assert_eq!(web_url("12 3").unwrap(), "https://duckduckgo.com/?q=2%203");
+        assert_eq!(web_url("9x"), None);
     }
 
     #[test]

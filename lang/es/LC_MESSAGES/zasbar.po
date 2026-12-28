@@ -480,11 +480,11 @@ msgstr "Ocultos de los resultados"
 msgid "Show again"
 msgstr "Volver a mostrar"
 
-msgid "Search “{}” on Google"
-msgstr "Buscar «{}» en Google"
+msgid "Search “{}” on {engine}"
+msgstr "Buscar «{}» en {engine}"
 
-msgid "Search on Google"
-msgstr "Buscar en Google"
+msgid "Search on the web"
+msgstr "Buscar en la web"
 
 msgid "Web"
 msgstr "Web"
