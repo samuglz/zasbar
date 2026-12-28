@@ -1,0 +1,355 @@
+import { AboutSlint, Palette } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Switch } from "switch.slint";
+import { KeyHints } from "key_hints.slint";
+import { Button, ConfirmButton, MenuEntry, Select, SelectRow, SettingRow, TextField } from "controls.slint";
+
+export struct Shortcut {
+    text: string,
+    keys: [string],
+}
+
+export global SettingsState {
+    in-out property <bool> open;
+    in-out property <int> tab;
+    in property <bool> autostart;
+    in property <bool> calculator;
+    in property <string> rem-px;
+    in property <bool> files;
+    in property <bool> record-clipboard;
+    in property <Shortcut> open-shortcut;
+    in property <Shortcut> clipboard-shortcut;
+    in property <[string]> folders;
+    in property <[string]> ignored;
+    in property <bool> include-hidden;
+    in property <string> index-status;
+    in property <[string]> languages;
+    in property <int> language;
+    in property <[string]> themes;
+    in property <int> theme;
+    in property <[string]> screens;
+    in property <int> screen;
+    in property <Shortcut> emoji-shortcut;
+    in property <Shortcut> microphone-shortcut;
+    in property <Shortcut> speakers-shortcut;
+    in property <Shortcut> todo-shortcut;
+    in property <int> emoji-columns;
+    in property <int> emoji-tone;
+    // 0 nada, 1 abrir, 2 portapapeles, 3 emojis, 4 micrófono, 5 altavoces, 6 tareas
+    in property <int> recording;
+    in property <string> message;
+
+    callback toggle(string);
+    callback set-rem(string);
+    callback choose-language(int);
+    callback choose-theme(int);
+    callback choose-screen(int);
+    callback record(int);
+    callback add-folder();
+    callback remove-folder(int);
+    callback add-ignored(string);
+    callback remove-ignored(int);
+    callback clear-clipboard();
+    callback clear-usage();
+    callback clear-done();
+    callback close();
+}
+
+export component SettingsPage inherits Rectangle {
+    background: Theme.background;
+    TouchArea { }
+
+    keys := FocusScope {
+        init => { self.focus(); }
+
+        VerticalLayout {
+            HorizontalLayout {
+                vertical-stretch: 1;
+
+                VerticalLayout {
+                    width: 164px;
+                    padding: Theme.gap;
+                    spacing: 1px;
+                    alignment: start;
+                    Text {
+                        height: 40px;
+                        text: "  " + @tr("Settings");
+                        color: Theme.text;
+                        font-size: 16px;
+                        vertical-alignment: center;
+                    }
+                    for name[i] in [@tr("General"), @tr("Shortcuts"), @tr("Calculator"), @tr("Clipboard"), @tr("Emojis"), @tr("Files"), @tr("System Actions"), @tr("Tasks"), @tr("Language"), @tr("About")]: MenuEntry {
+                        text: name;
+                        active: SettingsState.tab == i;
+                        clicked => { SettingsState.tab = i; }
+                    }
+                }
+                Rectangle { width: 1px; background: Theme.divider; }
+            Flickable {
+                horizontal-stretch: 1;
+                VerticalLayout {
+                    padding-left: 18px;
+                    padding-right: 18px;
+                    padding-top: 8px;
+                    alignment: start;
+
+                    if SettingsState.tab == 0: VerticalLayout {
+                        SelectRow {
+                            title: @tr("Theme");
+                            options: SettingsState.themes;
+                            current: SettingsState.theme;
+                            chosen(n) => { SettingsState.choose-theme(n); }
+                        }
+                        SelectRow {
+                            title: @tr("Show on");
+                            options: SettingsState.screens;
+                            current: SettingsState.screen;
+                            chosen(n) => { SettingsState.choose-screen(n); }
+                        }
+                        SettingRow {
+                            title: @tr("Start with Windows");
+                            Switch {
+                                label: @tr("Start with Windows");
+                                on: SettingsState.autostart;
+                                toggled => { SettingsState.toggle("autostart"); }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("Learned order");
+                            note: @tr("What you open most comes first");
+                            ConfirmButton { action: @tr("Forget"); confirmed => { SettingsState.clear-usage(); } }
+                        }
+                    }
+
+                    // Atribución que pide la licencia gratuita de Slint.
+                    if SettingsState.tab == 9: VerticalLayout {
+                        spacing: Theme.gap;
+                        // El widget sigue el tema de Windows; aquí manda el de la app.
+                        init => { Palette.color-scheme = Theme.light ? ColorScheme.light : ColorScheme.dark; }
+                        Text { text: "Zas"; color: Theme.text; font-size: 18px; font-weight: 600; }
+                        Text { text: @tr("Open source under the MIT license"); color: Theme.muted; font-size: 12px; }
+                        AboutSlint { }
+                    }
+
+                    if SettingsState.tab == 8: HorizontalLayout {
+                        spacing: 12px;
+                        alignment: space-between;
+                        VerticalLayout {
+                            alignment: start;
+                            Text { height: 28px; text: @tr("Language"); color: Theme.text; font-size: 14px; vertical-alignment: center; }
+                        }
+                        VerticalLayout {
+                            alignment: start;
+                            Select {
+                                options: SettingsState.languages;
+                                current: SettingsState.language;
+                                chosen(n) => { SettingsState.choose-language(n); }
+                            }
+                        }
+                    }
+
+                    if SettingsState.tab == 1: VerticalLayout {
+                        SettingRow {
+                            title: @tr("Open the launcher");
+                            note: @tr("Click and press the combination");
+                            Button {
+                                text: SettingsState.recording == 1 ? @tr("Press the keys…")
+                                    : SettingsState.open-shortcut.text == "" ? @tr("No shortcut") : SettingsState.open-shortcut.text;
+                                keys: SettingsState.recording == 1 ? [] : SettingsState.open-shortcut.keys;
+                                active: SettingsState.recording == 1;
+                                clicked => { SettingsState.record(1); }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("Clipboard History");
+                            note: @tr("Direct shortcut. Backspace while recording removes it");
+                            Button {
+                                text: SettingsState.recording == 2 ? @tr("Press the keys…")
+                                    : SettingsState.clipboard-shortcut.text == "" ? @tr("No shortcut") : SettingsState.clipboard-shortcut.text;
+                                keys: SettingsState.recording == 2 ? [] : SettingsState.clipboard-shortcut.keys;
+                                active: SettingsState.recording == 2;
+                                clicked => { SettingsState.record(2); }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("Emoji & Symbols");
+                            note: @tr("Direct shortcut. Backspace while recording removes it");
+                            Button {
+                                text: SettingsState.recording == 3 ? @tr("Press the keys…")
+                                    : SettingsState.emoji-shortcut.text == "" ? @tr("No shortcut") : SettingsState.emoji-shortcut.text;
+                                keys: SettingsState.recording == 3 ? [] : SettingsState.emoji-shortcut.keys;
+                                active: SettingsState.recording == 3;
+                                clicked => { SettingsState.record(3); }
+                            }
+                        }
+                    }
+
+                    if SettingsState.tab == 6: VerticalLayout {
+                        SettingRow {
+                            title: @tr("Toggle Microphone Mute");
+                            note: @tr("Direct shortcut. Backspace while recording removes it");
+                            Button {
+                                text: SettingsState.recording == 4 ? @tr("Press the keys…")
+                                    : SettingsState.microphone-shortcut.text == "" ? @tr("No shortcut") : SettingsState.microphone-shortcut.text;
+                                keys: SettingsState.recording == 4 ? [] : SettingsState.microphone-shortcut.keys;
+                                active: SettingsState.recording == 4;
+                                clicked => { SettingsState.record(4); }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("Toggle Speaker Mute");
+                            note: @tr("Direct shortcut. Backspace while recording removes it");
+                            Button {
+                                text: SettingsState.recording == 5 ? @tr("Press the keys…")
+                                    : SettingsState.speakers-shortcut.text == "" ? @tr("No shortcut") : SettingsState.speakers-shortcut.text;
+                                keys: SettingsState.recording == 5 ? [] : SettingsState.speakers-shortcut.keys;
+                                active: SettingsState.recording == 5;
+                                clicked => { SettingsState.record(5); }
+                            }
+                        }
+                    }
+
+                    if SettingsState.tab == 7: VerticalLayout {
+                        SettingRow {
+                            title: @tr("Todo List");
+                            note: @tr("Direct shortcut. Backspace while recording removes it");
+                            Button {
+                                text: SettingsState.recording == 6 ? @tr("Press the keys…")
+                                    : SettingsState.todo-shortcut.text == "" ? @tr("No shortcut") : SettingsState.todo-shortcut.text;
+                                keys: SettingsState.recording == 6 ? [] : SettingsState.todo-shortcut.keys;
+                                active: SettingsState.recording == 6;
+                                clicked => { SettingsState.record(6); }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("Done tasks");
+                            ConfirmButton { action: @tr("Delete done"); confirmed => { SettingsState.clear-done(); } }
+                        }
+                    }
+
+                    if SettingsState.tab == 2: VerticalLayout {
+                        SettingRow {
+                            title: @tr("Calculator");
+                            note: @tr("Type a calculation in the search box");
+                            Switch {
+                                label: @tr("Calculator");
+                                on: SettingsState.calculator;
+                                toggled => { SettingsState.toggle("calculator"); }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("REM/EM to pixels");
+                            note: @tr("Pixels in 1 rem or em. Type and press Enter");
+                            TextField {
+                                width: 90px;
+                                placeholder: SettingsState.rem-px;
+                                accepted(text) => { SettingsState.set-rem(text); }
+                            }
+                        }
+                    }
+
+                    if SettingsState.tab == 3: VerticalLayout {
+                        SettingRow {
+                            title: @tr("Save what I copy");
+                            note: @tr("Stored unencrypted on your computer");
+                            Switch {
+                                label: @tr("Save what I copy");
+                                on: SettingsState.record-clipboard;
+                                toggled => { SettingsState.toggle("clipboard"); }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("Saved history");
+                            ConfirmButton { action: @tr("Clear history"); confirmed => { SettingsState.clear-clipboard(); } }
+                        }
+                    }
+                    if SettingsState.tab == 4: VerticalLayout {
+                        SettingRow {
+                            title: @tr("Columns");
+                            HorizontalLayout {
+                                spacing: 6px;
+                                for n in [6, 7, 8, 9, 10]: Button {
+                                    text: n;
+                                    active: SettingsState.emoji-columns == n;
+                                    clicked => { SettingsState.toggle("columns-" + n); }
+                                }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("Skin tone");
+                            HorizontalLayout {
+                                spacing: 6px;
+                                for hand[n] in ["✋", "✋🏻", "✋🏼", "✋🏽", "✋🏾", "✋🏿"]: Button {
+                                    text: hand;
+                                    active: SettingsState.emoji-tone == n;
+                                    clicked => { SettingsState.toggle("tone-" + n); }
+                                }
+                            }
+                        }
+                    }
+
+                    if SettingsState.tab == 5: VerticalLayout {
+                        SettingRow {
+                            title: @tr("Search files");
+                            note: SettingsState.files ? SettingsState.index-status : "";
+                            Switch {
+                                label: @tr("Search files");
+                                on: SettingsState.files;
+                                toggled => { SettingsState.toggle("files"); }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("Include hidden files");
+                            note: @tr("Also names starting with a dot");
+                            Switch {
+                                label: @tr("Include hidden files");
+                                on: SettingsState.include-hidden;
+                                toggled => { SettingsState.toggle("hidden"); }
+                            }
+                        }
+                        Text { height: 30px; text: @tr("Where to search"); color: Theme.muted; font-size: 12px; vertical-alignment: bottom; }
+                        for folder[i] in SettingsState.folders: SettingRow {
+                            title: folder;
+                            Button { text: @tr("Remove"); clicked => { SettingsState.remove-folder(i); } }
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            Button { text: @tr("Add folder…"); clicked => { SettingsState.add-folder(); } }
+                        }
+                        Text { height: 30px; text: @tr("Exclude"); color: Theme.muted; font-size: 12px; vertical-alignment: bottom; }
+                        TextField {
+                            placeholder: @tr("Name or *.extension and Enter");
+                            accepted(text) => { SettingsState.add-ignored(text); }
+                        }
+                        for pattern[i] in SettingsState.ignored: SettingRow {
+                            title: pattern;
+                            Button { text: @tr("Remove"); clicked => { SettingsState.remove-ignored(i); } }
+                        }
+                    }
+                }
+            }
+            }
+            Rectangle { height: 1px; background: Theme.divider; }
+            HorizontalLayout {
+                height: 34px;
+                padding-left: 12px;
+                padding-right: 8px;
+                Text {
+                    horizontal-stretch: 1;
+                    text: SettingsState.message;
+                    color: Theme.warning;
+                    font-size: 12px;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+                KeyHints {
+                    hints: [
+                        { label: @tr("Move"), keys: ["Tab"] },
+                        { label: @tr("Toggle"), keys: [@tr("Space")] },
+                        { label: @tr("Back"), keys: ["Esc"] },
+                    ];
+                }
+            }
+        }
+    }
+}

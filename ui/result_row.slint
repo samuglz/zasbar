@@ -1,0 +1,101 @@
+import { Theme } from "theme.slint";
+
+export struct Row {
+    title: string,
+    detail: string,
+    expression: string,
+    // Nombres de las unidades, en las conversiones.
+    from: string,
+    to: string,
+    icon: image,
+    // Comandos: símbolo sobre un recuadro, en el sitio del icono.
+    glyph: string,
+    // Tareas: marca en el sitio del icono, texto tachado y, en la primera de cada grupo, su título.
+    task: bool,
+    done: bool,
+    section: bool,
+    // Altura a la que empieza, contando los títulos de encima.
+    top: length,
+}
+
+export component ResultRow inherits Rectangle {
+    in property <Row> entry;
+    in property <bool> selected;
+    callback activated();
+
+    height: Theme.row-height;
+    border-radius: Theme.radius;
+    background: selected ? Theme.selected : touch.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: entry.title;
+    accessible-action-default => { root.activated(); }
+
+    Image {
+        x: 10px;
+        y: (parent.height - self.height) / 2;
+        width: 24px;
+        height: 24px;
+        source: entry.icon;
+    }
+    if entry.glyph != "": Rectangle {
+        x: 10px;
+        y: (parent.height - self.height) / 2;
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+        background: Theme.accent;
+        for shift in [-0.4px, 0.4px]: Text {
+            x: shift;
+            width: parent.width;
+            height: parent.height;
+            text: entry.glyph;
+            color: white;
+            font-family: "Segoe MDL2 Assets";
+            font-size: 15px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    if entry.task: Text {
+        x: 10px;
+        width: 24px;
+        height: 100%;
+        text: entry.done ? "✓" : "○";
+        color: entry.done ? Theme.muted : Theme.text;
+        font-size: Theme.task-text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    title := Text {
+        x: 46px;
+        width: entry.detail == "" ? parent.width - 56px : parent.width * 0.5 - 46px;
+        height: 100%;
+        text: entry.title;
+        color: entry.done ? Theme.muted : Theme.text;
+        font-size: entry.task ? Theme.task-text : 14px;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+    // Slint no tacha texto: es una raya por encima.
+    if entry.done: Rectangle {
+        x: title.x;
+        y: parent.height / 2 + 1px;
+        width: min(title.preferred-width, title.width);
+        height: 1px;
+        background: Theme.muted;
+    }
+    if entry.detail != "": Text {
+        x: parent.width * 0.5 + 8px;
+        width: parent.width * 0.5 - 18px;
+        height: 100%;
+        text: entry.detail;
+        color: Theme.muted;
+        font-size: 12px;
+        overflow: elide;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        clicked => { root.activated(); }
+    }
+}

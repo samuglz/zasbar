@@ -1,0 +1,349 @@
+# Traducción al español. Una entrada por línea, sin comillas ni barras invertidas dentro.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "Loading…"
+msgstr "Cargando…"
+
+msgid "Type to search"
+msgstr "Escribe para buscar"
+
+msgid "No results"
+msgstr "Sin resultados"
+
+msgid "Calculator"
+msgstr "Calculadora"
+
+msgid "Operation"
+msgstr "Operación"
+
+msgid "Result"
+msgstr "Resultado"
+
+msgid "Are you sure? {}"
+msgstr "¿Seguro? {}"
+
+msgid "Settings"
+msgstr "Configuración"
+
+msgid "General"
+msgstr "General"
+
+msgid "Shortcuts"
+msgstr "Atajos"
+
+msgid "Clipboard"
+msgstr "Portapapeles"
+
+msgid "Emojis"
+msgstr "Emojis"
+
+msgid "Files"
+msgstr "Archivos"
+
+msgid "Language"
+msgstr "Idioma"
+
+msgid "Automatic"
+msgstr "Automático"
+
+msgid "Start with Windows"
+msgstr "Arrancar con Windows"
+
+msgid "Learned order"
+msgstr "Orden aprendido"
+
+msgid "What you open most comes first"
+msgstr "Lo que más abres sale primero"
+
+msgid "Forget"
+msgstr "Olvidar"
+
+msgid "Open the launcher"
+msgstr "Abrir el lanzador"
+
+msgid "Click and press the combination"
+msgstr "Haz clic y pulsa la combinación"
+
+msgid "Press the keys…"
+msgstr "Pulsa las teclas…"
+
+msgid "Clipboard History"
+msgstr "Historial del portapapeles"
+
+msgid "Direct shortcut. Backspace while recording removes it"
+msgstr "Atajo directo. Retroceso mientras grabas lo quita"
+
+msgid "No shortcut"
+msgstr "Sin atajo"
+
+msgid "Emoji & Symbols"
+msgstr "Emojis y símbolos"
+
+msgid "Type a calculation in the search box"
+msgstr "Escribe una operación en el buscador"
+
+msgid "Save what I copy"
+msgstr "Guardar lo que copio"
+
+msgid "Stored unencrypted on your computer"
+msgstr "Se guarda sin cifrar en tu equipo"
+
+msgid "Saved history"
+msgstr "Historial guardado"
+
+msgid "Clear history"
+msgstr "Borrar historial"
+
+msgid "Columns"
+msgstr "Columnas"
+
+msgid "Skin tone"
+msgstr "Tono de piel"
+
+msgid "Search files"
+msgstr "Buscar archivos"
+
+msgid "Include hidden files"
+msgstr "Incluir archivos ocultos"
+
+msgid "Also names starting with a dot"
+msgstr "También lo que empieza por punto"
+
+msgid "Where to search"
+msgstr "Dónde buscar"
+
+msgid "Remove"
+msgstr "Quitar"
+
+msgid "Add folder…"
+msgstr "Añadir carpeta…"
+
+msgid "Exclude"
+msgstr "Excluir"
+
+msgid "Name or *.extension and Enter"
+msgstr "Nombre o *.extensión y Enter"
+
+msgid "Open"
+msgstr "Abrir"
+
+msgid "Settings…"
+msgstr "Configuración…"
+
+msgid "✓ Start with Windows"
+msgstr "✓ Arrancar con Windows"
+
+msgid "Quit"
+msgstr "Salir"
+
+msgid "Can't use {}: another application has it (is it already open?)"
+msgstr "No se puede usar {}: lo tiene otra aplicación (¿ya está abierto?)"
+
+msgid "The shortcut needs Ctrl, Alt or Win"
+msgstr "El atajo necesita Ctrl, Alt o Win"
+
+msgid "Another action already uses that shortcut"
+msgstr "Ese atajo ya lo usa otra acción"
+
+msgid "Esc cancels"
+msgstr "Esc cancela"
+
+msgid "History cleared"
+msgstr "Historial borrado"
+
+msgid "Order forgotten"
+msgstr "Orden olvidado"
+
+msgid "Search apps…"
+msgstr "Buscar aplicaciones…"
+
+msgid "Calculate…"
+msgstr "Calcular…"
+
+msgid "Search the clipboard…"
+msgstr "Buscar en el portapapeles…"
+
+msgid "Search emojis and symbols…"
+msgstr "Buscar emojis y símbolos…"
+
+msgid "All categories"
+msgstr "Todas las categorías"
+
+msgid "Frequently used"
+msgstr "Frecuentes"
+
+msgid "Results"
+msgstr "Resultados"
+
+msgid "Smileys & People"
+msgstr "Caras y personas"
+
+msgid "Animals & Nature"
+msgstr "Animales y naturaleza"
+
+msgid "Food & Drink"
+msgstr "Comida y bebida"
+
+msgid "Travel & Places"
+msgstr "Viajes y lugares"
+
+msgid "Activities"
+msgstr "Actividades"
+
+msgid "Objects"
+msgstr "Objetos"
+
+msgid "Symbols"
+msgstr "Símbolos"
+
+msgid "Flags"
+msgstr "Banderas"
+
+msgid "Indexing…"
+msgstr "Indexando…"
+
+msgid "{} items indexed"
+msgstr "{} elementos indexados"
+
+msgid "Search files…"
+msgstr "Buscar archivos…"
+
+msgid "Search apps and files, or calculate…"
+msgstr "Buscar apps y archivos, o calcular…"
+
+msgid "Command"
+msgstr "Comando"
+
+msgid "Indexing files…"
+msgstr "Indexando archivos…"
+
+msgid "Pixel"
+msgstr "Píxel"
+
+msgid "REM/EM to pixels"
+msgstr "REM/EM a píxeles"
+
+msgid "Pixels in 1 rem or em. Type and press Enter"
+msgstr "Píxeles que mide 1 rem o em. Escribe y pulsa Enter"
+
+msgid "Type a number greater than 0"
+msgstr "Escribe un número mayor que 0"
+
+msgid "Toggle Microphone Mute"
+msgstr "Silenciar o activar el micrófono"
+
+msgid "Toggle Speaker Mute"
+msgstr "Silenciar o activar los altavoces"
+
+msgid "Microphone muted"
+msgstr "Micrófono silenciado"
+
+msgid "Microphone unmuted"
+msgstr "Micrófono activado"
+
+msgid "Sound muted"
+msgstr "Sonido silenciado"
+
+msgid "Sound unmuted"
+msgstr "Sonido activado"
+
+msgid "No audio device"
+msgstr "No hay dispositivo de audio"
+
+msgid "System Actions"
+msgstr "Acciones del sistema"
+
+msgid "Todo List"
+msgstr "Lista de tareas"
+
+msgid "Write a task or search…"
+msgstr "Escribe una tarea o busca…"
+
+msgid "Add “{}”"
+msgstr "Añadir «{}»"
+
+msgid "Tasks"
+msgstr "Tareas"
+
+msgid "Done tasks"
+msgstr "Tareas hechas"
+
+msgid "Delete done"
+msgstr "Borrar las hechas"
+
+msgid "Done tasks deleted"
+msgstr "Tareas hechas borradas"
+
+msgid "To do"
+msgstr "Por hacer"
+
+msgid "Completed"
+msgstr "Completadas"
+
+msgid "Close"
+msgstr "Cerrar"
+
+msgid "Copy"
+msgstr "Copiar"
+
+msgid "Open or copy"
+msgstr "Abrir o copiar"
+
+msgid "Paste"
+msgstr "Pegar"
+
+msgid "Delete"
+msgstr "Borrar"
+
+msgid "⇧ Del"
+msgstr "⇧ Supr"
+
+msgid "Category"
+msgstr "Categoría"
+
+msgid "Add or check"
+msgstr "Añadir o marcar"
+
+msgid "Copy result"
+msgstr "Copiar resultado"
+
+msgid "Move"
+msgstr "Moverse"
+
+msgid "Toggle"
+msgstr "Cambiar"
+
+msgid "Space"
+msgstr "Espacio"
+
+msgid "Back"
+msgstr "Volver"
+
+msgid "Theme"
+msgstr "Tema"
+
+msgid "Dark"
+msgstr "Oscuro"
+
+msgid "Light"
+msgstr "Claro"
+
+msgid "Show on"
+msgstr "Mostrar en"
+
+msgid "Primary screen"
+msgstr "Pantalla principal"
+
+msgid "Screen with the mouse"
+msgstr "Donde está el ratón"
+
+msgid "Screen with the active window"
+msgstr "Donde está la ventana activa"
+
+msgid "About"
+msgstr "Acerca de"
+
+msgid "Open source under the MIT license"
+msgstr "Código abierto con licencia MIT"

@@ -1,0 +1,147 @@
+import { Theme } from "theme.slint";
+
+export struct GridLine {
+    title: string,
+    count: int,
+    top: length,
+    height: length,
+    first: int,
+    glyphs: [string],
+}
+
+export component EmojiGrid inherits Rectangle {
+    in property <[GridLine]> lines;
+    // El nombre de cada elemento (sale al pasar el cursor) y cómo escribirlo en otras apps.
+    in property <[string]> names;
+    in property <[string]> codes;
+    property <int> pointed: -1;
+    property <length> pointed-x;
+    property <length> pointed-top;
+    in property <length> content-height;
+    in property <length> cell-side;
+    in property <int> selected;
+    callback activated(int);
+    clip: true;
+
+    // Deja a la vista la línea de la selección (con su cabecera si es la primera).
+    public function reveal() {
+        if (self.selected < self.cells-per-line) { flick.content-y = 0px; return; }
+        for-selected.running = true;
+    }
+    property <int> cells-per-line: self.lines.length > 1 ? self.lines[1].glyphs.length : 1;
+    property <length> wanted-top;
+    for-selected := Timer {
+        running: false;
+        interval: 1ms;
+        triggered => {
+            self.running = false;
+            if (root.wanted-top < -flick.content-y) {
+                flick.content-y = -root.wanted-top;
+            } else if (root.wanted-top + root.cell-side > -flick.content-y + flick.height) {
+                flick.content-y = flick.height - root.wanted-top - root.cell-side - 8px;
+            }
+        }
+    }
+
+    flick := Flickable {
+        content-width: self.width;
+        content-height: max(self.height, root.content-height);
+
+        for line in root.lines: Rectangle {
+            y: line.top;
+            height: line.height;
+            width: parent.width;
+            property <bool> near: line.top + line.height > -flick.content-y - 80px && line.top < -flick.content-y + flick.height + 80px;
+            // La línea seleccionada dice dónde está.
+            property <bool> holds: root.selected >= line.first && root.selected < line.first + line.glyphs.length;
+            changed holds => { if (self.holds) { root.wanted-top = line.top; } }
+            init => { if (self.holds) { root.wanted-top = line.top; } }
+
+            if near && line.title != "": Text {
+                x: 12px;
+                height: 100%;
+                text: line.title + "   " + line.count;
+                color: Theme.muted;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+            if near: Rectangle {
+                for glyph[n] in line.glyphs: Rectangle {
+                    x: 12px + n * (root.cell-side + 8px);
+                    y: 0px;
+                    width: root.cell-side;
+                    height: root.cell-side;
+                    border-radius: 8px;
+                    property <bool> chosen: root.selected == line.first + n;
+                    background: chosen || touch.has-hover ? Theme.selected : Theme.hover;
+                    border-width: chosen ? 2px : touch.has-hover ? 1px : 0px;
+                    border-color: chosen ? Theme.accent : Theme.muted;
+                    animate background, border-color { duration: 80ms; }
+                    accessible-role: button;
+                    accessible-label: line.first + n < root.names.length ? root.names[line.first + n] : glyph;
+                    accessible-action-default => { root.activated(line.first + n); }
+                    Text {
+                        y: 0px;
+                        height: parent.height - code.height;
+                        text: glyph;
+                        color: Theme.text;
+                        font-size: root.cell-side * (touch.has-hover ? 0.44 : 0.38);
+                        animate font-size { duration: 80ms; }
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    code := Text {
+                        x: 3px;
+                        y: parent.height - self.height - 2px;
+                        width: parent.width - 6px;
+                        height: 28px;
+                        text: line.first + n < root.codes.length ? root.codes[line.first + n] : "";
+                        color: chosen || touch.has-hover ? Theme.text : Theme.muted;
+                        font-size: 10px;
+                        wrap: char-wrap;
+                        overflow: elide;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    touch := TouchArea {
+                        mouse-cursor: pointer;
+                        changed has-hover => {
+                            if (self.has-hover) {
+                                root.pointed = line.first + n;
+                                root.pointed-x = parent.x + parent.width / 2;
+                                root.pointed-top = line.top;
+                            } else if (root.pointed == line.first + n) {
+                                root.pointed = -1;
+                            }
+                        }
+                        clicked => { root.activated(line.first + n); }
+                    }
+                }
+            }
+        }
+    }
+
+    // Nombre completo encima de la casilla señalada (debajo si no cabe).
+    if root.pointed >= 0 && root.pointed < root.names.length: Rectangle {
+        property <length> cell-y: root.pointed-top + flick.content-y;
+        width: min(tip.preferred-width + 16px, root.width - 16px);
+        height: tip.preferred-height + 8px;
+        x: max(8px, min(root.pointed-x - self.width / 2, root.width - self.width - 8px));
+        y: self.cell-y >= self.height + 4px ? self.cell-y - self.height - 3px : self.cell-y + root.cell-side + 3px;
+        background: Theme.background;
+        border-width: 1px;
+        border-color: Theme.border;
+        border-radius: 6px;
+        tip := Text {
+            x: 8px;
+            width: parent.width - 16px;
+            height: 100%;
+            text: root.names[root.pointed];
+            color: Theme.text;
+            font-size: 12px;
+            overflow: elide;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}

@@ -1,0 +1,422 @@
+//! Une la pantalla de configuración con los ajustes.
+
+use super::{
+    hide_on_focus_loss, hwnd,
+    hotkeys::Target,
+    view, SettingsState, Shortcut, Theme, Tray, Ui, APP_NAME,
+};
+use crate::{
+    features::{
+        clipboard::Clipboard, files::Files, i18n::{self, tr}, settings::{pixels, Settings, Values}, system::Action, todo::Todo, usage::Usage,
+    },
+    platform::{appearance, autostart, dialog, keyboard::{self, Chord}, locale},
+};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use std::{path::PathBuf, sync::Arc};
+
+/// Lo que la configuración puede cambiar.
+#[derive(Clone)]
+pub struct Services {
+    pub settings: Arc<Settings>,
+    pub clipboard: Arc<Clipboard>,
+    pub files: Arc<Files>,
+    pub usage: Arc<Usage>,
+    pub todo: Arc<Todo>,
+}
+
+fn show_folders(ui: &Ui, folders: &[PathBuf]) {
+    let names: Vec<SharedString> = folders.iter().map(|f| f.display().to_string().into()).collect();
+    ui.global::<SettingsState>().set_folders(ModelRc::new(VecModel::from(names)));
+}
+
+fn show_ignored(ui: &Ui, patterns: &[String]) {
+    let names: Vec<SharedString> = patterns.iter().map(|p| p.as_str().into()).collect();
+    ui.global::<SettingsState>().set_ignored(ModelRc::new(VecModel::from(names)));
+}
+
+/// Super+Period se lee mejor como Win + ..
+fn readable(shortcut: &str) -> Shortcut {
+    let parts: Vec<SharedString> = shortcut
+        .split('+')
+        .filter(|p| !p.is_empty())
+        .map(|p| match p {
+            "Super" => "Win",
+            "Period" => ".",
+            "Comma" => ",",
+            "Minus" => "-",
+            "Equal" => "=",
+            other => other,
+        })
+        .map(SharedString::from)
+        .collect();
+    let text = parts.iter().map(SharedString::as_str).collect::<Vec<_>>().join(" + ");
+    Shortcut { text: text.into(), keys: ModelRc::new(VecModel::from(parts)) }
+}
+
+/// Aplica el idioma elegido a las utilidades y a la interfaz. Con la interfaz ya creada.
+pub fn apply_language(settings: &Settings) {
+    let chosen = settings.get().language;
+    i18n::set(if chosen == "auto" { locale::ui_language() } else { &chosen });
+    // En inglés, el original, no hay nada empaquetado que elegir.
+    let _ = slint::select_bundled_translation(i18n::code());
+}
+
+/// Pone el tema elegido; en automático, el de Windows en este momento.
+pub fn apply_theme(ui: &Ui, settings: &Settings) {
+    let light = match settings.get().theme.as_str() {
+        "light" => true,
+        "dark" => false,
+        _ => appearance::system_is_light(),
+    };
+    ui.global::<Theme>().set_light(light);
+}
+
+const SCREENS: [&str; 3] = ["primary", "mouse", "window"];
+
+/// En el mismo orden que el desplegable.
+const THEMES: [&str; 3] = ["auto", "dark", "light"];
+
+/// Las opciones del desplegable: el de Windows y cada idioma disponible.
+fn language_options() -> Vec<(&'static str, &'static str)> {
+    [("auto", tr("Automatic"))].into_iter().chain(i18n::languages()).collect()
+}
+
+/// Copia a la pantalla los valores actuales.
+fn load(ui: &Ui, services: &Services) {
+    let values = services.settings.get();
+    let state = ui.global::<SettingsState>();
+    state.set_autostart(autostart::is_enabled(APP_NAME));
+    let options = language_options();
+    let chosen = options.iter().position(|(code, _)| *code == values.language).unwrap_or(0);
+    let names: Vec<SharedString> = options.iter().map(|&(_, name)| name.into()).collect();
+    state.set_languages(ModelRc::new(VecModel::from(names)));
+    state.set_language(chosen as i32);
+    let themes: Vec<SharedString> = [tr("Automatic"), tr("Dark"), tr("Light")].into_iter().map(Into::into).collect();
+    state.set_themes(ModelRc::new(VecModel::from(themes)));
+    state.set_theme(THEMES.iter().position(|&t| t == values.theme).unwrap_or(0) as i32);
+    let screens: Vec<SharedString> =
+        [tr("Primary screen"), tr("Screen with the mouse"), tr("Screen with the active window")].into_iter().map(Into::into).collect();
+    state.set_screens(ModelRc::new(VecModel::from(screens)));
+    state.set_screen(SCREENS.iter().position(|&s| s == values.screen).unwrap_or(0) as i32);
+    state.set_calculator(values.calculator);
+    state.set_rem_px(values.rem_px.to_string().into());
+    state.set_files(values.files);
+    state.set_record_clipboard(values.record_clipboard);
+    state.set_include_hidden(values.include_hidden);
+    state.set_index_status(services.files.status().into());
+    show_ignored(ui, &services.files.ignored());
+    state.set_open_shortcut(readable(&values.open_shortcut));
+    state.set_clipboard_shortcut(readable(&values.clipboard_shortcut));
+    state.set_emoji_shortcut(readable(&values.emoji_shortcut));
+    state.set_microphone_shortcut(readable(&values.microphone_shortcut));
+    state.set_speakers_shortcut(readable(&values.speakers_shortcut));
+    state.set_todo_shortcut(readable(&values.todo_shortcut));
+    state.set_emoji_columns(values.emoji_columns.into());
+    state.set_emoji_tone(values.emoji_tone.into());
+    show_folders(ui, &services.files.folders());
+}
+
+/// Registra los atajos guardados. Devuelve un aviso si alguno no se pudo.
+pub fn apply_hotkeys(settings: &Settings) -> Option<String> {
+    let values = settings.get();
+    let view = view();
+    let mut hotkeys = view.hotkeys.borrow_mut();
+    let failed = hotkeys.as_mut()?.apply(&[
+        (Target::Open, &values.open_shortcut),
+        (Target::Clipboard, &values.clipboard_shortcut),
+        (Target::Emoji, &values.emoji_shortcut),
+        (Target::Todo, &values.todo_shortcut),
+        (Target::System(Action::Microphone), &values.microphone_shortcut),
+        (Target::System(Action::Speakers), &values.speakers_shortcut),
+    ]);
+    let name = match failed.first()? {
+        Target::Open => values.open_shortcut,
+        Target::Clipboard => values.clipboard_shortcut,
+        Target::Emoji => values.emoji_shortcut,
+        Target::Todo => values.todo_shortcut,
+        Target::System(Action::Microphone) => values.microphone_shortcut,
+        Target::System(Action::Speakers) => values.speakers_shortcut,
+    };
+    Some(tr("Can't use {}: another application has it (is it already open?)").replace("{}", &name))
+}
+
+/// Deja de grabar y recupera los atajos.
+pub fn stop_recording(ui: &Ui, settings: &Settings) {
+    let state = ui.global::<SettingsState>();
+    if state.get_recording() == 0 {
+        return;
+    }
+    state.set_recording(0);
+    state.set_message(apply_hotkeys(settings).unwrap_or_default().into());
+}
+
+pub fn open(ui: &Ui, services: &Services) {
+    let state = ui.global::<SettingsState>();
+    state.set_message(SharedString::default());
+    load(ui, services);
+    state.set_tab(0);
+    state.set_open(true);
+}
+
+/// El atajo que se graba con cada número: 1 abrir, 2 portapapeles, 3 emojis, 4 micrófono, 5 altavoces, 6 tareas.
+fn slot(values: &mut Values, target: i32) -> &mut String {
+    match target {
+        1 => &mut values.open_shortcut,
+        2 => &mut values.clipboard_shortcut,
+        3 => &mut values.emoji_shortcut,
+        4 => &mut values.microphone_shortcut,
+        5 => &mut values.speakers_shortcut,
+        _ => &mut values.todo_shortcut,
+    }
+}
+
+/// Intenta guardar la combinación pulsada como atajo.
+pub fn record(ui: &Ui, services: &Services, chord: Chord) {
+    let state = ui.global::<SettingsState>();
+    let target = state.get_recording();
+    let Some(key) = &chord.key else { return };
+
+    if key == "Backspace" && !(chord.ctrl || chord.alt || chord.win) {
+        if target != 1 {
+            services.settings.update(|v| slot(v, target).clear());
+            stop_recording(ui, &services.settings);
+            load(ui, services);
+        }
+        return;
+    }
+    if !(chord.ctrl || chord.alt || chord.win) {
+        state.set_message(tr("The shortcut needs Ctrl, Alt or Win").into());
+        return;
+    }
+    let shortcut = chord.text();
+
+    let before = services.settings.get();
+    let mut others = before.clone();
+    if (1..=6).any(|n| n != target && *slot(&mut others, n) == shortcut) {
+        state.set_message(tr("Another action already uses that shortcut").into());
+        return;
+    }
+    services.settings.update(|v| *slot(v, target) = shortcut.clone());
+    state.set_recording(0);
+    let warning = apply_hotkeys(&services.settings);
+    if warning.is_some() {
+        // No vale: se vuelve al que había.
+        services.settings.update(|v| *v = before.clone());
+        apply_hotkeys(&services.settings);
+    }
+    state.set_message(warning.unwrap_or_default().into());
+    load(ui, services);
+}
+pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
+    let state = ui.global::<SettingsState>();
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    ui.on_open_settings(move || {
+        if let Some(ui) = weak.upgrade() {
+            open(&ui, &s);
+        }
+    });
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    state.on_close(move || {
+        if let Some(ui) = weak.upgrade() {
+            stop_recording(&ui, &s.settings);
+            ui.global::<SettingsState>().set_open(false);
+            super::retitle(&ui);
+            super::refresh(&ui);
+        }
+    });
+
+    let (weak, s, tray) = (ui.as_weak(), services.clone(), tray.clone());
+    state.on_toggle(move |name| {
+        let Some(ui) = weak.upgrade() else { return };
+        match name.as_str() {
+            "autostart" => {
+                autostart::set_enabled(APP_NAME, !autostart::is_enabled(APP_NAME));
+                if let Some(tray) = tray.upgrade() {
+                    tray.set_autostart(autostart::is_enabled(APP_NAME));
+                }
+            }
+            "calculator" => s.settings.update(|v| v.calculator = !v.calculator),
+            "clipboard" => s.settings.update(|v| v.record_clipboard = !v.record_clipboard),
+            "hidden" => {
+                s.settings.update(|v| v.include_hidden = !v.include_hidden);
+                if s.settings.get().files {
+                    s.files.rescan();
+                }
+            }
+            "columns-6" => s.settings.update(|v| v.emoji_columns = 6),
+            "columns-7" => s.settings.update(|v| v.emoji_columns = 7),
+            "columns-8" => s.settings.update(|v| v.emoji_columns = 8),
+            "columns-9" => s.settings.update(|v| v.emoji_columns = 9),
+            "columns-10" => s.settings.update(|v| v.emoji_columns = 10),
+            tone if tone.starts_with("tone-") => {
+                let n = tone[5..].parse().unwrap_or(0);
+                s.settings.update(|v| v.emoji_tone = n);
+            }
+            "files" => {
+                s.settings.update(|v| v.files = !v.files);
+                if s.settings.get().files {
+                    s.files.refresh();
+                } else {
+                    s.files.unload();
+                }
+            }
+            _ => {}
+        }
+        load(&ui, &s);
+    });
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    state.on_choose_language(move |n| {
+        let Some(ui) = weak.upgrade() else { return };
+        let Some(&(code, _)) = language_options().get(n as usize) else { return };
+        s.settings.update(|v| v.language = code.into());
+        apply_language(&s.settings);
+        // La lista que tenía el foco desaparece: se devuelve a la ventana.
+        ui.invoke_focus_keys();
+        load(&ui, &s);
+    });
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    state.on_choose_theme(move |n| {
+        let Some(ui) = weak.upgrade() else { return };
+        let Some(&code) = THEMES.get(n as usize) else { return };
+        s.settings.update(|v| v.theme = code.into());
+        apply_theme(&ui, &s.settings);
+        // La lista que tenía el foco desaparece: se devuelve a la ventana.
+        ui.invoke_focus_keys();
+        load(&ui, &s);
+    });
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    state.on_choose_screen(move |n| {
+        let Some(ui) = weak.upgrade() else { return };
+        let Some(&code) = SCREENS.get(n as usize) else { return };
+        s.settings.update(|v| v.screen = code.into());
+        ui.invoke_focus_keys();
+        load(&ui, &s);
+    });
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    state.on_set_rem(move |text| {
+        let Some(ui) = weak.upgrade() else { return };
+        let state = ui.global::<SettingsState>();
+        match pixels(&text) {
+            Some(value) => {
+                s.settings.update(|v| v.rem_px = value);
+                state.set_message(SharedString::default());
+            }
+            None => state.set_message(tr("Type a number greater than 0").into()),
+        }
+        load(&ui, &s);
+    });
+
+    let weak = ui.as_weak();
+    state.on_record(move |target| {
+        let Some(ui) = weak.upgrade() else { return };
+        // Soltados mientras se graba, para poder repetir el que ya está puesto.
+        if let Some(hotkeys) = view().hotkeys.borrow_mut().as_mut() {
+            hotkeys.suspend();
+        }
+        let state = ui.global::<SettingsState>();
+        state.set_message(tr("Esc cancels").into());
+        state.set_recording(target);
+        ui.invoke_focus_keys();
+    });
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    ui.on_record_key(move || {
+        if let Some(ui) = weak.upgrade() {
+            record(&ui, &s, keyboard::pressed());
+        }
+    });
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    ui.on_cancel_record(move || {
+        if let Some(ui) = weak.upgrade() {
+            stop_recording(&ui, &s.settings);
+        }
+    });
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    state.on_add_folder(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let Some(owner) = hwnd(&ui) else { return };
+        // El diálogo tapa la ventana: no ocultarla mientras tanto.
+        view().focus_watch.stop();
+        let (weak, files) = (weak.clone(), s.files.clone());
+        std::thread::spawn(move || {
+            let chosen = dialog::pick_folder(owner);
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                if let Some(folder) = chosen {
+                    let mut folders = files.folders();
+                    if !folders.contains(&folder) {
+                        folders.push(folder);
+                        files.set_folders(&folders);
+                    }
+                    show_folders(&ui, &folders);
+                }
+                hide_on_focus_loss(&ui);
+            });
+        });
+    });
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    state.on_remove_folder(move |n| {
+        let Some(ui) = weak.upgrade() else { return };
+        let mut folders = s.files.folders();
+        if (n as usize) < folders.len() {
+            folders.remove(n as usize);
+            s.files.set_folders(&folders);
+            show_folders(&ui, &folders);
+        }
+    });
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    state.on_add_ignored(move |pattern| {
+        let Some(ui) = weak.upgrade() else { return };
+        let pattern = pattern.trim().to_string();
+        let mut patterns = s.files.ignored();
+        if !pattern.is_empty() && !patterns.contains(&pattern) {
+            patterns.push(pattern);
+            s.files.set_ignored(&patterns);
+            show_ignored(&ui, &patterns);
+        }
+    });
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    state.on_remove_ignored(move |n| {
+        let Some(ui) = weak.upgrade() else { return };
+        let mut patterns = s.files.ignored();
+        if (n as usize) < patterns.len() {
+            patterns.remove(n as usize);
+            s.files.set_ignored(&patterns);
+            show_ignored(&ui, &patterns);
+        }
+    });
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    state.on_clear_clipboard(move || {
+        s.clipboard.clear();
+        if let Some(ui) = weak.upgrade() {
+            ui.global::<SettingsState>().set_message(tr("History cleared").into());
+        }
+    });
+
+    let (weak, todo) = (ui.as_weak(), services.todo.clone());
+    state.on_clear_done(move || {
+        todo.clear_done();
+        if let Some(ui) = weak.upgrade() {
+            ui.global::<SettingsState>().set_message(tr("Done tasks deleted").into());
+        }
+    });
+
+    let weak = ui.as_weak();
+    state.on_clear_usage(move || {
+        services.usage.clear();
+        if let Some(ui) = weak.upgrade() {
+            ui.global::<SettingsState>().set_message(tr("Order forgotten").into());
+        }
+    });
+}

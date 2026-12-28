@@ -1,0 +1,170 @@
+//! Ajustes del usuario, en `config.txt` (una línea `clave=valor` por ajuste).
+
+use super::{data_file, read_data, write_data};
+use std::{path::PathBuf, sync::Mutex};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Values {
+    /// Atajos como `Alt+Shift+Space`. El del portapapeles puede estar vacío.
+    pub open_shortcut: String,
+    pub clipboard_shortcut: String,
+    pub calculator: bool,
+    /// Píxeles que mide 1 rem o 1 em.
+    pub rem_px: f64,
+    pub files: bool,
+    /// Atajo que abre el panel de emojis; puede estar vacío.
+    pub emoji_shortcut: String,
+    /// Silenciar el micrófono y los altavoces; pueden estar vacíos.
+    pub microphone_shortcut: String,
+    pub speakers_shortcut: String,
+    /// Abre la lista de tareas; puede estar vacío.
+    pub todo_shortcut: String,
+    pub emoji_columns: u8,
+    /// 0 amarillo, 1 a 5 de más claro a más oscuro.
+    pub emoji_tone: u8,
+    /// Monitor en el que aparecer: `primary`, `mouse` o `window`.
+    pub screen: String,
+    /// `auto` (el de Windows), `dark` o `light`.
+    pub theme: String,
+    /// `auto` (el de Windows), `en` o `es`.
+    pub language: String,
+    /// Indexar también lo oculto y lo que empieza por punto.
+    pub include_hidden: bool,
+    /// Guardar en el historial lo que se copia.
+    pub record_clipboard: bool,
+}
+
+impl Default for Values {
+    fn default() -> Self {
+        Self {
+            open_shortcut: "Alt+Shift+Space".into(),
+            clipboard_shortcut: "Alt+Shift+V".into(),
+            calculator: true,
+            rem_px: 16.0,
+            files: true,
+            emoji_shortcut: "Super+Period".into(),
+            microphone_shortcut: String::new(),
+            speakers_shortcut: String::new(),
+            todo_shortcut: String::new(),
+            emoji_columns: 8,
+            emoji_tone: 0,
+            screen: "primary".into(),
+            theme: "auto".into(),
+            language: "auto".into(),
+            include_hidden: false,
+            record_clipboard: true,
+        }
+    }
+}
+
+/// Por defecto solo vive en memoria; `load` lo conserva entre arranques.
+#[derive(Default)]
+pub struct Settings {
+    values: Mutex<Values>,
+    file: Option<PathBuf>,
+}
+
+impl Settings {
+    pub fn load() -> Self {
+        let (text, file) = read_data(data_file("config.txt"));
+        Self { values: Mutex::new(parse(&text)), file }
+    }
+
+    pub fn get(&self) -> Values {
+        self.values.lock().unwrap().clone()
+    }
+
+    pub fn update(&self, change: impl FnOnce(&mut Values)) {
+        let mut values = self.values.lock().unwrap();
+        change(&mut values);
+        if let Some(file) = &self.file {
+            write_data(file, &serialize(&values));
+        }
+    }
+}
+
+/// Lo que falte o no se entienda se queda con su valor por defecto.
+fn parse(text: &str) -> Values {
+    let mut values = Values::default();
+    for (key, value) in text.trim_start_matches('\u{feff}').lines().filter_map(|l| l.split_once('=')) {
+        let value = value.trim();
+        match key.trim() {
+            "atajo_abrir" if !value.is_empty() => values.open_shortcut = value.into(),
+            "atajo_portapapeles" => values.clipboard_shortcut = value.into(),
+            "calculadora" => values.calculator = value != "no",
+            "archivos" => values.files = value != "no",
+            "atajo_emojis" => values.emoji_shortcut = value.into(),
+            "atajo_micro" => values.microphone_shortcut = value.into(),
+            "atajo_altavoces" => values.speakers_shortcut = value.into(),
+            "atajo_tareas" => values.todo_shortcut = value.into(),
+            "tema" if !value.is_empty() => values.theme = value.into(),
+            "monitor" if !value.is_empty() => values.screen = value.into(),
+            "columnas_emojis" => values.emoji_columns = value.parse().unwrap_or(8).clamp(6, 10),
+            "tono_emojis" => values.emoji_tone = value.parse().unwrap_or(0).min(5),
+            "idioma" if !value.is_empty() => values.language = value.into(),
+            "px_por_rem" => values.rem_px = pixels(value).unwrap_or(16.0),
+            "ocultos" => values.include_hidden = value == "si",
+            "guardar_portapapeles" => values.record_clipboard = value != "no",
+            _ => {}
+        }
+    }
+    values
+}
+
+/// Un tamaño en píxeles escrito por el usuario, con coma o punto.
+pub fn pixels(text: &str) -> Option<f64> {
+    let value: f64 = text.trim().replace(',', ".").parse().ok()?;
+    (value > 0.0 && value <= 1000.0).then_some(value)
+}
+
+fn serialize(values: &Values) -> String {
+    let yes = |on| if on { "si" } else { "no" };
+    format!(
+        "atajo_abrir={}\natajo_portapapeles={}\ncalculadora={}\narchivos={}\nguardar_portapapeles={}\nocultos={}\natajo_emojis={}\ncolumnas_emojis={}\ntono_emojis={}\nidioma={}\npx_por_rem={}\natajo_micro={}\natajo_altavoces={}\natajo_tareas={}\ntema={}\nmonitor={}\n",
+        values.open_shortcut,
+        values.clipboard_shortcut,
+        yes(values.calculator),
+        yes(values.files),
+        yes(values.record_clipboard),
+        yes(values.include_hidden),
+        values.emoji_shortcut,
+        values.emoji_columns,
+        values.emoji_tone,
+        values.language,
+        values.rem_px,
+        values.microphone_shortcut,
+        values.speakers_shortcut,
+        values.todo_shortcut,
+        values.theme,
+        values.screen,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn guarda_y_lee() {
+        let values = Values {
+            open_shortcut: "Ctrl+Space".into(),
+            clipboard_shortcut: String::new(),
+            calculator: false,
+            rem_px: 10.5,
+            files: true,
+            include_hidden: true,
+            screen: "mouse".into(),
+            theme: "light".into(),
+            language: "es".into(),
+            emoji_shortcut: "Alt+Shift+E".into(),
+            microphone_shortcut: "Super+Shift+Q".into(),
+            speakers_shortcut: "Ctrl+Alt+M".into(),
+            todo_shortcut: "Alt+Shift+T".into(),
+            emoji_columns: 6,
+            emoji_tone: 2,
+            record_clipboard: false,
+        };
+        assert_eq!(parse(&serialize(&values)), values);
+        assert_eq!(parse("basura\natajo_abrir=\n"), Values::default());
+    }
+}

@@ -1,0 +1,72 @@
+//! En qué monitor mostrar las ventanas.
+
+use windows::Win32::{
+    Foundation::{HWND, POINT},
+    Graphics::Gdi::*,
+    UI::{
+        HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
+        WindowsAndMessaging::GetCursorPos,
+    },
+};
+
+#[derive(Clone, Copy)]
+pub enum Screen {
+    Mouse,
+    /// El de la ventana que se estaba usando.
+    ActiveWindow,
+    Primary,
+}
+
+/// Zona útil de un monitor (sin la barra de tareas), en píxeles.
+#[derive(Clone, Copy, Default)]
+pub struct Area {
+    pub left: i32,
+    pub top: i32,
+    pub width: i32,
+    pub height: i32,
+    /// 96 es el 100 %.
+    pub dpi: u32,
+}
+
+impl Area {
+    /// Dónde poner una ventana de `width` puntos lógicos: centrada y en el quinto superior.
+    pub fn launcher_position(&self, width: f32) -> (i32, i32) {
+        let pixels = (width * self.dpi as f32 / 96.0).round() as i32;
+        (self.left + (self.width - pixels) / 2, self.top + self.height / 5)
+    }
+}
+
+/// `active` es la ventana que se estaba usando; si no hay, se toma el monitor principal.
+pub fn area(screen: Screen, active: isize) -> Area {
+    unsafe {
+        let mut point = POINT::default();
+        let monitor = match screen {
+            Screen::Mouse => {
+                let _ = GetCursorPos(&mut point);
+                MonitorFromPoint(point, MONITOR_DEFAULTTOPRIMARY)
+            }
+            Screen::ActiveWindow => MonitorFromWindow(HWND(active as _), MONITOR_DEFAULTTOPRIMARY),
+            // El principal es el que contiene el origen.
+            Screen::Primary => MonitorFromPoint(point, MONITOR_DEFAULTTOPRIMARY),
+        };
+        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let _ = GetMonitorInfoW(monitor, &mut info);
+        let (mut dpi, mut vertical) = (96, 96);
+        let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut vertical);
+        let work = info.rcWork;
+        Area { left: work.left, top: work.top, width: work.right - work.left, height: work.bottom - work.top, dpi }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn centra_en_el_monitor_con_su_escala() {
+        let left = Area { left: -1920, top: 0, width: 1920, height: 1040, dpi: 96 };
+        assert_eq!(left.launcher_position(640.0), (-1280, 208));
+        let scaled = Area { left: 1920, top: 100, width: 2560, height: 1400, dpi: 144 };
+        assert_eq!(scaled.launcher_position(640.0), (2720, 380));
+    }
+}

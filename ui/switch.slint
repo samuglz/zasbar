@@ -1,0 +1,39 @@
+import { Theme } from "theme.slint";
+
+export component Switch inherits Rectangle {
+    in property <bool> on;
+    in property <string> label;
+    callback toggled();
+
+    width: 40px;
+    height: 22px;
+    border-radius: self.height / 2;
+    background: on ? Theme.accent : Theme.selected;
+    border-width: focus.has-focus ? 2px : on ? 0px : 1px;
+    border-color: focus.has-focus ? Theme.text : Theme.muted;
+    forward-focus: focus;
+    accessible-role: switch;
+    accessible-label: label;
+    accessible-checkable: true;
+    accessible-checked: on;
+    accessible-action-default => { root.toggled(); }
+    animate background { duration: 120ms; }
+
+    Rectangle {
+        x: root.on ? parent.width - self.width - 3px : 3px;
+        y: 3px;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: root.on ? white : Theme.muted;
+        animate x { duration: 120ms; }
+    }
+    focus := FocusScope {
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) { root.toggled(); return accept; }
+            reject
+        }
+    }
+    // Encima del FocusScope: si no, este se queda con el clic.
+    TouchArea { clicked => { root.toggled(); } }
+}

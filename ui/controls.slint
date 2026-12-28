@@ -1,0 +1,193 @@
+import { Theme } from "theme.slint";
+import { Keycap } from "key_hints.slint";
+
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    // Si hay teclas, se dibujan en lugar del texto.
+    in property <[string]> keys;
+    callback clicked();
+
+    height: 28px;
+    min-width: root.keys.length > 0 ? caps.preferred-width + 8px : label.preferred-width + 24px;
+    horizontal-stretch: 0;
+    border-radius: 6px;
+    background: active || touch.has-hover ? Theme.selected : Theme.hover;
+    border-width: active || focus.has-focus ? 1px : 0px;
+    border-color: Theme.accent;
+    forward-focus: focus;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => { root.clicked(); }
+
+    label := Text { text: root.keys.length > 0 ? "" : root.text; color: Theme.text; font-size: 13px; }
+    caps := HorizontalLayout {
+        spacing: 4px;
+        alignment: center;
+        for key in root.keys: Keycap { text: key; }
+    }
+    focus := FocusScope {
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) { root.clicked(); return accept; }
+            reject
+        }
+    }
+    // Encima del FocusScope: si no, este se queda con el clic.
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+// Para lo que no se puede deshacer: el primer clic solo pregunta.
+export component ConfirmButton inherits Button {
+    in property <string> action;
+    callback confirmed();
+    property <bool> asking;
+
+    text: asking ? @tr("Are you sure? {}", action) : action;
+    clicked => {
+        if (asking) { root.confirmed(); }
+        asking = !asking;
+    }
+}
+
+export component SettingRow inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> note;
+
+    height: Theme.row-height + 6px;
+    spacing: 12px;
+
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        if root.title != "": Text { text: root.title; color: Theme.text; font-size: 14px; overflow: elide; }
+        if root.note != "": Text { text: root.note; color: Theme.muted; font-size: 12px; overflow: elide; }
+    }
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 0;
+        @children
+    }
+}
+
+// Entrada del menú lateral.
+export component MenuEntry inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    callback clicked();
+
+    height: 32px;
+    border-radius: 6px;
+    background: active ? Theme.selected : touch.has-hover ? Theme.hover : transparent;
+    border-width: focus.has-focus ? 1px : 0px;
+    border-color: Theme.accent;
+    forward-focus: focus;
+    accessible-role: tab;
+    accessible-label: text;
+    accessible-item-selected: active;
+    accessible-action-default => { root.clicked(); }
+
+    Text {
+        x: 10px;
+        height: 100%;
+        text: root.text;
+        color: root.active ? Theme.text : Theme.muted;
+        font-size: 13px;
+        vertical-alignment: center;
+    }
+    focus := FocusScope {
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) { root.clicked(); return accept; }
+            reject
+        }
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component TextField inherits Rectangle {
+    in property <string> placeholder;
+    callback accepted(string);
+
+    height: 30px;
+    border-radius: 6px;
+    background: Theme.hover;
+    border-width: input.has-focus ? 1px : 0px;
+    border-color: Theme.accent;
+    forward-focus: input;
+
+    if input.text == "": Text {
+        x: 10px;
+        height: 100%;
+        text: root.placeholder;
+        color: Theme.muted;
+        font-size: 13px;
+        vertical-alignment: center;
+    }
+    input := TextInput {
+        x: 10px;
+        width: parent.width - 20px;
+        height: 100%;
+        color: Theme.text;
+        font-size: 13px;
+        selection-background-color: Theme.accent;
+        selection-foreground-color: white;
+        vertical-alignment: center;
+        single-line: true;
+        accessible-label: root.placeholder;
+        accepted => {
+            root.accepted(self.text);
+            self.text = "";
+        }
+    }
+}
+
+// Desplegable: la lista se abre debajo y empuja lo que haya.
+export component Select inherits VerticalLayout {
+    in property <[string]> options;
+    in property <int> current;
+    callback chosen(int);
+    property <bool> open;
+
+    width: 230px;
+    spacing: 4px;
+
+    Button {
+        text: (root.current < root.options.length ? root.options[root.current] : "") + "  ▼";
+        clicked => { root.open = !root.open; }
+    }
+    if root.open: VerticalLayout {
+        spacing: 2px;
+        for option[n] in root.options: Button {
+            text: option;
+            active: n == root.current;
+            clicked => {
+                root.open = false;
+                root.chosen(n);
+            }
+        }
+    }
+}
+
+// Fila de ajuste con un desplegable, que puede crecer hacia abajo.
+export component SelectRow inherits HorizontalLayout {
+    in property <string> title;
+    in property <[string]> options;
+    in property <int> current;
+    callback chosen(int);
+
+    spacing: 12px;
+    padding-top: 9px;
+    padding-bottom: 9px;
+    VerticalLayout {
+        alignment: start;
+        horizontal-stretch: 1;
+        Text { height: 28px; text: root.title; color: Theme.text; font-size: 14px; vertical-alignment: center; }
+    }
+    VerticalLayout {
+        alignment: start;
+        Select {
+            options: root.options;
+            current: root.current;
+            chosen(n) => { root.chosen(n); }
+        }
+    }
+}

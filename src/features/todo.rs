@@ -1,0 +1,141 @@
+//! Lista de tareas, en `tareas.txt` (una por línea: `1` hecha o `0` pendiente, y el texto).
+
+use super::i18n::tr;
+use super::{data_file, read_data, write_data, Feature, Hint, Item, Outcome};
+use std::{path::PathBuf, sync::Mutex};
+
+#[derive(Debug, PartialEq)]
+struct Task {
+    done: bool,
+    text: String,
+}
+
+// Marcas de los ids: añadir el texto que sigue, o la tarea con ese número.
+const ADD: char = '+';
+const TASK: char = 't';
+
+/// Por defecto solo vive en memoria; `load` la conserva entre arranques.
+#[derive(Default)]
+pub struct Todo {
+    /// La más nueva primero.
+    tasks: Mutex<Vec<Task>>,
+    file: Option<PathBuf>,
+}
+
+impl Todo {
+    pub fn load() -> Self {
+        let (text, file) = read_data(data_file("tareas.txt"));
+        Self { tasks: Mutex::new(parse(&text)), file }
+    }
+
+    pub fn clear_done(&self) {
+        self.change(|tasks| tasks.retain(|t| !t.done));
+    }
+
+    fn change(&self, change: impl FnOnce(&mut Vec<Task>)) {
+        let mut tasks = self.tasks.lock().unwrap();
+        change(&mut tasks);
+        if let Some(file) = &self.file {
+            write_data(file, &serialize(&tasks));
+        }
+    }
+}
+
+impl Feature for Todo {
+    fn placeholder(&self) -> &'static str {
+        tr("Write a task or search…")
+    }
+
+    fn hints(&self) -> Vec<Hint> {
+        vec![(tr("Add or check"), "↵"), (tr("Delete"), tr("⇧ Del")), (tr("Close"), "Esc")]
+    }
+
+    /// Primero la opción de añadir lo escrito; luego las pendientes y al final las hechas.
+    fn search(&self, query: &str) -> Vec<Item> {
+        let query = query.trim();
+        let wanted = query.to_lowercase();
+        let item = |id: String, title: String, done| Item { glyph: None, done, id, title, detail: String::new(), code: String::new(), expression: None, icon: None };
+        let add = (!query.is_empty()).then(|| item(format!("{ADD}{query}"), format!("＋  {}", tr("Add “{}”").replace("{}", query)), None));
+        let tasks = self.tasks.lock().unwrap();
+        let listed = |done: bool| {
+            let wanted = &wanted;
+            tasks
+                .iter()
+                .enumerate()
+                .filter(move |(_, t)| t.done == done && t.text.to_lowercase().contains(wanted.as_str()))
+                .map(move |(n, t)| item(format!("{TASK}{n}"), t.text.clone(), Some(done)))
+        };
+        add.into_iter().chain(listed(false)).chain(listed(true)).collect()
+    }
+
+    fn run(&self, id: &str) -> Outcome {
+        if let Some(text) = id.strip_prefix(ADD) {
+            self.change(|tasks| tasks.insert(0, Task { done: false, text: text.into() }));
+            return Outcome::Refresh { clear: true };
+        }
+        if let Some(n) = number(id) {
+            self.change(|tasks| {
+                if let Some(task) = tasks.get_mut(n) {
+                    task.done = !task.done;
+                }
+            });
+        }
+        Outcome::Refresh { clear: false }
+    }
+
+    fn remove(&self, id: &str) {
+        if let Some(n) = number(id) {
+            self.change(|tasks| {
+                if n < tasks.len() {
+                    tasks.remove(n);
+                }
+            });
+        }
+    }
+}
+
+fn number(id: &str) -> Option<usize> {
+    id.strip_prefix(TASK)?.parse().ok()
+}
+
+fn parse(text: &str) -> Vec<Task> {
+    text.trim_start_matches('\u{feff}')
+        .lines()
+        .filter_map(|line| line.split_once(' '))
+        .filter(|(_, text)| !text.trim().is_empty())
+        .map(|(done, text)| Task { done: done == "1", text: text.into() })
+        .collect()
+}
+
+fn serialize(tasks: &[Task]) -> String {
+    tasks.iter().map(|t| format!("{} {}\n", u8::from(t.done), t.text)).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn anadir_marcar_borrar_y_guardar() {
+        let todo = Todo::default();
+        let titles = |query| todo.search(query).into_iter().map(|i| (i.title, i.done == Some(true))).collect::<Vec<_>>();
+        todo.run("+pan");
+        todo.run("+Leche");
+        assert_eq!(titles(""), [("Leche".into(), false), ("pan".into(), false)]);
+
+        todo.run("t0");
+        assert_eq!(titles(""), [("pan".into(), false), ("Leche".into(), true)]);
+        assert_eq!(titles(" LEC ").len(), 2);
+        assert_eq!(todo.search(" LEC ")[0].id, "+LEC");
+
+        let tasks = todo.tasks.lock().unwrap();
+        assert_eq!(parse(&serialize(&tasks)), *tasks);
+        drop(tasks);
+
+        todo.clear_done();
+        assert_eq!(titles(""), [("pan".into(), false)]);
+        todo.remove("t0");
+        todo.remove("t9");
+        assert!(titles("").is_empty());
+    }
+}

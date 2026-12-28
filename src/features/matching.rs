@@ -1,0 +1,148 @@
+//! Búsqueda difusa común a todas las utilidades.
+
+/// Cuanto menor, mejor coincide.
+pub const PREFIX: u8 = 0;
+pub const WORD: u8 = 1; // empieza una palabra o son las iniciales
+pub const INSIDE: u8 = 2;
+const JUMPS: u8 = 3; // trozos que empiezan palabra: «vscode», «pathex»
+const LOOSE: u8 = 4; // letras en orden con huecos: «chrm»
+
+/// Nombre preparado para comparar: sin mayúsculas ni tildes y sabiendo dónde empieza
+/// cada palabra.
+struct Name {
+    chars: Vec<char>,
+    starts: Vec<bool>,
+}
+
+fn fold(c: char) -> char {
+    match c.to_lowercase().next().unwrap_or(c) {
+        'á' | 'à' | 'ä' | 'â' => 'a',
+        'é' | 'è' | 'ë' | 'ê' => 'e',
+        'í' | 'ì' | 'ï' | 'î' => 'i',
+        'ó' | 'ò' | 'ö' | 'ô' => 'o',
+        'ú' | 'ù' | 'ü' | 'û' => 'u',
+        other => other,
+    }
+}
+
+impl Name {
+    fn new(text: &str) -> Self {
+        let mut previous = ' ';
+        let (mut chars, mut starts) = (Vec::new(), Vec::new());
+        for c in text.chars() {
+            let start = c.is_alphanumeric()
+                && (!previous.is_alphanumeric()
+                    || (previous.is_lowercase() && c.is_uppercase())
+                    || (previous.is_alphabetic() && c.is_numeric()));
+            chars.push(fold(c));
+            starts.push(start);
+            previous = c;
+        }
+        Self { chars, starts }
+    }
+
+    fn tier(&self, word: &[char], loose: bool) -> Option<u8> {
+        if self.chars.starts_with(word) {
+            return Some(PREFIX);
+        }
+        let inside: Vec<usize> = self
+            .chars
+            .windows(word.len())
+            .enumerate()
+            .filter_map(|(at, w)| (w == word).then_some(at))
+            .collect();
+        let initials: Vec<char> = (self.chars.iter().zip(&self.starts))
+            .filter_map(|(c, start)| start.then_some(*c))
+            .collect();
+        if inside.iter().any(|&at| self.starts[at]) || initials.starts_with(word) {
+            Some(WORD)
+        } else if !inside.is_empty() {
+            Some(INSIDE)
+        } else if self.jumps(word, 0, None) {
+            Some(JUMPS)
+        } else {
+            (loose && word.len() >= 3 && self.in_order(word)).then_some(LOOSE)
+        }
+    }
+
+    /// Cada letra sigue a la anterior o empieza otra palabra.
+    fn jumps(&self, word: &[char], from: usize, last: Option<usize>) -> bool {
+        let Some((&wanted, rest)) = word.split_first() else { return true };
+        (from..self.chars.len()).any(|at| {
+            self.chars[at] == wanted
+                && (self.starts[at] || last.is_some_and(|l| l + 1 == at))
+                && self.jumps(rest, at + 1, Some(at))
+        })
+    }
+
+    /// La primera letra empieza palabra y el resto aparece en orden.
+    fn in_order(&self, word: &[char]) -> bool {
+        let Some(first) = (0..self.chars.len())
+            .find(|&at| self.starts[at] && self.chars[at] == word[0])
+        else {
+            return false;
+        };
+        let mut rest = self.chars[first + 1..].iter();
+        word[1..].iter().all(|wanted| rest.any(|c| c == wanted))
+    }
+}
+
+/// Palabras de una consulta, listas para comparar.
+pub struct Query(Vec<Vec<char>>);
+
+impl Query {
+    pub fn new(text: &str) -> Self {
+        Self(text.split_whitespace().map(|w| w.chars().map(fold).collect()).collect())
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Descarte rápido, sin reservar memoria: las letras de cada palabra están en orden.
+    pub fn may_match(&self, name: &str) -> bool {
+        self.0.iter().all(|word| {
+            let mut chars = name.chars().map(fold);
+            word.iter().all(|w| chars.any(|c| c == *w))
+        })
+    }
+
+    /// `None` si alguna palabra no está. `loose` admite letras sueltas con huecos.
+    pub fn score(&self, name: &str, loose: bool) -> Option<u8> {
+        let name = Name::new(name);
+        let mut worst = PREFIX;
+        for word in &self.0 {
+            worst = worst.max(name.tier(word, loose)?);
+        }
+        Some(worst)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn score(name: &str, query: &str) -> Option<u8> {
+        Query::new(query).score(name, true)
+    }
+
+    #[test]
+    fn coincide_como_se_espera() {
+        for (name, query, tier) in [
+            ("Path of Exile 2", "poe", WORD),
+            ("Path of Exile 2", "poe2", WORD),
+            ("Path of Exile 2", "exile", WORD),
+            ("Path of Exile 2", "pathex", JUMPS),
+            ("Visual Studio Code", "vsc", WORD),
+            ("Visual Studio Code", "vscode", JUMPS),
+            ("PowerPoint", "pp", WORD),
+            ("Google Chrome", "chrm", LOOSE),
+            ("Administración de equipos", "administracion", PREFIX),
+            ("Informe anual.pdf", "anual inf", WORD),
+        ] {
+            assert_eq!(score(name, query), Some(tier), "{query} en {name}");
+        }
+        assert_eq!(score("Bloc de notas", "poe"), None);
+        assert_eq!(Query::new("chrm").score("Google Chrome", false), None);
+    }
+}

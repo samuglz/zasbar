@@ -1,0 +1,250 @@
+import { Theme } from "theme.slint";
+import { SearchBox } from "search_box.slint";
+import { ResultRow, Row } from "result_row.slint";
+import { CalcCard } from "calc_card.slint";
+import { SettingsPage, SettingsState } from "settings.slint";
+import { EmojiGrid, GridLine } from "emoji_grid.slint";
+import { Button } from "controls.slint";
+import { Hint, KeyHints } from "key_hints.slint";
+
+// Inter va dentro del ejecutable (licencia en fonts/LICENSE.txt).
+import "fonts/Inter-Medium.ttf";
+import "fonts/Inter-SemiBold.ttf";
+
+export { Tray } from "tray.slint";
+export { SettingsState, Theme }
+
+export component Ui inherits Window {
+    title: "Zas";
+    icon: @image-url("icon.png");
+    default-font-family: "Inter";
+    default-font-weight: 500;
+    no-frame: true;
+    always-on-top: true;
+    width: 640px;
+    height: 56px + 8 * Theme.row-height + 2 * Theme.gap + 34px + 2px;
+    background: Theme.background;
+    forward-focus: search;
+
+    in property <[Row]> rows;
+    in property <string> placeholder;
+    in property <[Hint]> hints;
+    in property <bool> loading;
+    in-out property <int> selected;
+    in-out property <string> query <=> search.text;
+    callback edited();
+    callback launch(int);
+    callback dismiss();
+    callback remove(int);
+    callback open-settings();
+    callback record-key();
+    callback cancel-record();
+
+    // Rejilla (emojis).
+    in property <bool> grid;
+    in property <[GridLine]> lines;
+    in property <[string]> names;
+    in property <[string]> codes;
+    in property <length> grid-height;
+    in property <length> cell-side;
+    in property <[string]> filters;
+    in property <int> filter;
+    callback move-in-grid(int);
+    callback choose-filter(int);
+    property <bool> picking;
+    property <int> picked;
+
+    public function reveal() {
+        if (root.grid) { emojis.reveal(); return; }
+        // Solo se desplazan las listas largas, que no llevan tarjetas. La primera de un grupo
+        // arrastra su título.
+        if (root.selected >= root.rows.length) { return; }
+        let row = root.rows[root.selected];
+        let top = row.top;
+        let bottom = top + (row.section ? Theme.section-height : 0px) + Theme.row-height + 2 * Theme.gap;
+        if (top < -list.content-y) { list.content-y = -top; }
+        if (bottom > list.height - list.content-y) { list.content-y = list.height - bottom; }
+    }
+
+    function open-filters() { root.picked = root.filter; root.picking = true; }
+    function pick(n: int) { root.picking = false; root.choose-filter(n); }
+
+    // Al volver de la configuración, el cursor regresa al buscador.
+    property <bool> settings-open: SettingsState.open;
+    changed settings-open => {
+        if (!self.settings-open) { search.focus-input(); }
+    }
+
+    public function focus-keys() { keys.focus(); }
+
+    public function reset() {
+        picking = false;
+        SettingsState.open = false;
+        search.text = "";
+        selected = 0;
+        list.content-y = 0px;
+        search.focus-input();
+    }
+
+    keys := FocusScope {
+        capture-key-pressed(e) => {
+            if (SettingsState.recording != 0) {
+                if (e.text == Key.Escape) { root.cancel-record(); } else { root.record-key(); }
+                return accept;
+            }
+            if (SettingsState.open) {
+                if (e.text == Key.Escape) { SettingsState.close(); return accept; }
+                return reject;
+            }
+            if (root.picking) {
+                if (e.text == Key.Escape) { root.picking = false; }
+                if (e.text == Key.DownArrow) { root.picked = min(root.picked + 1, root.filters.length - 1); }
+                if (e.text == Key.UpArrow) { root.picked = max(root.picked - 1, 0); }
+                if (e.text == Key.Return) { root.pick(root.picked); }
+                return accept;
+            }
+            if (root.grid) {
+                if (e.modifiers.control && e.text == "p") { root.open-filters(); return accept; }
+                if (e.text == Key.LeftArrow) { root.move-in-grid(0); return accept; }
+                if (e.text == Key.RightArrow) { root.move-in-grid(1); return accept; }
+                if (e.text == Key.UpArrow) { root.move-in-grid(2); return accept; }
+                if (e.text == Key.DownArrow) { root.move-in-grid(3); return accept; }
+            }
+            if (e.modifiers.control && e.text == ",") { root.open-settings(); return accept; }
+            if (e.text == Key.Delete && e.modifiers.shift) { root.remove(root.selected); return accept; }
+            if (e.text == Key.Escape) { root.dismiss(); return accept; }
+            if (e.text == Key.DownArrow) { root.selected = max(0, min(root.selected + 1, root.rows.length - 1)); root.reveal(); return accept; }
+            if (e.text == Key.UpArrow) { root.selected = max(root.selected - 1, 0); root.reveal(); return accept; }
+            reject
+        }
+
+        VerticalLayout {
+            HorizontalLayout {
+                search := SearchBox {
+                    horizontal-stretch: 1;
+                    enabled: !SettingsState.open;
+                    placeholder: root.placeholder;
+                    edited => { root.selected = 0; root.edited(); root.reveal(); }
+                    accepted => { root.launch(root.selected); }
+                }
+                if root.grid && root.filter < root.filters.length: VerticalLayout {
+                    alignment: center;
+                    padding-right: 12px;
+                    Button {
+                        text: root.filters[root.filter] + "  ▾";
+                        clicked => { root.open-filters(); }
+                    }
+                }
+            }
+            Rectangle { height: 1px; background: Theme.divider; }
+            emojis := EmojiGrid {
+                visible: root.grid;
+                height: root.grid ? root.height - 56px - 34px - 2px : 0px;
+                lines: root.grid ? root.lines : [];
+                names: root.names;
+                codes: root.codes;
+                content-height: root.grid-height;
+                cell-side: root.cell-side;
+                selected: root.selected;
+                activated(n) => { root.launch(n); }
+            }
+            list := Flickable {
+                visible: !root.grid;
+                height: root.grid ? 0px : root.height - 56px - 34px - 2px;
+                content-height: max(self.height, rows-box.preferred-height);
+                rows-box := VerticalLayout {
+                    padding: Theme.gap;
+                    alignment: start;
+                    for row[i] in root.rows: VerticalLayout {
+                        if row.section: Text {
+                        height: Theme.section-height;
+                        text: "  " + (row.done ? @tr("Completed") : @tr("To do"));
+                        color: Theme.text;
+                        font-size: Theme.section-text;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    if row.expression == "": ResultRow {
+                            entry: row;
+                            selected: i == root.selected;
+                            activated => { root.launch(i); }
+                        }
+                        if row.expression != "": CalcCard {
+                            entry: row;
+                            selected: i == root.selected;
+                            activated => { root.launch(i); }
+                        }
+                    }
+                    if root.rows.length == 0: Text {
+                        height: Theme.row-height;
+                        text: root.loading ? @tr("Loading…") : root.query == "" ? @tr("Type to search") : @tr("No results");
+                        color: Theme.muted;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            Rectangle { height: 1px; background: Theme.divider; }
+            HorizontalLayout {
+                height: 34px;
+                padding-left: 12px;
+                padding-right: 8px;
+                KeyHints { hints: [{ label: @tr("Settings"), keys: ["Ctrl", ","] }]; }
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.grid && root.names.length == 0 ? @tr("No results") : "";
+                    color: Theme.muted;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                KeyHints {
+                    highlight-first: true;
+                    hints: !root.grid && root.selected < root.rows.length && root.rows[root.selected].expression != ""
+                        ? [{ label: @tr("Copy result"), keys: ["↵"] }, { label: @tr("Close"), keys: ["Esc"] }]
+                        : root.hints;
+                }
+            }
+        }
+
+        if root.picking: Rectangle {
+            TouchArea { clicked => { root.picking = false; } }
+            Rectangle {
+                x: parent.width - self.width - 12px;
+                y: 48px;
+                width: 230px;
+                height: root.filters.length * 30px + 12px;
+                background: Theme.background;
+                border-width: 1px;
+                border-color: Theme.border;
+                border-radius: 8px;
+                for name[n] in root.filters: Rectangle {
+                    x: 6px;
+                    y: 6px + n * 30px;
+                    width: parent.width - 12px;
+                    height: 30px;
+                    border-radius: 6px;
+                    background: n == root.picked ? Theme.selected : touch.has-hover ? Theme.hover : transparent;
+                    Text {
+                        x: 10px;
+                        height: 100%;
+                        text: name;
+                        color: Theme.text;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                    }
+                    touch := TouchArea { clicked => { root.pick(n); } }
+                }
+            }
+        }
+
+        if SettingsState.open: SettingsPage { }
+    }
+
+    // Borde por encima de todo.
+    Rectangle {
+        border-width: 1px;
+        border-color: Theme.border;
+        border-radius: Theme.radius;
+    }
+}

@@ -1,0 +1,59 @@
+import { Theme } from "theme.slint";
+
+export struct Hint {
+    label: string,
+    keys: [string],
+}
+
+export component Keycap inherits VerticalLayout {
+    in property <string> text;
+    alignment: center;
+    horizontal-stretch: 0;
+
+    Rectangle {
+        height: 22px;
+        min-width: max(22px, label.preferred-width + 12px);
+        border-radius: 5px;
+        background: Theme.selected;
+        border-width: 1px;
+        border-color: Theme.border;
+        label := Text {
+            text: root.text;
+            color: Theme.muted;
+            font-size: root.text == "↵" ? 16px : 12px;
+            // La letra normal no trae la flecha de Enter.
+            font-family: root.text == "↵" ? "Segoe UI Symbol" : "Inter";
+        }
+    }
+}
+
+// Acciones con sus teclas dibujadas, separadas por una raya.
+export component KeyHints inherits HorizontalLayout {
+    in property <[Hint]> hints;
+    // La primera acción es la de Enter: se destaca.
+    in property <bool> highlight-first;
+    spacing: 10px;
+    // Cada cosa a su ancho: sin esto las teclas se estiran para llenar el hueco.
+    alignment: start;
+    horizontal-stretch: 0;
+
+    for hint[i] in root.hints: HorizontalLayout {
+        spacing: 10px;
+        if i > 0: VerticalLayout {
+            alignment: center;
+            Rectangle { width: 1px; height: 14px; background: Theme.border; }
+        }
+        HorizontalLayout {
+            spacing: 4px;
+            alignment: start;
+            Text {
+                text: hint.label;
+                color: root.highlight-first && i == 0 ? Theme.text : Theme.muted;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+            Rectangle { width: 2px; }
+            for key in hint.keys: Keycap { text: key; }
+        }
+    }
+}

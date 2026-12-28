@@ -1,0 +1,21 @@
+export component Tray inherits SystemTrayIcon {
+    in property <bool> autostart;
+    icon: @image-url("icon.png");
+    callback open();
+    callback toggle-autostart();
+    callback quit();
+    callback settings();
+
+    tooltip: "Zas";
+    clicked => { root.open(); }
+
+    Menu {
+        MenuItem { title: @tr("Open"); activated => { root.open(); } }
+        MenuItem { title: @tr("Settings…"); activated => { root.settings(); } }
+        MenuItem {
+            title: root.autostart ? @tr("✓ Start with Windows") : @tr("Start with Windows");
+            activated => { root.toggle-autostart(); }
+        }
+        MenuItem { title: @tr("Quit"); activated => { root.quit(); } }
+    }
+}

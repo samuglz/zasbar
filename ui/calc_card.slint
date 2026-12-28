@@ -1,0 +1,78 @@
+import { Theme } from "theme.slint";
+import { Row } from "result_row.slint";
+
+component Side inherits VerticalLayout {
+    in property <string> value;
+    in property <string> label;
+
+    alignment: center;
+    spacing: 14px;
+    horizontal-stretch: 1;
+    preferred-width: 0px;
+
+    Text {
+        text: root.value;
+        color: Theme.text;
+        font-size: root.value.character-count > 16 ? 18px : 28px;
+        font-weight: 700;
+        overflow: elide;
+        horizontal-alignment: center;
+    }
+    HorizontalLayout {
+        alignment: center;
+        Rectangle {
+            background: Theme.selected;
+            border-radius: 4px;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                padding-top: 3px;
+                padding-bottom: 3px;
+                Text { text: root.label; color: Theme.muted; font-size: 12px; }
+            }
+        }
+    }
+}
+
+// Ocupa lo que cuatro filas.
+export component CalcCard inherits Rectangle {
+    in property <Row> entry;
+    in property <bool> selected;
+    callback activated();
+
+    height: 4 * Theme.row-height;
+    accessible-role: button;
+    accessible-label: entry.expression + " = " + entry.title;
+    accessible-action-default => { root.activated(); }
+
+    Text {
+        x: 8px;
+        y: 0;
+        height: 28px;
+        text: @tr("Calculator");
+        color: Theme.muted;
+        font-size: 12px;
+        vertical-alignment: center;
+    }
+    Rectangle {
+        y: 28px;
+        height: parent.height - 34px;
+        border-radius: Theme.radius;
+        background: root.selected ? Theme.selected : Theme.hover;
+
+        HorizontalLayout {
+            padding: 8px;
+            Side { value: root.entry.expression; label: root.entry.from == "" ? @tr("Operation") : root.entry.from; }
+            Text {
+                width: 32px;
+                text: "→";
+                color: Theme.muted;
+                font-size: 22px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            Side { value: root.entry.title; label: root.entry.to == "" ? @tr("Result") : root.entry.to; }
+        }
+        TouchArea { clicked => { root.activated(); } }
+    }
+}

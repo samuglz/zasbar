@@ -1,0 +1,540 @@
+//! Único módulo que conoce a la vez la interfaz, las utilidades y Windows.
+
+use crate::{
+    features::{apps::Apps, clipboard::Clipboard, emoji::Emojis, files::Files, grid, launcher::Launcher, settings::Settings, todo::Todo, usage::Usage, Feature, Item, Notice, Outcome},
+    platform::{autostart, hook, icons, keyboard, screen::{self, Screen}, toast, window},
+};
+use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
+use hotkeys::{Hotkeys, Target};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    rc::Rc,
+    sync::Arc,
+    time::Duration,
+};
+
+mod hotkeys;
+mod settings;
+
+slint::include_modules!();
+
+/// Estado que vive en el hilo de la interfaz.
+#[derive(Default)]
+struct View {
+    /// Lo que se está mostrando, en el mismo orden que las filas.
+    items: RefCell<Vec<Item>>,
+    // shortcut: el icono se carga al mostrarlo por primera vez, en el hilo de la interfaz;
+    // moverlo a otro hilo si se nota al escribir.
+    icons: RefCell<HashMap<String, Image>>,
+    focus_watch: slint::Timer,
+    /// Utilidad abierta y ventana a la que volver al pegar.
+    feature: RefCell<Option<Arc<dyn Feature>>>,
+    previous: Cell<isize>,
+    /// Reparto de la rejilla que se está mostrando.
+    lines: RefCell<Vec<grid::Line>>,
+    hotkeys: RefCell<Option<Hotkeys>>,
+    settings: RefCell<Option<settings::Services>>,
+}
+
+thread_local! {
+    static VIEW: Rc<View> = Rc::default();
+}
+
+fn view() -> Rc<View> {
+    VIEW.with(Rc::clone)
+}
+
+/// Nombre de la entrada de arranque automático.
+const APP_NAME: &str = "Zas";
+/// Como se llamaba antes: su arranque automático se traspasa.
+const OLD_NAME: &str = "Lanzador";
+
+
+fn icon(id: &str) -> Image {
+    // Cada archivo tiene su entrada: se vacía para que no crezca sin límite.
+    if view().icons.borrow().len() > 200 {
+        view().icons.borrow_mut().clear();
+    }
+    view()
+        .icons
+        .borrow_mut()
+        .entry(id.to_owned())
+        .or_insert_with(|| {
+            icons::icon(id).map_or_else(Image::default, |rgba| {
+                let side = icons::SIZE_PX;
+                let buffer = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&rgba, side, side);
+                Image::from_rgba8_premultiplied(buffer)
+            })
+        })
+        .clone()
+}
+
+fn current() -> Option<Arc<dyn Feature>> {
+    view().feature.borrow().clone()
+}
+
+/// Textos de la utilidad abierta, en el idioma actual.
+fn retitle(ui: &Ui) {
+    let Some(feature) = current() else { return };
+    ui.set_placeholder(feature.placeholder().into());
+    let hints: Vec<Hint> = feature
+        .hints()
+        .into_iter()
+        .map(|(label, keys)| Hint { label: label.into(), keys: ModelRc::new(VecModel::from_iter(keys.split(' ').map(SharedString::from))) })
+        .collect();
+    ui.set_hints(ModelRc::new(VecModel::from(hints)));
+    show_filter(ui, ui.get_filter());
+}
+
+fn refresh(ui: &Ui) {
+    let Some(feature) = current() else { return };
+    let items = feature.search(&ui.get_query());
+    ui.set_grid(feature.grid());
+    if feature.grid() {
+        show_grid(ui, items);
+        return;
+    }
+    let (mut top, mut group) = (0.0, None);
+    let rows: Vec<Row> = items
+        .iter()
+        .map(|i| {
+            let section = i.done.is_some() && i.done != group;
+            group = i.done;
+            let start = top;
+            top += ROW_HEIGHT + if section { SECTION_HEIGHT } else { 0.0 };
+            let (from, to) = i.detail.split_once('|').unwrap_or_default();
+            Row { glyph: i.glyph.map(String::from).unwrap_or_default().into(), task: i.done.is_some(), done: i.done == Some(true), section, top: start, from: from.into(), to: to.into(), title: i.title.as_str().into(), detail: i.detail.as_str().into(), expression: i.expression.as_deref().unwrap_or_default().into(), icon: i.icon.as_deref().map(icon).unwrap_or_default() }
+        })
+        .collect();
+    *view().items.borrow_mut() = items;
+    ui.set_rows(ModelRc::new(VecModel::from(rows)));
+}
+
+/// Las mismas que en `ui/theme.slint`.
+const ROW_HEIGHT: f32 = 40.0;
+const SECTION_HEIGHT: f32 = 36.0;
+
+/// Medidas de la rejilla; las mismas que usa `ui/emoji_grid.slint`.
+const GRID_WIDTH: f32 = 616.0;
+const GRID_GAP: f32 = 8.0;
+const HEADER_HEIGHT: f32 = 30.0;
+
+fn show_grid(ui: &Ui, items: Vec<Item>) {
+    let columns = view().settings.borrow().as_ref().map_or(8, |s| s.settings.get().emoji_columns) as usize;
+    let side = (GRID_WIDTH - (columns - 1) as f32 * GRID_GAP) / columns as f32;
+    let sections: Vec<&str> = items.iter().map(|i| i.expression.as_deref().unwrap_or_default()).collect();
+    let lines = grid::lines(&sections, columns);
+    let mut top = 0.0;
+    let model: Vec<GridLine> = lines
+        .iter()
+        .map(|line| {
+            let height = if line.header.is_some() { HEADER_HEIGHT } else { side + GRID_GAP };
+            let (title, count) = line.header.clone().unwrap_or_default();
+            let glyphs: Vec<SharedString> =
+                items[line.first..line.first + line.len].iter().map(|i| i.detail.as_str().into()).collect();
+            let row = GridLine {
+                title: title.as_str().into(),
+                count: count as i32,
+                top,
+                height,
+                first: line.first as i32,
+                glyphs: ModelRc::new(VecModel::from(glyphs)),
+            };
+            top += height;
+            row
+        })
+        .collect();
+    // En la casilla caben dos líneas; un código más largo se recorta por el final y se
+    // enseña entero junto al nombre.
+    let fits = 2 * ((side - 6.0) / 5.6) as usize;
+    let (names, codes): (Vec<SharedString>, Vec<SharedString>) = items
+        .iter()
+        .map(|i| {
+            if i.code.chars().count() <= fits {
+                (i.title.as_str().into(), i.code.as_str().into())
+            } else {
+                let short: String = i.code.chars().take(fits - 1).collect();
+                (format!("{}\n{}", i.title, i.code).into(), format!("{short}…").into())
+            }
+        })
+        .unzip();
+    ui.set_codes(ModelRc::new(VecModel::from(codes)));
+    ui.set_cell_side(side);
+    ui.set_grid_height(top);
+    ui.set_names(ModelRc::new(VecModel::from(names)));
+    ui.set_lines(ModelRc::new(VecModel::from(model)));
+    *view().lines.borrow_mut() = lines;
+    *view().items.borrow_mut() = items;
+}
+
+/// Muestra la opción elegida del desplegable.
+fn show_filter(ui: &Ui, n: i32) {
+    let filters = current().map(|f| f.filters()).unwrap_or_default();
+    ui.set_filter(n);
+    let names: Vec<SharedString> = filters.iter().map(|&f| f.into()).collect();
+    ui.set_filters(ModelRc::new(VecModel::from(names)));
+}
+
+/// Por si Windows ha cambiado de tema desde la última vez.
+fn follow_theme(ui: &Ui) {
+    if let Some(services) = view().settings.borrow().as_ref() {
+        settings::apply_theme(ui, &services.settings);
+    }
+}
+
+/// Zona del monitor elegido en los ajustes; `active` es la ventana que se estaba usando.
+fn target_area(active: isize) -> screen::Area {
+    let chosen = view().settings.borrow().as_ref().map(|s| s.settings.get().screen);
+    let screen = match chosen.as_deref() {
+        Some("mouse") => Screen::Mouse,
+        Some("window") => Screen::ActiveWindow,
+        _ => Screen::Primary,
+    };
+    screen::area(screen, active)
+}
+
+/// Aviso flotante con los colores del tema.
+fn notify(ui: &Ui, notice: Notice) {
+    follow_theme(ui);
+    let theme = ui.global::<Theme>();
+    let bgr = |c: slint::Color| u32::from_le_bytes([c.red(), c.green(), c.blue(), 0]);
+    // El aviso no quita el foco: la ventana activa es la que hay ahora mismo.
+    toast::show(notice.glyph, notice.text, bgr(theme.get_background()), bgr(theme.get_text()), target_area(window::foreground()));
+}
+
+fn selected_id(n: i32) -> Option<String> {
+    view().items.borrow().get(n as usize).map(|i| i.id.clone())
+}
+
+/// Si se estaba grabando un atajo, se cancela.
+fn end_recording(ui: &Ui) {
+    let services = view().settings.borrow().clone();
+    if let Some(services) = services {
+        settings::stop_recording(ui, &services.settings);
+    }
+}
+
+fn hide(ui: &Ui) {
+    end_recording(ui);
+    view().focus_watch.stop();
+    let _ = ui.window().hide();
+}
+
+fn hwnd(ui: &Ui) -> Option<isize> {
+    match ui.window().window_handle().window_handle().ok()?.as_raw() {
+        RawWindowHandle::Win32(h) => Some(h.hwnd.get()),
+        _ => None,
+    }
+}
+
+fn show(ui: &Ui, feature: Arc<dyn Feature>) {
+    end_recording(ui);
+    follow_theme(ui);
+    if !window::we_have_focus() {
+        view().previous.set(window::foreground());
+    }
+    view().focus_watch.stop();
+    feature.opened();
+    *view().feature.borrow_mut() = Some(feature);
+    ui.invoke_reset();
+    ui.set_filter(0);
+    retitle(ui);
+    refresh(ui);
+    // Se calcula una vez: entre tanto el ratón puede moverse.
+    let area = target_area(view().previous.get());
+    let width = ui.window().size().width as f32 / ui.window().scale_factor();
+    let place = move |ui: &Ui| {
+        let (x, y) = area.launcher_position(if width > 0.0 { width } else { 640.0 });
+        ui.window().set_position(slint::PhysicalPosition::new(x, y));
+    };
+    // Antes de mostrar, para que no se vea saltar de un monitor a otro.
+    place(ui);
+    if ui.show().is_err() {
+        return;
+    }
+    // La ventana nativa puede no existir hasta la siguiente vuelta del bucle.
+    let weak = ui.as_weak();
+    slint::Timer::single_shot(Duration::from_millis(10), move || {
+        let Some(ui) = weak.upgrade() else { return };
+        if let Some(handle) = hwnd(&ui) {
+            window::present(handle);
+            // Otra vez: al cambiar de monitor, Windows puede haberla reajustado.
+            place(&ui);
+        }
+        ui.invoke_reset();
+        release_stale_modifiers(&ui);
+        hide_on_focus_loss(&ui);
+    });
+}
+
+/// Si se suelta el atajo antes de que la ventana reciba el teclado, la interfaz no se entera
+/// y sigue creyendo que Ctrl o Alt están pulsadas: las letras no se escriben.
+fn release_stale_modifiers(ui: &Ui) {
+    use slint::platform::{Key, WindowEvent};
+    let keys = [
+        [Key::Control, Key::ControlR],
+        [Key::Alt, Key::AltGr],
+        [Key::Shift, Key::ShiftR],
+        [Key::Meta, Key::MetaR],
+    ];
+    for (pair, up) in keys.into_iter().zip(keyboard::modifiers_up()) {
+        if up {
+            for key in pair {
+                ui.window().dispatch_event(WindowEvent::KeyReleased { text: key.into() });
+            }
+        }
+    }
+}
+
+fn hide_on_focus_loss(ui: &Ui) {
+    let (weak, had) = (ui.as_weak(), Cell::new(false));
+    view().focus_watch.start(slint::TimerMode::Repeated, Duration::from_millis(150), move || {
+        if window::we_have_focus() {
+            // Otra vez con el foco ya asentado, por si se soltaron justo al abrir.
+            if !had.replace(true) {
+                if let Some(ui) = weak.upgrade() {
+                    release_stale_modifiers(&ui);
+                }
+            }
+        } else if had.get() {
+            if let Some(ui) = weak.upgrade() {
+                hide(&ui);
+            }
+        }
+    });
+}
+
+pub fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let ui = Ui::new()?;
+    let config = Arc::new(Settings::load());
+    settings::apply_language(&config);
+    settings::apply_theme(&ui, &config);
+    let usage = Arc::new(Usage::load());
+    let apps = Arc::new(Apps::new(usage.clone()));
+    let history = Arc::new(Clipboard::load());
+    let files = Arc::new(Files::new(usage.clone(), config.clone()));
+    if config.get().files {
+        files.refresh();
+    }
+    ui.set_loading(true);
+
+    let weak = ui.as_weak();
+    ui.on_edited(move || {
+        if let Some(ui) = weak.upgrade() {
+            refresh(&ui);
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.on_launch(move |n| {
+        let (Some(ui), Some(feature)) = (weak.upgrade(), current()) else { return };
+        let Some(id) = selected_id(n) else { return };
+        let mut typed = None;
+        let paste = match feature.run(&id) {
+            Outcome::Stay => return,
+            Outcome::Switch(next) => return show(&ui, next),
+            Outcome::Refresh { clear } => {
+                if clear {
+                    ui.set_query(SharedString::default());
+                    ui.set_selected(0);
+                }
+                refresh(&ui);
+                ui.set_selected(ui.get_selected().min(view().items.borrow().len() as i32 - 1).max(0));
+                return ui.invoke_reveal();
+            }
+            Outcome::Close => false,
+            Outcome::Notify(notice) => {
+                notify(&ui, notice);
+                false
+            }
+            Outcome::Paste => true,
+            Outcome::Type(text) => {
+                typed = Some(text);
+                true
+            }
+        };
+        hide(&ui);
+        if paste {
+            let previous = view().previous.get();
+            // Da tiempo a que la ventana termine de ocultarse.
+            slint::Timer::single_shot(Duration::from_millis(60), move || {
+                match typed {
+                    Some(text) => window::type_into(previous, &text),
+                    None => window::paste_into(previous),
+                }
+            });
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.on_move_in_grid(move |direction| {
+        let Some(ui) = weak.upgrade() else { return };
+        let step = match direction {
+            0 => grid::Step::Left,
+            1 => grid::Step::Right,
+            2 => grid::Step::Up,
+            _ => grid::Step::Down,
+        };
+        let next = grid::step(&view().lines.borrow(), ui.get_selected() as usize, step);
+        ui.set_selected(next as i32);
+        ui.invoke_reveal();
+    });
+
+    let weak = ui.as_weak();
+    ui.on_choose_filter(move |n| {
+        let (Some(ui), Some(feature)) = (weak.upgrade(), current()) else { return };
+        feature.set_filter(n as usize);
+        ui.set_filter(n);
+        ui.set_selected(0);
+        refresh(&ui);
+        ui.invoke_reveal();
+    });
+
+    let weak = ui.as_weak();
+    ui.on_remove(move |n| {
+        let (Some(ui), Some(feature)) = (weak.upgrade(), current()) else { return };
+        if let Some(id) = selected_id(n) {
+            feature.remove(&id);
+            refresh(&ui);
+            ui.set_selected(n.min(view().items.borrow().len() as i32 - 1).max(0));
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.on_dismiss(move || {
+        if let Some(ui) = weak.upgrade() {
+            hide(&ui);
+        }
+    });
+    // Alt+F4 solo oculta; se sale desde la bandeja.
+    ui.window().on_close_requested(|| {
+        view().focus_watch.stop();
+        slint::CloseRequestResponse::HideWindow
+    });
+
+    let emojis = Arc::new(Emojis::new(usage.clone(), config.clone()));
+    let todo = Arc::new(Todo::load());
+    let launcher: Arc<dyn Feature> = Arc::new(Launcher {
+        todo: todo.clone(),
+        emojis: emojis.clone(),
+        apps: apps.clone(),
+        files: files.clone(),
+        clipboard: history.clone(),
+        settings: config.clone(),
+    });
+    if autostart::is_enabled(OLD_NAME) {
+        autostart::set_enabled(OLD_NAME, false);
+        autostart::set_enabled(APP_NAME, true);
+    }
+    let tray = Tray::new()?;
+    tray.set_autostart(autostart::is_enabled(APP_NAME));
+    let (weak, feature) = (ui.as_weak(), launcher.clone());
+    tray.on_open(move || {
+        if let Some(ui) = weak.upgrade() {
+            show(&ui, feature.clone());
+        }
+    });
+    let weak = tray.as_weak();
+    tray.on_toggle_autostart(move || {
+        if let Some(tray) = weak.upgrade() {
+            autostart::set_enabled(APP_NAME, !tray.get_autostart());
+            tray.set_autostart(autostart::is_enabled(APP_NAME));
+        }
+    });
+    tray.on_quit(|| {
+        let _ = slint::quit_event_loop();
+    });
+    tray.show()?;
+
+    let services = settings::Services {
+        settings: config.clone(),
+        clipboard: history.clone(),
+        files,
+        usage,
+        todo: todo.clone(),
+    };
+    *view().settings.borrow_mut() = Some(services.clone());
+    settings::connect(&ui, &tray.as_weak(), services.clone());
+    let (weak, feature, s) = (ui.as_weak(), launcher.clone(), services.clone());
+    tray.on_settings(move || {
+        if let Some(ui) = weak.upgrade() {
+            show(&ui, feature.clone());
+            settings::open(&ui, &s);
+        }
+    });
+
+    let hotkeys = Hotkeys::new()?;
+    let ids = hotkeys.ids();
+    *view().hotkeys.borrow_mut() = Some(hotkeys);
+    let warning = settings::apply_hotkeys(&config);
+
+    let (main, clipboard) = (launcher.clone(), history.clone());
+    let act = move |ui: &Ui, target| match target {
+        Target::Open => show(ui, main.clone()),
+        Target::Clipboard => show(ui, clipboard.clone()),
+        Target::Emoji => show(ui, emojis.clone()),
+        Target::Todo => show(ui, todo.clone()),
+        Target::System(action) => notify(ui, action.perform()),
+    };
+
+    // Combinaciones con la tecla Windows.
+    let (weak, s, on_key) = (ui.as_weak(), services.clone(), act.clone());
+    hook::install(move |chord| {
+        let Some(ui) = weak.upgrade() else { return false };
+        // Fuera del gancho, que debe volver enseguida.
+        if ui.global::<SettingsState>().get_recording() != 0 {
+            let s = s.clone();
+            let _ = weak.upgrade_in_event_loop(move |ui| settings::record(&ui, &s, chord));
+            return true;
+        }
+        let target = view().hotkeys.borrow().as_ref().and_then(|h| h.hooked(&chord.text()));
+        let Some(target) = target else { return false };
+        let act = on_key.clone();
+        let _ = weak.upgrade_in_event_loop(move |ui| act(&ui, target));
+        true
+    });
+
+    let weak = ui.as_weak();
+    GlobalHotKeyEvent::set_event_handler(Some(move |e: GlobalHotKeyEvent| {
+        if e.state != HotKeyState::Pressed {
+            return;
+        }
+        let target = ids.lock().unwrap().iter().find(|(id, _)| *id == e.id).map(|(_, t)| *t);
+        let Some(target) = target else { return };
+        let act = act.clone();
+        let _ = weak.upgrade_in_event_loop(move |ui| act(&ui, target));
+    }));
+
+    std::thread::spawn(move || loop {
+        if config.get().record_clipboard {
+            history.poll();
+        } else {
+            history.skip();
+        }
+        std::thread::sleep(Duration::from_millis(400));
+    });
+
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        apps.load();
+        let _ = weak.upgrade_in_event_loop(|ui| {
+            ui.set_loading(false);
+            refresh(&ui);
+        });
+    });
+
+    // Si un atajo no se pudo registrar, se enseña dónde cambiarlo.
+    if let Some(warning) = warning {
+        show(&ui, launcher);
+        settings::open(&ui, &services);
+        let state = ui.global::<SettingsState>();
+        state.set_tab(1);
+        state.set_message(warning.into());
+    }
+
+    slint::run_event_loop_until_quit()?;
+    Ok(())
+}

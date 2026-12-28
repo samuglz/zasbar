@@ -1,0 +1,142 @@
+pub mod apps;
+pub mod calculator;
+pub mod clipboard;
+pub mod emoji;
+pub mod files;
+pub mod grid;
+pub mod i18n;
+pub mod launcher;
+mod matching;
+pub mod settings;
+pub mod system;
+pub mod todo;
+pub mod usage;
+
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+};
+
+/// Archivo dentro de la carpeta de datos del usuario.
+fn data_file(name: &str) -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA").map(|dir| data_dir(Path::new(&dir)).join(name))
+}
+
+/// La carpeta `zas`, trayendo la de cuando se llamaba `lanzador`. Si no se puede renombrar,
+/// se sigue usando la antigua para no perder nada.
+fn data_dir(base: &Path) -> PathBuf {
+    let (new, old) = (base.join("zas"), base.join("lanzador"));
+    if !new.exists() && old.exists() && fs::rename(&old, &new).is_err() && !new.exists() {
+        return old;
+    }
+    new
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trae_los_datos_de_la_carpeta_antigua() {
+        let base = std::env::temp_dir().join(format!("zas-datos-{}", std::process::id()));
+        fs::create_dir_all(base.join("lanzador")).unwrap();
+        fs::write(base.join("lanzador").join("tareas.txt"), "0 pan\n").unwrap();
+
+        let dir = data_dir(&base);
+        assert_eq!(dir, base.join("zas"));
+        assert_eq!(fs::read_to_string(dir.join("tareas.txt")).unwrap(), "0 pan\n");
+        assert!(!base.join("lanzador").exists());
+
+        // Con las dos, manda la nueva.
+        fs::create_dir_all(base.join("lanzador")).unwrap();
+        assert_eq!(data_dir(&base), base.join("zas"));
+        fs::remove_dir_all(base).unwrap();
+    }
+}
+
+/// Lee un archivo de datos. Devuelve también dónde guardar: en ninguna parte si existe pero
+/// no se pudo leer, para no sobrescribirlo.
+fn read_data(file: Option<PathBuf>) -> (String, Option<PathBuf>) {
+    match file.as_ref().map(fs::read) {
+        Some(Ok(bytes)) => (String::from_utf8_lossy(&bytes).into_owned(), file),
+        Some(Err(e)) if e.kind() != io::ErrorKind::NotFound => (String::new(), None),
+        _ => (String::new(), file),
+    }
+}
+
+/// Escribe en un temporal y lo renombra, para no dejar el archivo a medias.
+fn write_data(file: &Path, content: &str) {
+    let temp = file.with_extension("tmp");
+    let result = file
+        .parent()
+        .map_or(Ok(()), fs::create_dir_all)
+        .and_then(|_| fs::write(&temp, content))
+        .and_then(|_| fs::rename(&temp, file));
+    if let Err(e) = result {
+        eprintln!("no se pudo guardar {}: {e}", file.display());
+    }
+}
+
+/// Qué hacer con la ventana tras ejecutar un resultado.
+pub enum Outcome {
+    Stay,
+    Close,
+    /// Cerrar y pegar en la ventana anterior.
+    Paste,
+    /// Cerrar y escribir este texto en la ventana anterior.
+    Type(String),
+    /// Volver a buscar sin cerrar; con `clear`, vaciando antes la caja.
+    Refresh { clear: bool },
+    /// Cerrar y mostrar un aviso flotante.
+    Notify(Notice),
+    /// Seguir en la ventana con otra utilidad.
+    Switch(std::sync::Arc<dyn Feature>),
+}
+
+/// Aviso flotante: un icono y un texto ya traducido.
+pub struct Notice {
+    pub glyph: char,
+    pub text: &'static str,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Item {
+    pub id: String,
+    pub title: String,
+    /// Cómo escribirlo en otras apps (`:heart:`); solo en emojis.
+    pub code: String,
+    /// Texto secundario, a la derecha.
+    pub detail: String,
+    /// Si es un cálculo, la operación: se muestra como tarjeta. En rejilla, la sección.
+    pub expression: Option<String>,
+    /// Nombre del shell (ruta o app) cuyo icono se muestra, si tiene.
+    pub icon: Option<String>,
+    /// En las tareas, si está hecha: separa las secciones y tacha el texto.
+    pub done: Option<bool>,
+    /// En los comandos, su icono (un símbolo de Segoe MDL2 Assets).
+    pub glyph: Option<char>,
+}
+
+/// Una acción y sus teclas, separadas por espacios.
+pub type Hint = (&'static str, &'static str);
+
+/// Cada utilidad recibe lo que escribes y devuelve resultados que se pueden ejecutar.
+pub trait Feature: Send + Sync {
+    fn placeholder(&self) -> &'static str;
+    /// Acciones que se muestran al pie, la de Enter primero.
+    fn hints(&self) -> Vec<Hint>;
+    fn search(&self, query: &str) -> Vec<Item>;
+    fn run(&self, id: &str) -> Outcome;
+    fn remove(&self, _id: &str) {}
+    /// Se llama cada vez que se abre la ventana.
+    fn opened(&self) {}
+    /// Los resultados se muestran en rejilla, por secciones.
+    fn grid(&self) -> bool {
+        false
+    }
+    /// Opciones del desplegable para acotar los resultados.
+    fn filters(&self) -> Vec<&'static str> {
+        Vec::new()
+    }
+    fn set_filter(&self, _n: usize) {}
+}
