@@ -597,8 +597,20 @@ msgstr "Espacio entre ventanas"
 msgid "Direct shortcuts"
 msgstr "Atajos directos"
 
-msgid "H width · V height · + − size · arrows move · G save position · L save layout"
-msgstr "H ancho · V alto · +− tamaño · flechas · G guardar sitio · L disposición"
+msgid "Width"
+msgstr "Ancho"
+
+msgid "Height"
+msgstr "Alto"
+
+msgid "Size"
+msgstr "Tamaño"
+
+msgid "Save position"
+msgstr "Guardar sitio"
+
+msgid "Save layout"
+msgstr "Disposición"
 
 msgid "Save Window Layout"
 msgstr "Guardar disposición de ventanas"

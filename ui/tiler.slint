@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Keycap, KeyHints } from "key_hints.slint";
+import { Hint, Keycap, KeyHints } from "key_hints.slint";
 import { TextField } from "controls.slint";
 
 // Lo que haría una tecla: qué trozo de la pantalla ocuparía la ventana (de 0 a 1).
@@ -71,6 +71,15 @@ component Cell inherits Rectangle {
     }
 }
 
+// Una fila de recordatorios, centrada.
+component FootRow inherits HorizontalLayout {
+    in property <[Hint]> hints;
+    x: 0px;
+    height: 22px;
+    alignment: center;
+    KeyHints { hints: root.hints; }
+}
+
 export component TilerPanel inherits Rectangle {
     background: Theme.background;
     TouchArea { }
@@ -136,35 +145,36 @@ export component TilerPanel inherits Rectangle {
         }
     }
 
-    Rectangle { y: parent.height - 62px; height: 1px; background: Theme.divider; }
-    HorizontalLayout {
-        x: 12px;
-        y: parent.height - 56px;
-        width: parent.width - 24px;
-        height: 24px;
-        alignment: center;
-        KeyHints {
-            hints: [
-                { label: @tr("Maximize"), keys: ["↵"] },
-                { label: @tr("Screen"), keys: ["Tab"] },
-                { label: @tr("Undo"), keys: ["⌫"] },
-                { label: @tr("Close"), keys: ["Esc"] },
-            ];
-        }
+    Rectangle { y: parent.height - 92px; height: 1px; background: Theme.divider; }
+    // Todo lo que se puede hacer con el teclado, en tres filas.
+    FootRow {
+        y: root.height - 84px;
+        width: root.width;
+        hints: [
+            { label: @tr("Maximize"), keys: ["↵"] },
+            { label: @tr("Screen"), keys: ["Tab"] },
+            { label: @tr("Undo"), keys: ["⌫"] },
+            { label: @tr("Close"), keys: ["Esc"] },
+        ];
     }
-    Text {
-        x: 12px;
-        y: parent.height - 30px;
-        width: parent.width - 24px;
-        height: 24px;
-        text: @tr("H width · V height · + − size · arrows move · G save position · L save layout");
-        color: Theme.muted;
-        font-size: 10px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        overflow: elide;
+    FootRow {
+        y: root.height - 56px;
+        width: root.width;
+        hints: [
+            { label: @tr("Width"), keys: ["H"] },
+            { label: @tr("Height"), keys: ["V"] },
+            { label: @tr("Size"), keys: ["+", "−"] },
+        ];
     }
-
+    FootRow {
+        y: root.height - 28px;
+        width: root.width;
+        hints: [
+            { label: @tr("Move"), keys: ["←↑↓→"] },
+            { label: @tr("Save position"), keys: ["G"] },
+            { label: @tr("Save layout"), keys: ["L"] },
+        ];
+    }
     if Tiler.naming != 0: Rectangle {
         x: 6px;
         y: 4px;

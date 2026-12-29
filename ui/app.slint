@@ -28,7 +28,7 @@ export component Ui inherits Window {
     out property <length> window-width: Tiler.open ? 460px : SettingsState.open ? 860px : 750px;
     // Alto útil del monitor donde se muestra: la configuración se desplaza si no cabe.
     in property <length> screen-height: 10000px;
-    out property <length> window-height: min(screen-height, Tiler.open ? 454px : SettingsState.open ? 600px : full-height);
+    out property <length> window-height: min(screen-height, Tiler.open ? 490px : SettingsState.open ? 600px : full-height);
     width: window-width;
     // En modo compacto y sin nada escrito solo queda la barra.
     in property <bool> compact;
