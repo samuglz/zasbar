@@ -698,3 +698,21 @@ msgstr "Zasbar está al día"
 
 msgid "Could not check for updates"
 msgstr "No se ha podido comprobar si hay actualizaciones"
+
+msgid "Search…"
+msgstr "Buscar…"
+
+msgid "Open in browser"
+msgstr "Abrir en el navegador"
+
+msgid "Network error"
+msgstr "Error de red"
+
+msgid "Not allowed to connect to {}"
+msgstr "Sin permiso para conectar con {}"
+
+msgid "Extension error"
+msgstr "Error de la extensión"
+
+msgid "The extension took too long"
+msgstr "La extensión ha tardado demasiado"

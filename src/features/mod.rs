@@ -196,4 +196,10 @@ pub trait Feature: Send + Sync {
         Vec::new()
     }
     fn set_filter(&self, _n: usize) {}
+    /// El texto de la caja, si no es fijo (el de una extensión).
+    fn custom_placeholder(&self) -> Option<String> {
+        None
+    }
+    /// Se llama al esconder la ventana o pasar a otra utilidad.
+    fn closed(&self) {}
 }
