@@ -4,7 +4,7 @@ use crate::features::actions::{MenuAction, OPEN};
 use crate::features::marks::Marks;
 use crate::features::system::Action;
 use crate::{
-    features::{self, i18n::tr, update, apps::Apps, clipboard::Clipboard, emoji::Emojis, files::Files, grid, launcher::Launcher, layouts::{Layouts, Spot}, settings::Settings, todo::Todo, usage::Usage, Feature, Item, Notice, Outcome},
+    features::{self, extensions::Extensions, i18n::tr, update, apps::Apps, clipboard::Clipboard, emoji::Emojis, files::Files, grid, launcher::Launcher, layouts::{Layouts, Spot}, settings::Settings, todo::Todo, usage::Usage, Feature, Item, Notice, Outcome},
     platform::{arrange::Snapshot, autostart, hook, icons, instance, keyboard, screen::{self, Screen}, shell, toast, window},
 };
 use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
@@ -138,7 +138,7 @@ fn current() -> Option<Arc<dyn Feature>> {
 /// Textos de la utilidad abierta, en el idioma actual.
 fn retitle(ui: &Ui) {
     let Some(feature) = current() else { return };
-    ui.set_placeholder(feature.placeholder().into());
+    ui.set_placeholder(feature.custom_placeholder().unwrap_or_else(|| feature.placeholder().into()).into());
     ui.set_compact(feature.compact());
     let hints: Vec<Hint> = feature
         .hints()
@@ -435,6 +435,9 @@ fn hide(ui: &Ui) {
     ui.global::<Dialog>().set_open(false);
     ui.global::<Tiler>().set_open(false);
     view().focus_watch.stop();
+    if let Some(feature) = current() {
+        feature.closed();
+    }
     let _ = ui.window().hide();
 }
 
@@ -455,7 +458,10 @@ fn show(ui: &Ui, feature: Arc<dyn Feature>) {
     }
     view().focus_watch.stop();
     feature.opened();
-    *view().feature.borrow_mut() = Some(feature);
+    let previous = view().feature.replace(Some(feature.clone()));
+    if let Some(previous) = previous.filter(|p| !Arc::ptr_eq(p, &feature)) {
+        previous.closed();
+    }
     ui.invoke_reset();
     ui.set_filter(0);
     retitle(ui);
@@ -639,7 +645,13 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let favorites = Arc::new(Marks::load("favoritos.txt"));
     let hidden = Arc::new(Marks::load("ocultos.txt"));
     *view().layouts.borrow_mut() = Arc::new(Layouts::load());
+    let extensions = Extensions::load();
+    let weak = ui.as_weak();
+    extensions.on_change(Arc::new(move || {
+        let _ = weak.upgrade_in_event_loop(|ui| refresh(&ui));
+    }));
     let launcher: Arc<dyn Feature> = Arc::new(Launcher {
+        extensions: extensions.clone(),
         usage: usage.clone(),
         favorites: favorites.clone(),
         hidden: hidden.clone(),

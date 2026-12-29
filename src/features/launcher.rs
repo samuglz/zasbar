@@ -3,6 +3,7 @@ use super::{
     apps::Apps, layouts::Layouts, calculator::Calculator, clipboard::Clipboard, emoji::Emojis, files::Files, i18n::tr, matching::Query, settings::Settings, system::Action, todo::Todo, Feature, Hint, Item, Outcome,
 };
 use super::tiler;
+use super::extensions::{Extensions, PREFIX as EXTENSION};
 use crate::platform::shell;
 use std::{path::Path, sync::Arc};
 
@@ -43,6 +44,7 @@ const SAVE_LAYOUT_ID: &str = ">guardar-disposicion";
 const UPDATES: &str = "Check for Updates";
 const UPDATES_ID: &str = ">actualizaciones";
 const UPDATES_GLYPH: char = '\u{E72C}';
+const EXTENSION_GLYPH: char = '\u{EA86}';
 /// El id del resultado de una posición o disposición guardada.
 pub fn saved_id(name: &str) -> String {
     format!("{SAVED}{name}")
@@ -60,6 +62,7 @@ pub struct Launcher {
     pub favorites: Arc<Marks>,
     pub hidden: Arc<Marks>,
     pub layouts: Arc<Layouts>,
+    pub extensions: Arc<Extensions>,
 }
 
 impl Feature for Launcher {
@@ -76,6 +79,7 @@ impl Feature for Launcher {
     }
 
     fn opened(&self) {
+        self.extensions.rescan();
         if self.settings.get().files {
             self.files.refresh();
         }
@@ -94,6 +98,12 @@ impl Feature for Launcher {
         // Solo al escribir: sin nada quitaría el sitio a las apps.
         if query.trim().chars().count() >= 2 && matches_command(query, UPDATES) {
             head.push(command(UPDATES_ID.into(), tr(UPDATES), UPDATES_GLYPH));
+        }
+        let typed = Query::new(query);
+        for (id, title, extension) in self.extensions.commands() {
+            if typed.score(&title, false).or_else(|| typed.score(&extension, false)).is_some() {
+                head.push(extension_row(id, &title, extension));
+            }
         }
         for (n, action) in Action::ALL.into_iter().enumerate() {
             // Apagar y compañía solo si se empieza a escribir su nombre, no por letras sueltas.
@@ -130,7 +140,11 @@ impl Feature for Launcher {
         let mut apps = self.apps.search(query);
         // Sin nada escrito, los favoritos van aparte y arriba.
         let favorites: Vec<Item> = if query.is_empty() {
-            self.favorites.all().into_iter().filter_map(|(id, title)| favorite(id, title)).collect()
+            self.favorites
+                .all()
+                .into_iter()
+                .filter_map(|(id, title)| if id.starts_with(EXTENSION) { self.extension_favorite(&id) } else { favorite(id, title) })
+                .collect()
         } else {
             Vec::new()
         };
@@ -224,6 +238,7 @@ impl Feature for Launcher {
                 WINDOWS_ID | SAVE_LAYOUT_ID => 8,
                 id if id.starts_with(SAVED) => 8,
                 id if id.starts_with(PLACE) => 8,
+                id if id.starts_with(EXTENSION) => 10,
                 _ => 6,
             }),
             _ => Outcome::Stay,
@@ -234,6 +249,9 @@ impl Feature for Launcher {
         if let Some(query) = id.strip_prefix(WEB) {
             let opened = web_url(query).is_some_and(|url| shell::open_uri(&url));
             return if opened { Outcome::Close } else { Outcome::Stay };
+        }
+        if id.starts_with(EXTENSION) {
+            return self.extensions.open(id).map_or(Outcome::Stay, Outcome::Switch);
         }
         if id == INDEXING {
             Outcome::Stay
@@ -271,6 +289,12 @@ impl Feature for Launcher {
 }
 
 impl Launcher {
+    /// La fila de un comando de extensión, si sigue instalada y activada.
+    fn extension_favorite(&self, id: &str) -> Option<Item> {
+        let (id, title, extension) = self.extensions.commands().into_iter().find(|c| c.0 == id)?;
+        Some(extension_row(id, &title, extension))
+    }
+
     /// El nombre de un resultado a partir de su id.
     fn title(&self, id: &str) -> String {
         if let Some(path) = id.strip_prefix(FILE) {
@@ -281,6 +305,9 @@ impl Launcher {
         }
         if let Some(name) = id.strip_prefix(SAVED) {
             return name.into();
+        }
+        if let Some(row) = self.extension_favorite(id) {
+            return row.title;
         }
         // La lista de comandos o de apps, según el caso.
         match known_command(id) {
@@ -314,6 +341,10 @@ fn known_command(id: &str) -> Option<(&'static str, char)> {
 
 /// La fila de un favorito; `None` si era un archivo que ya no está.
 fn favorite(id: String, title: String) -> Option<Item> {
+    // Las de extensiones las resuelve `Launcher`: sin su extensión no hay fila.
+    if id.starts_with(EXTENSION) {
+        return None;
+    }
     if id.starts_with(SAVED) {
         return Some(command(id, &title, PLACE_GLYPH));
     }
@@ -356,6 +387,10 @@ fn web_url(id: &str) -> Option<String> {
         .map(|b| if b.is_ascii_alphanumeric() { char::from(b).to_string() } else { format!("%{b:02X}") })
         .collect();
     Some(format!("{address}{encoded}"))
+}
+
+fn extension_row(id: String, title: &str, extension: String) -> Item {
+    Item { detail: extension, ..command(id, title, EXTENSION_GLYPH) }
 }
 
 fn command(id: String, title: &str, glyph: char) -> Item {
@@ -421,6 +456,7 @@ mod tests {
         assert_eq!(known_command(">sistema2").unwrap().0, "Shut Down");
         assert_eq!(known_command(UPDATES_ID).unwrap().0, "Check for Updates");
         assert!(favorite(r"*Z:\no\existe.txt".into(), "existe.txt".into()).is_none());
+        assert!(favorite(">ext:no:existe".into(), "x".into()).is_none());
         assert!(runs(Path::new("a.EXE")) && runs(Path::new("services.msc")) && !runs(Path::new("a.txt")));
     }
 

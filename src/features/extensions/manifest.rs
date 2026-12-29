@@ -46,6 +46,7 @@ pub enum Invalid {
     Api,
 }
 
+#[derive(Clone)]
 pub struct Found {
     pub id: String,
     pub dir: PathBuf,
