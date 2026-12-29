@@ -1,7 +1,14 @@
 //! Ajustes del usuario, en `config.txt` (una línea `clave=valor` por ajuste).
 
 use super::{data_file, read_data, write_data};
-use std::{collections::BTreeMap, path::PathBuf, sync::Mutex};
+use std::{
+    collections::BTreeMap,
+    path::PathBuf,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex,
+    },
+};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Values {
@@ -95,12 +102,30 @@ pub fn grid_of(cells: u8) -> Option<(u8, u8)> {
 pub struct Settings {
     values: Mutex<Values>,
     file: Option<PathBuf>,
+    /// Primer arranque sin confirmar: los cambios se quedan en memoria.
+    pending: AtomicBool,
 }
 
 impl Settings {
     pub fn load() -> Self {
-        let (text, file) = read_data(data_file("config.txt"));
-        Self { values: Mutex::new(parse(&text)), file }
+        Self::open(data_file("config.txt"))
+    }
+
+    /// Sin archivo todavía, es el primer arranque.
+    fn open(file: Option<PathBuf>) -> Self {
+        let first = file.as_ref().is_some_and(|f| !f.exists());
+        let (text, file) = read_data(file);
+        Self { values: Mutex::new(parse(&text)), file, pending: AtomicBool::new(first) }
+    }
+
+    pub fn pending(&self) -> bool {
+        self.pending.load(Ordering::Relaxed)
+    }
+
+    /// Da por bueno el primer arranque y guarda.
+    pub fn confirm(&self) {
+        self.pending.store(false, Ordering::Relaxed);
+        self.update(|_| {});
     }
 
     pub fn get(&self) -> Values {
@@ -110,7 +135,7 @@ impl Settings {
     pub fn update(&self, change: impl FnOnce(&mut Values)) {
         let mut values = self.values.lock().unwrap();
         change(&mut values);
-        if let Some(file) = &self.file {
+        if let Some(file) = self.file.as_ref().filter(|_| !self.pending()) {
             write_data(file, &serialize(&values));
         }
     }
@@ -197,6 +222,20 @@ fn serialize(values: &Values) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_guarda_hasta_confirmar() {
+        let file = std::env::temp_dir().join(format!("zasbar-primero-{}.txt", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        let settings = Settings::open(Some(file.clone()));
+        settings.update(|v| v.open_shortcut = "Ctrl+Space".into());
+        assert!(settings.pending() && !file.exists());
+        settings.confirm();
+        let again = Settings::open(Some(file.clone()));
+        std::fs::remove_file(&file).unwrap();
+        assert!(!again.pending());
+        assert_eq!(again.get().open_shortcut, "Ctrl+Space");
+    }
 
     #[test]
     fn guarda_y_lee() {

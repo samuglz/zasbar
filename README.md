@@ -36,6 +36,17 @@ shortcut without wasting memory or depending on external programs.
 
 You can change them in Settings.
 
+## Installer
+
+With [Inno Setup 6](https://jrsoftware.org/isinfo.php) and a release build:
+
+```
+ISCC /DVersion=0.1.0 installer\zasbar.iss
+```
+
+The installer is written to `target\installer`. It installs for the current user, without
+administrator rights, and keeps your data when you update or uninstall.
+
 ## Build
 
 You need [Rust](https://rustup.rs) with the Microsoft build tools (MSVC).

@@ -24,6 +24,9 @@ export struct SavedEntry {
 
 export global SettingsState {
     in-out property <bool> open;
+    // Primer arranque: se pide el atajo para abrir.
+    in-out property <bool> welcome;
+    callback start();
     in-out property <int> tab;
     in property <bool> autostart;
     in property <bool> calculator;
@@ -96,7 +99,7 @@ export global SettingsState {
 }
 
 // El botón que enseña un atajo y, al pulsarlo, lo graba con su número.
-component ShortcutButton inherits Button {
+export component ShortcutButton inherits Button {
     in property <Shortcut> shortcut;
     in property <int> target;
 

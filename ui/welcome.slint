@@ -1,0 +1,45 @@
+import { Theme } from "theme.slint";
+import { SettingsState, ShortcutButton } from "settings.slint";
+import { Button } from "controls.slint";
+import { KeyHints } from "key_hints.slint";
+
+// Primer arranque: el atajo para abrir se elige, no se da por hecho.
+export component WelcomePage inherits Rectangle {
+    background: Theme.background;
+    TouchArea { }
+
+    VerticalLayout {
+        padding: 20px;
+        spacing: 12px;
+        Text { text: @tr("Welcome to Zasbar"); color: Theme.text; font-size: 18px; font-weight: 600; }
+        Text {
+            text: @tr("Choose the shortcut that opens Zasbar. Click it to record another one.");
+            color: Theme.muted;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: center;
+            padding-top: 6px;
+            ShortcutButton { shortcut: SettingsState.open-shortcut; target: 1; }
+        }
+        Text {
+            vertical-stretch: 1;
+            text: SettingsState.message;
+            color: Theme.warning;
+            font-size: 12px;
+            wrap: word-wrap;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            alignment: space-between;
+            VerticalLayout {
+                alignment: center;
+                KeyHints { hints: [{ label: @tr("Close"), keys: ["Esc"] }]; }
+            }
+            Button { text: @tr("Start") + "  ↵"; clicked => { SettingsState.start(); } }
+        }
+    }
+}

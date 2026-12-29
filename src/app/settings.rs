@@ -248,6 +248,30 @@ pub fn stop_recording(ui: &Ui, settings: &Settings) {
     state.set_message(apply_hotkeys(settings).unwrap_or_default().into());
 }
 
+/// Pone o quita la bienvenida según quede algo por confirmar.
+pub fn welcome(ui: &Ui, services: &Services) {
+    let pending = services.settings.pending();
+    if pending {
+        load(ui, services);
+    }
+    ui.global::<SettingsState>().set_welcome(pending);
+    if pending {
+        ui.invoke_focus_keys();
+    }
+}
+
+/// Confirma el primer arranque, si el atajo para abrir se puede usar.
+fn start(ui: &Ui, services: &Services) {
+    let failed = register(&services.settings);
+    if failed.iter().any(|(t, _)| *t == Target::Open) {
+        ui.global::<SettingsState>().set_message(warning(&failed).unwrap_or_default().into());
+        return;
+    }
+    services.settings.confirm();
+    welcome(ui, services);
+    super::center(ui);
+}
+
 pub fn open(ui: &Ui, services: &Services) {
     let state = ui.global::<SettingsState>();
     state.set_message(SharedString::default());
@@ -304,6 +328,13 @@ pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
     ui.on_open_settings(move || {
         if let Some(ui) = weak.upgrade() {
             open(&ui, &s);
+        }
+    });
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    state.on_start(move || {
+        if let Some(ui) = weak.upgrade() {
+            start(&ui, &s);
         }
     });
 

@@ -418,6 +418,10 @@ fn show(ui: &Ui, feature: Arc<dyn Feature>) {
     ui.set_filter(0);
     retitle(ui);
     refresh(ui);
+    let services = view().settings.borrow().clone();
+    if let Some(services) = services {
+        settings::welcome(ui, &services);
+    }
     // Se calcula una vez: entre tanto el ratón puede moverse.
     let area = target_area(view().previous.get());
     let place = move |ui: &Ui| {
@@ -475,7 +479,8 @@ fn hide_on_focus_loss(ui: &Ui) {
                 }
             }
         } else if had.get() {
-            if let Some(ui) = weak.upgrade() {
+            // La bienvenida no se esconde al hacer clic fuera.
+            if let Some(ui) = weak.upgrade().filter(|ui| !ui.global::<SettingsState>().get_welcome()) {
                 hide(&ui);
             }
         }
@@ -644,7 +649,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     tray.on_settings(move || {
         if let Some(ui) = weak.upgrade() {
             show(&ui, feature.clone());
-            settings::open(&ui, &s);
+            if !s.settings.pending() {
+                settings::open(&ui, &s);
+            }
         }
     });
 
@@ -652,6 +659,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let ids = hotkeys.ids();
     *view().hotkeys.borrow_mut() = Some(hotkeys);
     let warning = settings::apply_hotkeys(&config);
+    let config_pending = config.pending();
 
     let (main, clipboard) = (launcher.clone(), history.clone());
     let act = move |ui: &Ui, target| match target {
@@ -771,8 +779,12 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         });
     });
 
-    // Si un atajo no se pudo registrar, se enseña dónde cambiarlo.
-    if let Some(warning) = warning {
+    // La primera vez se pregunta el atajo; si no, y alguno no se pudo registrar, se enseña dónde
+    // cambiarlo.
+    if config_pending {
+        show(&ui, launcher);
+        ui.global::<SettingsState>().set_message(warning.unwrap_or_default().into());
+    } else if let Some(warning) = warning {
         show(&ui, launcher);
         settings::open(&ui, &services);
         let state = ui.global::<SettingsState>();

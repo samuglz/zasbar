@@ -4,6 +4,7 @@ import { ResultRow, Row } from "result_row.slint";
 import { CalcCard } from "calc_card.slint";
 import { SettingsPage, SettingsState, WindowCommand, SavedEntry } from "settings.slint";
 import { EmojiGrid, GridLine } from "emoji_grid.slint";
+import { WelcomePage } from "welcome.slint";
 import { Button } from "controls.slint";
 import { ConfirmDialog, Dialog } from "dialog.slint";
 import { Actions, ActionsMenu } from "actions.slint";
@@ -25,14 +26,14 @@ export component Ui inherits Window {
     no-frame: true;
     always-on-top: true;
     // El panel de ventanas es más pequeño que el buscador y la configuración, más grande.
-    out property <length> window-width: Tiler.open ? 460px : SettingsState.open ? 860px : 750px;
+    out property <length> window-width: Tiler.open || SettingsState.welcome ? 460px : SettingsState.open ? 860px : 750px;
     // Alto útil del monitor donde se muestra: la configuración se desplaza si no cabe.
     in property <length> screen-height: 10000px;
-    out property <length> window-height: min(screen-height, Tiler.open ? 490px : SettingsState.open ? 600px : full-height);
+    out property <length> window-height: min(screen-height, SettingsState.welcome ? 260px : Tiler.open ? 490px : SettingsState.open ? 600px : full-height);
     width: window-width;
     // En modo compacto y sin nada escrito solo queda la barra.
     in property <bool> compact;
-    property <bool> collapsed: compact && search.text == "" && !SettingsState.open && !Dialog.open;
+    property <bool> collapsed: compact && search.text == "" && !SettingsState.open && !SettingsState.welcome && !Dialog.open;
     out property <length> full-height: 56px + 8 * Theme.row-height + 2 * Theme.gap + 34px + 2px;
     property <length> body-height: full-height - 56px - 34px - 2px;
     height: collapsed && !Tiler.open ? 56px : window-height;
@@ -104,6 +105,12 @@ export component Ui inherits Window {
 
     public function focus-keys() { keys.focus(); }
 
+    // Al pulsar Empezar, el teclado pasa al buscador.
+    property <bool> welcoming: SettingsState.welcome;
+    changed welcoming => {
+        if (!self.welcoming) { search.focus-input(); }
+    }
+
     function answer(yes: bool) {
         Dialog.open = false;
         if (!yes) {
@@ -128,7 +135,7 @@ export component Ui inherits Window {
         search.text = "";
         selected = 0;
         list.content-y = 0px;
-        search.focus-input();
+        if (SettingsState.welcome) { keys.focus(); } else { search.focus-input(); }
     }
 
     keys := FocusScope {
@@ -175,6 +182,11 @@ export component Ui inherits Window {
             }
             if (SettingsState.recording != 0) {
                 if (e.text == Key.Escape) { root.cancel-record(); } else { root.record-key(); }
+                return accept;
+            }
+            if (SettingsState.welcome) {
+                if (e.text == Key.Return) { SettingsState.start(); }
+                if (e.text == Key.Escape) { root.dismiss(); }
                 return accept;
             }
             if (SettingsState.open) {
@@ -227,7 +239,7 @@ export component Ui inherits Window {
             HorizontalLayout {
                 search := SearchBox {
                     horizontal-stretch: 1;
-                    enabled: !SettingsState.open;
+                    enabled: !SettingsState.open && !SettingsState.welcome;
                     placeholder: root.placeholder;
                     edited => { root.selected = 0; root.edited(); root.reveal(); }
                     accepted => { if (!root.collapsed) { root.launch(root.selected); } }
@@ -366,6 +378,7 @@ export component Ui inherits Window {
 
         if SettingsState.open: SettingsPage { }
         if Tiler.open: TilerPanel { }
+        if SettingsState.welcome: WelcomePage { }
         if Actions.open: ActionsMenu { dismissed => { Actions.open = false; } }
         if Dialog.open: ConfirmDialog { answered(yes) => { root.answer(yes); } }
     }

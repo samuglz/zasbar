@@ -653,3 +653,12 @@ msgstr "Sustituir"
 
 msgid "Could not save your data"
 msgstr "No se han podido guardar tus datos"
+
+msgid "Welcome to Zasbar"
+msgstr "Te damos la bienvenida a Zasbar"
+
+msgid "Choose the shortcut that opens Zasbar. Click it to record another one."
+msgstr "Elige el atajo que abre Zasbar. Haz clic en él para grabar otro."
+
+msgid "Start"
+msgstr "Empezar"
