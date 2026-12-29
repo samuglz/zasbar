@@ -89,10 +89,6 @@ impl Emojis {
         Self { usage, settings, filter: AtomicUsize::new(0) }
     }
 
-    fn uses(&self, glyph: &str) -> u32 {
-        let (_, Reverse(count), _) = self.usage.rank(0, &format!("emoji:{glyph}"));
-        count
-    }
 
     fn item(&self, e: &Emoji, section: &str, tone: u8) -> Item {
         Item { glyph: None, done: None,
@@ -136,9 +132,11 @@ impl Feature for Emojis {
     fn search(&self, query: &str) -> Vec<Item> {
         let tone = self.settings.get().emoji_tone;
         let filter = self.filter.load(Ordering::Relaxed);
+        let used = self.usage.counts("emoji:");
+        let uses = |glyph: &str| used.get(glyph).copied().unwrap_or(0);
         let in_filter = |e: &Emoji| match filter {
             0 => true,
-            1 => self.uses(e.glyph) > 0,
+            1 => uses(e.glyph) > 0,
             n => e.category == n - 2,
         };
         // `:heart:` se busca como `heart`; un `:` suelto es el propio símbolo.
@@ -152,7 +150,7 @@ impl Feature for Emojis {
                     let tier = score(&query, &e)?;
                     // El código exacto, el primero.
                     let exact = e.codes.split(' ').any(|c| c == text);
-                    Some(((!exact, tier.max(3), Reverse(self.uses(e.glyph)), tier), e))
+                    Some(((!exact, tier.max(3), Reverse(uses(e.glyph)), tier), e))
                 })
                 .collect();
             // Estable: a igualdad queda el orden de Unicode.
@@ -160,7 +158,7 @@ impl Feature for Emojis {
             return hits.iter().map(|(_, e)| self.item(e, tr("Results"), tone)).collect();
         }
 
-        let mut frequent: Vec<_> = all().map(|e| (self.uses(e.glyph), e)).filter(|(n, _)| *n > 0).collect();
+        let mut frequent: Vec<_> = all().map(|e| (uses(e.glyph), e)).filter(|(n, _)| *n > 0).collect();
         frequent.sort_by_key(|(n, _)| Reverse(*n));
         let mut items: Vec<Item> = Vec::new();
         if filter <= 1 {

@@ -40,6 +40,11 @@ const MAX_PLACES: usize = 6;
 const SAVED: &str = ">propia:";
 const SAVE_LAYOUT: &str = "Save Window Layout";
 const SAVE_LAYOUT_ID: &str = ">guardar-disposicion";
+/// El id del resultado de una posición o disposición guardada.
+pub fn saved_id(name: &str) -> String {
+    format!("{SAVED}{name}")
+}
+
 /// La caja principal: busca en todo a la vez.
 pub struct Launcher {
     pub apps: Arc<Apps>,
@@ -93,7 +98,7 @@ impl Feature for Launcher {
         if query.trim().chars().count() >= 2 {
             let typed = Query::new(query);
             let saved = self.layouts.all().into_iter().filter(|s| typed.score(&s.name, false).is_some()).take(MAX_PLACES);
-            head.extend(saved.map(|s| command(format!("{SAVED}{}", s.name), &s.name, PLACE_GLYPH)));
+            head.extend(saved.map(|s| command(saved_id(&s.name), &s.name, PLACE_GLYPH)));
         }
         // Con menos de tres letras casi todos coincidirían.
         if query.trim().chars().count() >= 3 {

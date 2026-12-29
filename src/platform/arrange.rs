@@ -28,6 +28,8 @@ pub struct Rect {
 pub struct Snapshot {
     pub frame: Rect,
     pub maximized: bool,
+    /// Su `frame` está entonces fuera de la pantalla: no sirve para devolverla.
+    pub minimized: bool,
 }
 
 /// `None` si no es una ventana que se pueda mover: el escritorio, la barra de tareas, las
@@ -45,7 +47,7 @@ pub fn snapshot(hwnd: isize) -> Option<Snapshot> {
         if pid == std::process::id() || ["Progman", "WorkerW", "Shell_TrayWnd"].contains(&String::from_utf16_lossy(&class[..len]).as_str()) {
             return None;
         }
-        Some(Snapshot { frame: frame(window)?.1, maximized: IsZoomed(window).as_bool() })
+        Some(Snapshot { frame: frame(window)?.1, maximized: IsZoomed(window).as_bool(), minimized: IsIconic(window).as_bool() })
     }
 }
 

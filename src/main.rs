@@ -1,9 +1,7 @@
-// Alt+Shift+Espacio: todo. Alt+Shift+V: atajo directo al portapapeles.
-//
 // features/  qué hace cada utilidad (sin Slint ni ventanas)
 // platform/  llamadas a Windows (sin Slint)
 // ui/*.slint aspecto
-// app.rs     une las tres
+// app/       une las tres
 #![windows_subsystem = "windows"]
 
 mod app;

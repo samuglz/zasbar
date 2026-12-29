@@ -33,6 +33,15 @@ impl Marks {
         });
     }
 
+    /// Cambia el id y el título de una marca, si la hay.
+    pub fn rename(&self, old: &str, new: &str, title: &str) {
+        self.change(|entries| {
+            if let Some(entry) = entries.iter_mut().find(|(i, _)| i == old) {
+                *entry = (new.into(), title.into());
+            }
+        });
+    }
+
     pub fn remove(&self, id: &str) {
         self.change(|entries| entries.retain(|(i, _)| i != id));
     }
@@ -71,7 +80,10 @@ mod tests {
         marks.add(r"*C:\a.txt", "a.txt");
         assert_eq!(marks.all()[0], ("chrome".into(), "Google Chrome".into()));
         assert_eq!(parse(&serialize(&marks.all())), marks.all());
-        marks.remove("chrome");
-        assert!(!marks.contains("chrome") && marks.contains(r"*C:\a.txt"));
+        marks.rename("chrome", "brave", "Brave");
+        marks.rename("no está", "x", "x");
+        assert_eq!(marks.all()[0], ("brave".into(), "Brave".into()));
+        marks.remove("brave");
+        assert!(!marks.contains("brave") && marks.contains(r"*C:\a.txt"));
     }
 }

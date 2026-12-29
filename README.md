@@ -24,6 +24,8 @@ teclado sin gastar memoria de más y sin depender de programas externos.
 | `Alt+Shift+Space` | Abrir el lanzador |
 | `Alt+Shift+V` | Historial del portapapeles |
 | `Win+.` | Emojis y símbolos |
+| `Alt+Shift+W` | Gestión de ventanas |
+| `Ctrl+K` | Acciones del resultado elegido (con el lanzador abierto) |
 | `Ctrl+,` | Configuración (con el lanzador abierto) |
 
 Se pueden cambiar en la configuración.

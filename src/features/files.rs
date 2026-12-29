@@ -48,6 +48,14 @@ pub struct Files {
     ready: Arc<AtomicBool>,
     usage: Arc<Usage>,
     settings: Arc<Settings>,
+    /// Carpetas y exclusiones: se leen del disco una vez, hasta que se cambian desde aquí.
+    chosen: Arc<Mutex<Option<Chosen>>>,
+}
+
+type Chosen = (Vec<PathBuf>, Vec<String>);
+
+fn chosen(cache: &Mutex<Option<Chosen>>) -> Chosen {
+    cache.lock().unwrap().get_or_insert_with(|| (roots(), ignored())).clone()
 }
 
 impl Files {
@@ -65,11 +73,11 @@ impl Files {
         }
         let (index, scanning) = (self.index.clone(), self.scanning.clone());
         let (scanned, ready) = (self.scanned.clone(), self.ready.clone());
-        let settings = self.settings.clone();
+        let (settings, cache) = (self.settings.clone(), self.chosen.clone());
         std::thread::spawn(move || {
-            let wanted = || (roots(), ignored(), settings.get().include_hidden);
+            let wanted = || (chosen(&cache), settings.get().include_hidden);
             let used = wanted();
-            let new = scan(&used.0, &used.1, used.2);
+            let new = scan(&used.0 .0, &used.0 .1, used.1);
             *index.lock().unwrap() = new;
             ready.store(true, Ordering::SeqCst);
             // Si los ajustes cambiaron mientras tanto, se repetirá al volver a abrir.
@@ -105,7 +113,7 @@ impl Files {
     }
 
     pub fn folders(&self) -> Vec<PathBuf> {
-        roots()
+        chosen(&self.chosen).0
     }
 
     pub fn set_folders(&self, folders: &[PathBuf]) {
@@ -113,17 +121,19 @@ impl Files {
         if let Some(file) = data_file("carpetas.txt") {
             write_data(&file, &lines.join("\r\n"));
         }
+        *self.chosen.lock().unwrap() = None;
         self.rescan();
     }
 
     pub fn ignored(&self) -> Vec<String> {
-        ignored()
+        chosen(&self.chosen).1
     }
 
     pub fn set_ignored(&self, patterns: &[String]) {
         if let Some(file) = data_file("exclusiones.txt") {
             write_data(&file, &patterns.join("\r\n"));
         }
+        *self.chosen.lock().unwrap() = None;
         self.rescan();
     }
 }

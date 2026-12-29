@@ -6,6 +6,7 @@ pub mod clipboard;
 pub mod dialog;
 pub mod hook;
 pub mod icons;
+pub mod instance;
 pub mod keyboard;
 pub mod locale;
 pub mod power;

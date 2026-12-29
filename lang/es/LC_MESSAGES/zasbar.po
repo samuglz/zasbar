@@ -632,3 +632,12 @@ msgstr "Nombre nuevo y Enter"
 
 msgid "That name is already used"
 msgstr "Ese nombre ya está en uso"
+
+msgid "“{}” already exists. Replace it?"
+msgstr "“{}” ya existe. ¿Sustituirlo?"
+
+msgid "Replace"
+msgstr "Sustituir"
+
+msgid "Could not save your data"
+msgstr "No se han podido guardar tus datos"

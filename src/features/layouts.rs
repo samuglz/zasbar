@@ -117,6 +117,13 @@ pub fn clean(name: &str) -> String {
     name.replace(['\t', '\n', '\r', '='], " ").trim().into()
 }
 
+/// Junta lo que falta de una disposición nueva con lo que aún se espera: de las apps que están
+/// en las dos manda la nueva.
+pub fn queue(waiting: &mut Vec<Spot>, layout: &[Spot], missing: Vec<Spot>) {
+    waiting.retain(|old| !layout.iter().any(|new| new.app == old.app));
+    waiting.extend(missing);
+}
+
 /// Qué ventana abierta le toca a cada hueco: primero la misma app y, si cambió de carpeta al
 /// actualizarse, una con el mismo nombre de ejecutable. Cada ventana se usa una vez.
 pub fn assign(spots: &[Spot], open: &[String]) -> Vec<Option<usize>> {
@@ -192,6 +199,13 @@ mod tests {
         assert_eq!(clean(" a=b\tc "), "a b c");
         assert_eq!(label("Microsoft.WindowsTerminal_8wekyb3d8bbwe!App"), "WindowsTerminal");
         assert_eq!(label(r"C:\x\brave.exe"), "brave");
+    }
+
+    #[test]
+    fn dos_disposiciones_se_esperan_juntas() {
+        let mut waiting = vec![spot("a"), spot("b")];
+        queue(&mut waiting, &[spot("b"), spot("c")], vec![spot("c")]);
+        assert_eq!(waiting, [spot("a"), spot("c")]);
     }
 
     #[test]

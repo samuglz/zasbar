@@ -8,6 +8,16 @@ use windows::{
     Win32::{Storage::EnhancedStorage::PKEY_Link_TargetParsingPath, System::Com::{CoInitializeEx, CoTaskMemFree, COINIT_APARTMENTTHREADED}, UI::Shell::*, UI::WindowsAndMessaging::SW_SHOWNORMAL},
 };
 
+/// Un programa de Windows con su ruta completa, para no ejecutar otro con el mismo nombre que
+/// haya junto a `zasbar.exe`.
+pub fn system(program: &str) -> PathBuf {
+    std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from).join(program)
+}
+
+fn explorer() -> Command {
+    Command::new(system("explorer.exe"))
+}
+
 /// La carpeta del usuario actual.
 pub fn user_profile() -> Option<PathBuf> {
     std::env::var_os("USERPROFILE").map(PathBuf::from)
@@ -29,7 +39,7 @@ pub fn user_folders() -> Vec<PathBuf> {
 /// Abre un archivo o carpeta con su programa predeterminado, también vía Explorer.
 pub fn open_path(path: &Path) -> bool {
     // Entre comillas siempre: Explorer separa los argumentos por comas.
-    Command::new("explorer.exe")
+    explorer()
         .raw_arg(format!("\"{}\"", path.display()))
         .spawn()
         .is_ok()
@@ -40,7 +50,7 @@ pub fn open_path(path: &Path) -> bool {
 pub fn start_apps() -> String {
     const SCRIPT: &str = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; \
         Get-StartApps | ForEach-Object { \"$($_.Name)`t$($_.AppID)\" }";
-    Command::new("powershell")
+    Command::new(system(r"System32\WindowsPowerShell\v1.0\powershell.exe"))
         .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
         .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
         .output()
@@ -50,7 +60,7 @@ pub fn start_apps() -> String {
 
 /// Vía Explorer: la app lanzada no queda como hija del lanzador.
 pub fn open_app(id: &str) -> bool {
-    Command::new("explorer.exe")
+    explorer()
         .arg(format!("shell:AppsFolder\\{id}"))
         .spawn()
         .is_ok()
@@ -86,7 +96,7 @@ pub fn run_as_admin(path: &Path) -> bool {
 
 /// Abre la carpeta que lo contiene, con él seleccionado.
 pub fn reveal(path: &Path) -> bool {
-    Command::new("explorer.exe")
+    explorer()
         .raw_arg(format!("/select,\"{}\"", path.display()))
         .spawn()
         .is_ok()
@@ -94,5 +104,5 @@ pub fn reveal(path: &Path) -> bool {
 
 /// Una página del sistema, como `ms-settings:…`.
 pub fn open_uri(uri: &str) -> bool {
-    Command::new("explorer.exe").raw_arg(format!("\"{uri}\"")).spawn().is_ok()
+    explorer().raw_arg(format!("\"{uri}\"")).spawn().is_ok()
 }

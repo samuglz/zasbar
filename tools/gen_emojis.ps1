@@ -1,6 +1,6 @@
 # Genera las listas de src/features/emoji/ a partir de los archivos de Unicode.
 # Para añadir un idioma: descargar sus dos XML de CLDR y ponerlo en $Languages.
-#   $Source debe tener emoji-test.txt, <idioma>.xml y <idioma>-derived.xml
+#   $Source debe tener emoji-test.txt, gemoji.json, <idioma>.xml y <idioma>-derived.xml
 param([Parameter(Mandatory)][string]$Source, [string[]]$Languages = @('en', 'es'))
 $ErrorActionPreference = 'Stop'
 $out = Join-Path $PSScriptRoot '..\src\features\emoji'

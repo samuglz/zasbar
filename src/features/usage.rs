@@ -42,6 +42,12 @@ impl Usage {
         }
     }
 
+    /// Las veces de todo lo que empieza por `prefix`, sin él.
+    pub fn counts(&self, prefix: &str) -> HashMap<String, u32> {
+        let counts = self.counts.lock().unwrap();
+        counts.iter().filter_map(|(id, n)| Some((id.strip_prefix(prefix)?.to_owned(), *n))).collect()
+    }
+
     /// Nombres de archivo de lo que se ha abierto.
     pub fn file_names(&self) -> std::collections::HashSet<String> {
         let counts = self.counts.lock().unwrap();

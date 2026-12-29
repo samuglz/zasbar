@@ -95,6 +95,25 @@ export global SettingsState {
     callback close();
 }
 
+// El botón que enseña un atajo y, al pulsarlo, lo graba con su número.
+component ShortcutButton inherits Button {
+    in property <Shortcut> shortcut;
+    in property <int> target;
+
+    text: SettingsState.recording == root.target ? @tr("Press the keys…")
+        : root.shortcut.text == "" ? @tr("No shortcut") : root.shortcut.text;
+    keys: SettingsState.recording == root.target ? [] : root.shortcut.keys;
+    active: SettingsState.recording == root.target;
+    clicked => { SettingsState.record(root.target); }
+}
+
+component ShortcutRow inherits SettingRow {
+    in property <Shortcut> shortcut;
+    in property <int> target;
+
+    ShortcutButton { shortcut: root.shortcut; target: root.target; }
+}
+
 export component SettingsPage inherits Rectangle {
     background: Theme.background;
     TouchArea { }
@@ -200,110 +219,65 @@ export component SettingsPage inherits Rectangle {
                     }
 
                     if SettingsState.tab == 1: VerticalLayout {
-                        SettingRow {
+                        ShortcutRow {
                             title: @tr("Open the launcher");
                             note: @tr("Click and press the combination");
-                            Button {
-                                text: SettingsState.recording == 1 ? @tr("Press the keys…")
-                                    : SettingsState.open-shortcut.text == "" ? @tr("No shortcut") : SettingsState.open-shortcut.text;
-                                keys: SettingsState.recording == 1 ? [] : SettingsState.open-shortcut.keys;
-                                active: SettingsState.recording == 1;
-                                clicked => { SettingsState.record(1); }
-                            }
+                            shortcut: SettingsState.open-shortcut;
+                            target: 1;
                         }
-                        SettingRow {
+                        ShortcutRow {
                             title: @tr("Clipboard History");
                             note: @tr("Direct shortcut. Backspace while recording removes it");
-                            Button {
-                                text: SettingsState.recording == 2 ? @tr("Press the keys…")
-                                    : SettingsState.clipboard-shortcut.text == "" ? @tr("No shortcut") : SettingsState.clipboard-shortcut.text;
-                                keys: SettingsState.recording == 2 ? [] : SettingsState.clipboard-shortcut.keys;
-                                active: SettingsState.recording == 2;
-                                clicked => { SettingsState.record(2); }
-                            }
+                            shortcut: SettingsState.clipboard-shortcut;
+                            target: 2;
                         }
-                        SettingRow {
+                        ShortcutRow {
                             title: @tr("Emoji & Symbols");
                             note: @tr("Direct shortcut. Backspace while recording removes it");
-                            Button {
-                                text: SettingsState.recording == 3 ? @tr("Press the keys…")
-                                    : SettingsState.emoji-shortcut.text == "" ? @tr("No shortcut") : SettingsState.emoji-shortcut.text;
-                                keys: SettingsState.recording == 3 ? [] : SettingsState.emoji-shortcut.keys;
-                                active: SettingsState.recording == 3;
-                                clicked => { SettingsState.record(3); }
-                            }
+                            shortcut: SettingsState.emoji-shortcut;
+                            target: 3;
                         }
                     }
 
                     if SettingsState.tab == 6: VerticalLayout {
-                        SettingRow {
+                        ShortcutRow {
                             title: @tr("Toggle Microphone Mute");
                             note: @tr("Direct shortcut. Backspace while recording removes it");
-                            Button {
-                                text: SettingsState.recording == 4 ? @tr("Press the keys…")
-                                    : SettingsState.microphone-shortcut.text == "" ? @tr("No shortcut") : SettingsState.microphone-shortcut.text;
-                                keys: SettingsState.recording == 4 ? [] : SettingsState.microphone-shortcut.keys;
-                                active: SettingsState.recording == 4;
-                                clicked => { SettingsState.record(4); }
-                            }
+                            shortcut: SettingsState.microphone-shortcut;
+                            target: 4;
                         }
-                        SettingRow {
+                        ShortcutRow {
                             title: @tr("Toggle Speaker Mute");
                             note: @tr("Direct shortcut. Backspace while recording removes it");
-                            Button {
-                                text: SettingsState.recording == 5 ? @tr("Press the keys…")
-                                    : SettingsState.speakers-shortcut.text == "" ? @tr("No shortcut") : SettingsState.speakers-shortcut.text;
-                                keys: SettingsState.recording == 5 ? [] : SettingsState.speakers-shortcut.keys;
-                                active: SettingsState.recording == 5;
-                                clicked => { SettingsState.record(5); }
-                            }
+                            shortcut: SettingsState.speakers-shortcut;
+                            target: 5;
                         }
-                        SettingRow {
+                        ShortcutRow {
                             title: @tr("Shut Down");
                             note: @tr("Asks for confirmation. Backspace while recording removes it");
-                            Button {
-                                text: SettingsState.recording == 7 ? @tr("Press the keys…")
-                                    : SettingsState.shutdown-shortcut.text == "" ? @tr("No shortcut") : SettingsState.shutdown-shortcut.text;
-                                keys: SettingsState.recording == 7 ? [] : SettingsState.shutdown-shortcut.keys;
-                                active: SettingsState.recording == 7;
-                                clicked => { SettingsState.record(7); }
-                            }
+                            shortcut: SettingsState.shutdown-shortcut;
+                            target: 7;
                         }
-                        SettingRow {
+                        ShortcutRow {
                             title: @tr("Restart");
                             note: @tr("Asks for confirmation. Backspace while recording removes it");
-                            Button {
-                                text: SettingsState.recording == 8 ? @tr("Press the keys…")
-                                    : SettingsState.restart-shortcut.text == "" ? @tr("No shortcut") : SettingsState.restart-shortcut.text;
-                                keys: SettingsState.recording == 8 ? [] : SettingsState.restart-shortcut.keys;
-                                active: SettingsState.recording == 8;
-                                clicked => { SettingsState.record(8); }
-                            }
+                            shortcut: SettingsState.restart-shortcut;
+                            target: 8;
                         }
-                        SettingRow {
+                        ShortcutRow {
                             title: @tr("Hibernate");
                             note: @tr("Asks for confirmation. Backspace while recording removes it");
-                            Button {
-                                text: SettingsState.recording == 9 ? @tr("Press the keys…")
-                                    : SettingsState.hibernate-shortcut.text == "" ? @tr("No shortcut") : SettingsState.hibernate-shortcut.text;
-                                keys: SettingsState.recording == 9 ? [] : SettingsState.hibernate-shortcut.keys;
-                                active: SettingsState.recording == 9;
-                                clicked => { SettingsState.record(9); }
-                            }
+                            shortcut: SettingsState.hibernate-shortcut;
+                            target: 9;
                         }
                     }
 
                     if SettingsState.tab == 7: VerticalLayout {
-                        SettingRow {
+                        ShortcutRow {
                             title: @tr("Todo List");
                             note: @tr("Direct shortcut. Backspace while recording removes it");
-                            Button {
-                                text: SettingsState.recording == 6 ? @tr("Press the keys…")
-                                    : SettingsState.todo-shortcut.text == "" ? @tr("No shortcut") : SettingsState.todo-shortcut.text;
-                                keys: SettingsState.recording == 6 ? [] : SettingsState.todo-shortcut.keys;
-                                active: SettingsState.recording == 6;
-                                clicked => { SettingsState.record(6); }
-                            }
+                            shortcut: SettingsState.todo-shortcut;
+                            target: 6;
                         }
                         SettingRow {
                             title: @tr("Done tasks");
@@ -312,16 +286,11 @@ export component SettingsPage inherits Rectangle {
                     }
 
                     if SettingsState.tab == 8: VerticalLayout {
-                        SettingRow {
+                        ShortcutRow {
                             title: @tr("Window Management");
                             note: @tr("Direct shortcut. Backspace while recording removes it");
-                            Button {
-                                text: SettingsState.recording == 10 ? @tr("Press the keys…")
-                                    : SettingsState.tiler-shortcut.text == "" ? @tr("No shortcut") : SettingsState.tiler-shortcut.text;
-                                keys: SettingsState.recording == 10 ? [] : SettingsState.tiler-shortcut.keys;
-                                active: SettingsState.recording == 10;
-                                clicked => { SettingsState.record(10); }
-                            }
+                            shortcut: SettingsState.tiler-shortcut;
+                            target: 10;
                         }
                         SelectRow {
                             title: @tr("Grid cells");
@@ -348,13 +317,7 @@ export component SettingsPage inherits Rectangle {
                                 title: entry.name;
                                 HorizontalLayout {
                                     spacing: 6px;
-                                    Button {
-                                        text: SettingsState.recording == 200 + i ? @tr("Press the keys…")
-                                            : entry.shortcut.text == "" ? @tr("No shortcut") : entry.shortcut.text;
-                                        keys: SettingsState.recording == 200 + i ? [] : entry.shortcut.keys;
-                                        active: SettingsState.recording == 200 + i;
-                                        clicked => { SettingsState.record(200 + i); }
-                                    }
+                                    ShortcutButton { shortcut: entry.shortcut; target: 200 + i; }
                                     Button {
                                         text: @tr("Rename");
                                         clicked => { SettingsState.renaming = SettingsState.renaming == i ? -1 : i; }
@@ -384,15 +347,10 @@ export component SettingsPage inherits Rectangle {
                             }
                         }
                         Text { height: 30px; text: @tr("Direct shortcuts"); color: Theme.muted; font-size: 12px; vertical-alignment: bottom; }
-                        for command[i] in SettingsState.window-commands: SettingRow {
+                        for command[i] in SettingsState.window-commands: ShortcutRow {
                             title: command.name;
-                            Button {
-                                text: SettingsState.recording == 100 + i ? @tr("Press the keys…")
-                                    : command.shortcut.text == "" ? @tr("No shortcut") : command.shortcut.text;
-                                keys: SettingsState.recording == 100 + i ? [] : command.shortcut.keys;
-                                active: SettingsState.recording == 100 + i;
-                                clicked => { SettingsState.record(100 + i); }
-                            }
+                            shortcut: command.shortcut;
+                            target: 100 + i;
                         }
                     }
 

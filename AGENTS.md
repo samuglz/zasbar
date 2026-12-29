@@ -20,7 +20,8 @@ interfaces intermedias.
 ## Reglas
 
 1. `features/` y `platform/` no usan Slint. `ui/` no contiene lógica de las utilidades.
-2. Cada utilidad nueva es un módulo en `features/` que implementa `Feature`.
+2. Cada utilidad nueva es un módulo en `features/` que implementa `Feature`. La excepción es la gestión de
+   ventanas: es un panel y no una lista, así que solo pone su cálculo y sus datos en `features/`.
 3. `unsafe` y las llamadas a Windows solo van en `platform/`.
 4. Cada utilidad con lógica lleva su test.
 5. Ninguna dependencia nueva sin justificarla.

@@ -26,7 +26,9 @@ export component Ui inherits Window {
     always-on-top: true;
     // El panel de ventanas es más pequeño que el buscador y la configuración, más grande.
     out property <length> window-width: Tiler.open ? 460px : SettingsState.open ? 860px : 750px;
-    out property <length> window-height: Tiler.open ? 454px : SettingsState.open ? 600px : full-height;
+    // Alto útil del monitor donde se muestra: la configuración se desplaza si no cabe.
+    in property <length> screen-height: 10000px;
+    out property <length> window-height: min(screen-height, Tiler.open ? 454px : SettingsState.open ? 600px : full-height);
     width: window-width;
     // En modo compacto y sin nada escrito solo queda la barra.
     in property <bool> compact;

@@ -32,11 +32,18 @@ pub struct Area {
 }
 
 impl Area {
+    /// Alto útil, en puntos lógicos.
+    pub fn logical_height(&self) -> f32 {
+        self.height as f32 * 96.0 / self.dpi as f32
+    }
+
     /// Dónde poner la ventana, de `width` puntos lógicos y `height` una vez desplegada: en el
     /// centro del monitor. En modo compacto la barra queda arriba y crece hasta centrarse.
     pub fn launcher_position(&self, width: f32, height: f32) -> (i32, i32) {
         let pixels = |points: f32| (points * self.dpi as f32 / 96.0).round() as i32;
-        (self.left + (self.width - pixels(width)) / 2, self.middle - pixels(height) / 2)
+        // Sin salirse por abajo ni por arriba si casi llena el monitor.
+        let top = (self.middle - pixels(height) / 2).min(self.top + self.height - pixels(height)).max(self.top);
+        (self.left + (self.width - pixels(width)) / 2, top)
     }
 }
 
@@ -89,5 +96,9 @@ mod tests {
         assert_eq!(left.launcher_position(640.0, 428.0), (-1280, 326));
         let scaled = Area { left: 1920, top: 100, width: 2560, height: 1400, middle: 820, dpi: 144 };
         assert_eq!(scaled.launcher_position(640.0, 428.0), (2720, 499));
+        // Casi tan alta como el monitor: no se sale de la zona útil.
+        let small = Area { left: 0, top: 0, width: 1920, height: 1032, middle: 540, dpi: 192 };
+        assert_eq!(small.logical_height(), 516.0);
+        assert_eq!(small.launcher_position(860.0, small.logical_height()), (100, 0));
     }
 }

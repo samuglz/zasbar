@@ -19,7 +19,15 @@ pub mod usage;
 use std::{
     fs, io,
     path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
 };
+
+static SAVE_FAILED: AtomicBool = AtomicBool::new(false);
+
+/// Si desde la última vez algo no se ha podido guardar, el aviso que hay que enseñar.
+pub fn save_failure() -> Option<Notice> {
+    SAVE_FAILED.swap(false, Ordering::Relaxed).then(|| Notice { glyph: '\u{E783}', text: i18n::tr("Could not save your data") })
+}
 
 /// Archivo dentro de la carpeta de datos del usuario.
 fn data_file(name: &str) -> Option<PathBuf> {
@@ -42,6 +50,17 @@ fn data_dir(base: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn avisa_si_no_se_puede_guardar() {
+        // La carpeta es en realidad un archivo: no hay donde escribir.
+        let file = std::env::temp_dir().join(format!("zasbar-no-{}", std::process::id()));
+        fs::write(&file, "").unwrap();
+        write_data(&file.join("tareas.txt"), "0 pan\n");
+        fs::remove_file(&file).unwrap();
+        assert!(save_failure().is_some());
+        assert!(save_failure().is_none());
+    }
 
     #[test]
     fn trae_los_datos_de_la_carpeta_antigua() {
@@ -81,8 +100,8 @@ fn write_data(file: &Path, content: &str) {
         .map_or(Ok(()), fs::create_dir_all)
         .and_then(|_| fs::write(&temp, content))
         .and_then(|_| fs::rename(&temp, file));
-    if let Err(e) = result {
-        eprintln!("no se pudo guardar {}: {e}", file.display());
+    if result.is_err() {
+        SAVE_FAILED.store(true, Ordering::Relaxed);
     }
 }
 

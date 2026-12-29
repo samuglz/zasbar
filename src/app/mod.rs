@@ -4,8 +4,8 @@ use crate::features::actions::{MenuAction, OPEN};
 use crate::features::marks::Marks;
 use crate::features::system::Action;
 use crate::{
-    features::{apps::Apps, clipboard::Clipboard, emoji::Emojis, files::Files, grid, launcher::Launcher, layouts::Layouts, settings::Settings, todo::Todo, usage::Usage, Feature, Item, Notice, Outcome},
-    platform::{arrange::Snapshot, autostart, hook, icons, keyboard, screen::{self, Screen}, toast, window},
+    features::{self, apps::Apps, clipboard::Clipboard, emoji::Emojis, files::Files, grid, launcher::Launcher, layouts::{Layouts, Spot}, settings::Settings, todo::Todo, usage::Usage, Feature, Item, Notice, Outcome},
+    platform::{arrange::Snapshot, autostart, hook, icons, instance, keyboard, screen::{self, Screen}, toast, window},
 };
 use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
 use hotkeys::{Hotkeys, Target};
@@ -33,11 +33,15 @@ struct View {
     layouts: RefCell<Arc<Layouts>>,
     /// Espera a que aparezcan las ventanas de las apps que se acaban de abrir.
     launching: slint::Timer,
+    /// Huecos sin ventana todavía y ventanas que ya tienen sitio.
+    waiting: RefCell<(Vec<Spot>, Vec<isize>)>,
     /// El menú abierto: sobre qué resultado, sus acciones y cuáles quedan tras filtrar.
     menu: RefCell<(String, Vec<MenuAction>)>,
     menu_shown: RefCell<Vec<usize>>,
     /// La acción que espera a que se confirme.
     pending: RefCell<Option<(String, &'static str)>>,
+    /// Posición o disposición que espera a que se confirme sustituir la que ya había.
+    replacing: RefCell<Option<(String, Vec<Spot>)>>,
     /// Lo que se está mostrando, en el mismo orden que las filas.
     items: RefCell<Vec<Item>>,
     // shortcut: el icono se carga al mostrarlo por primera vez, en el hilo de la interfaz;
@@ -213,15 +217,20 @@ fn target_area(active: isize) -> screen::Area {
     screen::area(screen, active)
 }
 
-/// Aviso flotante con los colores del tema.
-/// Al cambiar de tamaño, la ventana se vuelve a centrar en el monitor en el que está.
-fn center(ui: &Ui) {
-    let Some(ours) = hwnd(ui) else { return };
-    let area = screen::area(Screen::ActiveWindow, ours);
+/// Ajusta la ventana a ese monitor y la coloca en su centro.
+fn place_on(ui: &Ui, area: &screen::Area) {
+    ui.set_screen_height(area.logical_height());
     let (x, y) = area.launcher_position(ui.get_window_width(), ui.get_window_height());
     ui.window().set_position(slint::PhysicalPosition::new(x, y));
 }
 
+/// Al cambiar de tamaño, la ventana se vuelve a centrar en el monitor en el que está.
+fn center(ui: &Ui) {
+    let Some(ours) = hwnd(ui) else { return };
+    place_on(ui, &screen::area(Screen::ActiveWindow, ours));
+}
+
+/// Aviso flotante con los colores del tema.
 fn notify(ui: &Ui, notice: Notice) {
     follow_theme(ui);
     let theme = ui.global::<Theme>();
@@ -414,8 +423,7 @@ fn show(ui: &Ui, feature: Arc<dyn Feature>) {
     let place = move |ui: &Ui| {
         // Con el panel de ventanas abierto manda su monitor, no el elegido para el buscador.
         let area = if ui.global::<Tiler>().get_open() { screen::area(Screen::ActiveWindow, view().previous.get()) } else { area };
-        let (x, y) = area.launcher_position(ui.get_window_width(), ui.get_window_height());
-        ui.window().set_position(slint::PhysicalPosition::new(x, y));
+        place_on(ui, &area);
     };
     // Antes de mostrar, para que no se vea saltar de un monitor a otro.
     place(ui);
@@ -475,6 +483,10 @@ fn hide_on_focus_loss(ui: &Ui) {
 }
 
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let data = std::env::var("LOCALAPPDATA").unwrap_or_default();
+    if !instance::only_one(&format!("zasbar {data}")) {
+        return Ok(());
+    }
     let ui = Ui::new()?;
     ui.set_version(concat!("v", env!("CARGO_PKG_VERSION")).into());
     let config = Arc::new(Settings::load());
@@ -581,7 +593,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     *view().layouts.borrow_mut() = Arc::new(Layouts::load());
     let launcher: Arc<dyn Feature> = Arc::new(Launcher {
         usage: usage.clone(),
-        favorites,
+        favorites: favorites.clone(),
         hidden: hidden.clone(),
         layouts: view().layouts.borrow().clone(),
         todo: todo.clone(),
@@ -624,6 +636,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         usage,
         todo: todo.clone(),
         hidden,
+        favorites,
     };
     *view().settings.borrow_mut() = Some(services.clone());
     settings::connect(&ui, &tray.as_weak(), services.clone());
@@ -679,6 +692,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             return;
         }
+        if name == "overwrite" {
+            tiler::replace(&ui);
+            return;
+        }
         let Some(action) = Action::ALL.into_iter().find(|a| a.name() == name.as_str()) else { return };
         hide(&ui);
         notify(&ui, action.perform());
@@ -731,7 +748,12 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         let _ = weak.upgrade_in_event_loop(move |ui| act(&ui, target));
     }));
 
+    let weak = ui.as_weak();
     std::thread::spawn(move || loop {
+        // Esta vuelta sirve también para avisar de lo que no se haya podido guardar.
+        if let Some(notice) = features::save_failure() {
+            let _ = weak.upgrade_in_event_loop(move |ui| notify(&ui, notice));
+        }
         if config.get().record_clipboard {
             history.poll();
         } else {

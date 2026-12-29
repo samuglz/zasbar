@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     features::{
-        clipboard::Clipboard, files::Files, i18n::{self, tr}, layouts, settings::{pixels, Settings, Values, GRIDS}, tiler::{COMMANDS, GAPS}, system::Action, todo::Todo, usage::Usage, marks::Marks,
+        clipboard::Clipboard, files::Files, i18n::{self, tr}, launcher::saved_id, layouts, settings::{pixels, Settings, Values, GRIDS}, tiler::{COMMANDS, GAPS}, system::Action, todo::Todo, usage::Usage, marks::Marks,
     },
     platform::{appearance, autostart, dialog, keyboard::{self, Chord}, locale},
 };
@@ -23,6 +23,16 @@ pub struct Services {
     pub usage: Arc<Usage>,
     pub todo: Arc<Todo>,
     pub hidden: Arc<Marks>,
+    pub favorites: Arc<Marks>,
+}
+
+/// Lo guardado con ese nombre ya no existe: fuera su atajo, su favorito y su oculto.
+fn forget_saved(services: &Services, name: &str) {
+    services.settings.update(|v| {
+        v.window_shortcuts.remove(&format!("@{name}"));
+    });
+    services.favorites.remove(&saved_id(name));
+    services.hidden.remove(&saved_id(name));
 }
 
 fn show_folders(ui: &Ui, folders: &[PathBuf]) {
@@ -76,8 +86,8 @@ const FIRST_COMMAND: i32 = 100;
 const FIRST_SAVED: i32 = 200;
 
 /// La clave del atajo de la posición guardada con ese número.
-fn saved_key(n: i32) -> Option<String> {
-    view().layouts.borrow().all().get(usize::try_from(n).ok()?).map(|s| format!("@{}", s.name))
+fn saved_key(n: usize) -> Option<String> {
+    view().layouts.borrow().all().get(n).map(|s| format!("@{}", s.name))
 }
 
 const SCREENS: [&str; 3] = ["primary", "mouse", "window"];
@@ -159,29 +169,74 @@ fn load(ui: &Ui, services: &Services) {
     show_folders(ui, &services.files.folders());
 }
 
+/// Los atajos fijos, en el orden de los números con que se graban (desde 1).
+const FIXED: [Target; 10] = [
+    Target::Open,
+    Target::Clipboard,
+    Target::Emoji,
+    Target::System(Action::Microphone),
+    Target::System(Action::Speakers),
+    Target::Todo,
+    Target::System(Action::Shutdown),
+    Target::System(Action::Restart),
+    Target::System(Action::Hibernate),
+    Target::Tiler,
+];
+
+/// El atajo que se graba con ese número: los fijos; desde FIRST_COMMAND, cada comando de
+/// ventanas; desde FIRST_SAVED, cada posición guardada.
+fn target_of(n: i32) -> Option<Target> {
+    let index = |first: i32| usize::try_from(n - first).ok();
+    if n >= FIRST_SAVED {
+        index(FIRST_SAVED).map(Target::Saved)
+    } else if n >= FIRST_COMMAND {
+        COMMANDS.get(index(FIRST_COMMAND)?).map(|c| Target::Window(c.id))
+    } else {
+        FIXED.get(index(1)?).copied()
+    }
+}
+
+fn all_targets() -> impl Iterator<Item = Target> {
+    let saved = view().layouts.borrow().all().len();
+    FIXED.into_iter().chain(COMMANDS.iter().map(|c| Target::Window(c.id))).chain((0..saved).map(Target::Saved))
+}
+
+/// Dónde se guarda el atajo de cada cosa.
+fn slot(values: &mut Values, target: Target) -> &mut String {
+    match target {
+        Target::Open => &mut values.open_shortcut,
+        Target::Clipboard => &mut values.clipboard_shortcut,
+        Target::Emoji => &mut values.emoji_shortcut,
+        Target::Todo => &mut values.todo_shortcut,
+        Target::Tiler => &mut values.tiler_shortcut,
+        Target::System(Action::Microphone) => &mut values.microphone_shortcut,
+        Target::System(Action::Speakers) => &mut values.speakers_shortcut,
+        Target::System(Action::Shutdown) => &mut values.shutdown_shortcut,
+        Target::System(Action::Restart) => &mut values.restart_shortcut,
+        Target::System(Action::Hibernate) => &mut values.hibernate_shortcut,
+        Target::Window(id) => values.window_shortcuts.entry(id.into()).or_default(),
+        Target::Saved(n) => values.window_shortcuts.entry(saved_key(n).unwrap_or_default()).or_default(),
+    }
+}
+
+/// Registra los atajos guardados. Devuelve los que no se pudieron, con su combinación.
+fn register(settings: &Settings) -> Vec<(Target, String)> {
+    let mut values = settings.get();
+    let wanted: Vec<(Target, String)> = all_targets().map(|t| (t, slot(&mut values, t).clone())).collect();
+    let borrowed: Vec<(Target, &str)> = wanted.iter().map(|(t, keys)| (*t, keys.as_str())).collect();
+    let view = view();
+    let failed = view.hotkeys.borrow_mut().as_mut().map(|h| h.apply(&borrowed)).unwrap_or_default();
+    wanted.into_iter().filter(|(t, _)| failed.contains(t)).collect()
+}
+
+fn warning(failed: &[(Target, String)]) -> Option<String> {
+    let (_, keys) = failed.first()?;
+    Some(tr("Can't use {}: another application has it (is it already open?)").replace("{}", keys))
+}
+
 /// Registra los atajos guardados. Devuelve un aviso si alguno no se pudo.
 pub fn apply_hotkeys(settings: &Settings) -> Option<String> {
-    let values = settings.get();
-    let view = view();
-    let mut hotkeys = view.hotkeys.borrow_mut();
-    let mut wanted: Vec<(Target, &str)> = vec![
-        (Target::Open, &values.open_shortcut),
-        (Target::Clipboard, &values.clipboard_shortcut),
-        (Target::Emoji, &values.emoji_shortcut),
-        (Target::Todo, &values.todo_shortcut),
-        (Target::Tiler, &values.tiler_shortcut),
-        (Target::System(Action::Microphone), &values.microphone_shortcut),
-        (Target::System(Action::Speakers), &values.speakers_shortcut),
-        (Target::System(Action::Shutdown), &values.shutdown_shortcut),
-        (Target::System(Action::Restart), &values.restart_shortcut),
-        (Target::System(Action::Hibernate), &values.hibernate_shortcut),
-    ];
-    wanted.extend(COMMANDS.iter().filter_map(|c| Some((Target::Window(c.id), values.window_shortcuts.get(c.id)?.as_str()))));
-    let saved = view.layouts.borrow().all();
-    wanted.extend(saved.iter().enumerate().filter_map(|(n, s)| Some((Target::Saved(n), values.window_shortcuts.get(&format!("@{}", s.name))?.as_str()))));
-    let failed = hotkeys.as_mut()?.apply(&wanted);
-    let &(_, name) = wanted.iter().find(|(target, _)| Some(target) == failed.first())?;
-    Some(tr("Can't use {}: another application has it (is it already open?)").replace("{}", name))
+    warning(&register(settings))
 }
 /// Deja de grabar y recupera los atajos.
 pub fn stop_recording(ui: &Ui, settings: &Settings) {
@@ -203,32 +258,14 @@ pub fn open(ui: &Ui, services: &Services) {
     super::center(ui);
 }
 
-/// El atajo que se graba con cada número: 1 abrir, 2 portapapeles, 3 emojis, 4 micrófono, 5 altavoces, 6 tareas, 7 apagar, 8 reiniciar, 9 hibernar, 10 ventanas; desde FIRST_COMMAND, cada comando de ventanas; desde FIRST_SAVED, cada posición guardada.
-fn slot(values: &mut Values, target: i32) -> &mut String {
-    match target {
-        1 => &mut values.open_shortcut,
-        2 => &mut values.clipboard_shortcut,
-        3 => &mut values.emoji_shortcut,
-        4 => &mut values.microphone_shortcut,
-        5 => &mut values.speakers_shortcut,
-        6 => &mut values.todo_shortcut,
-        7 => &mut values.shutdown_shortcut,
-        8 => &mut values.restart_shortcut,
-        9 => &mut values.hibernate_shortcut,
-        10 => &mut values.tiler_shortcut,
-        n if n >= FIRST_SAVED => values.window_shortcuts.entry(saved_key(n - FIRST_SAVED).unwrap_or_default()).or_default(),
-        n => values.window_shortcuts.entry(COMMANDS[(n - FIRST_COMMAND) as usize % COMMANDS.len()].id.into()).or_default(),
-    }
-}
-
 /// Intenta guardar la combinación pulsada como atajo.
 pub fn record(ui: &Ui, services: &Services, chord: Chord) {
     let state = ui.global::<SettingsState>();
-    let target = state.get_recording();
-    let Some(key) = &chord.key else { return };
+    let number = state.get_recording();
+    let (Some(key), Some(target)) = (&chord.key, target_of(number)) else { return };
 
     if key == "Backspace" && !(chord.ctrl || chord.alt || chord.win) {
-        if target != 1 {
+        if target != Target::Open {
             services.settings.update(|v| slot(v, target).clear());
             stop_recording(ui, &services.settings);
             load(ui, services);
@@ -243,19 +280,21 @@ pub fn record(ui: &Ui, services: &Services, chord: Chord) {
 
     let before = services.settings.get();
     let mut others = before.clone();
-    if (1..=10).chain(FIRST_COMMAND..FIRST_COMMAND + COMMANDS.len() as i32).chain(FIRST_SAVED..FIRST_SAVED + view().layouts.borrow().all().len() as i32).any(|n| n != target && *slot(&mut others, n) == shortcut) {
+    if all_targets().any(|other| other != target && *slot(&mut others, other) == shortcut) {
         state.set_message(tr("Another action already uses that shortcut").into());
         return;
     }
     services.settings.update(|v| *slot(v, target) = shortcut.clone());
     state.set_recording(0);
-    let warning = apply_hotkeys(&services.settings);
-    if warning.is_some() {
-        // No vale: se vuelve al que había.
+    let mut failed = register(&services.settings);
+    // Solo se vuelve atrás si es el nuevo el que no vale; que otro esté ocupado no impide cambiar.
+    let mut refused = None;
+    if failed.iter().any(|(t, _)| *t == target) {
+        refused = warning(&[(target, shortcut)]);
         services.settings.update(|v| *v = before.clone());
-        apply_hotkeys(&services.settings);
+        failed = register(&services.settings);
     }
-    state.set_message(warning.unwrap_or_default().into());
+    state.set_message(refused.or_else(|| warning(&failed)).unwrap_or_default().into());
     load(ui, services);
 }
 pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
@@ -297,11 +336,10 @@ pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
                     s.files.rescan();
                 }
             }
-            "columns-6" => s.settings.update(|v| v.emoji_columns = 6),
-            "columns-7" => s.settings.update(|v| v.emoji_columns = 7),
-            "columns-8" => s.settings.update(|v| v.emoji_columns = 8),
-            "columns-9" => s.settings.update(|v| v.emoji_columns = 9),
-            "columns-10" => s.settings.update(|v| v.emoji_columns = 10),
+            columns if columns.starts_with("columns-") => {
+                let n = columns[8..].parse().unwrap_or(8);
+                s.settings.update(|v| v.emoji_columns = n);
+            }
             tone if tone.starts_with("tone-") => {
                 let n = tone[5..].parse().unwrap_or(0);
                 s.settings.update(|v| v.emoji_tone = n);
@@ -358,7 +396,10 @@ pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
         let name = layouts::clean(&name);
         if !name.is_empty() && name != old {
             if layouts.rename(&old, &name) {
-                // El atajo se va con el nombre.
+                // El atajo, el favorito y el oculto se van con el nombre.
+                for marks in [&s.favorites, &s.hidden] {
+                    marks.rename(&saved_id(&old), &saved_id(&name), &name);
+                }
                 s.settings.update(|v| {
                     if let Some(keys) = v.window_shortcuts.remove(&format!("@{old}")) {
                         v.window_shortcuts.insert(format!("@{name}"), keys);
@@ -380,9 +421,7 @@ pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
         let layouts = view().layouts.borrow().clone();
         let Some(name) = layouts.all().get(n as usize).map(|saved| saved.name.clone()) else { return };
         layouts.remove(&name);
-        s.settings.update(|v| {
-            v.window_shortcuts.remove(&format!("@{name}"));
-        });
+        forget_saved(&s, &name);
         // Los atajos van por número: se vuelven a registrar.
         apply_hotkeys(&s.settings);
         ui.global::<SettingsState>().set_renaming(-1);
@@ -395,6 +434,10 @@ pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
         let layouts = view().layouts.borrow().clone();
         let Some(name) = layouts.all().get(n as usize).map(|saved| saved.name.clone()) else { return };
         layouts.remove_spot(&name, app as usize);
+        // Sin ninguna app, se ha borrado entera.
+        if layouts.get(&name).is_none() {
+            forget_saved(&s, &name);
+        }
         apply_hotkeys(&s.settings);
         load(&ui, &s);
     });

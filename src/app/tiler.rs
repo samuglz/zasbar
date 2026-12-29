@@ -1,6 +1,6 @@
 //! Une el panel de ventanas y sus comandos con el cálculo y con Windows.
 
-use super::{hwnd, notify, view, TileCell, Tiler, Ui};
+use super::{hwnd, notify, view, Dialog, TileCell, Tiler, Ui};
 use crate::{
     features::{i18n::tr, layouts::{self, Saved, Spot}, settings::{grid_of, Values}, tiler, Notice},
     platform::{arrange::{self, Snapshot}, screen::{self, Area, Screen}, window},
@@ -34,9 +34,7 @@ pub fn open(ui: &Ui) {
     }
     state.set_open(true);
     load(ui);
-    let area = screen::area(Screen::ActiveWindow, view().previous.get());
-    let (x, y) = area.launcher_position(ui.get_window_width(), ui.get_window_height());
-    ui.window().set_position(slint::PhysicalPosition::new(x, y));
+    super::place_on(ui, &screen::area(Screen::ActiveWindow, view().previous.get()));
 }
 
 pub fn open_to_save_layout(ui: &Ui) {
@@ -77,8 +75,33 @@ pub fn save(ui: &Ui, name: &str) {
         state.set_message(tr("There are no windows to save").into());
         return;
     }
-    view().layouts.borrow().save(&name, spots);
-    state.set_message(tr("Saved “{}”").replace("{}", &name).into());
+    if view().layouts.borrow().get(&name).is_some() {
+        let dialog = ui.global::<Dialog>();
+        dialog.set_title(tr("“{}” already exists. Replace it?").replace("{}", &name).into());
+        dialog.set_message(SharedString::default());
+        dialog.set_action(tr("Replace").into());
+        dialog.set_danger(true);
+        dialog.set_key("overwrite".into());
+        dialog.set_close_window(false);
+        dialog.set_choice(0);
+        dialog.set_open(true);
+        *view().replacing.borrow_mut() = Some((name, spots));
+        return;
+    }
+    keep(ui, &name, spots);
+}
+
+/// Confirmado que se sustituye.
+pub fn replace(ui: &Ui) {
+    let replacing = view().replacing.borrow_mut().take();
+    if let Some((name, spots)) = replacing {
+        keep(ui, &name, spots);
+    }
+}
+
+fn keep(ui: &Ui, name: &str, spots: Vec<Spot>) {
+    view().layouts.borrow().save(name, spots);
+    ui.global::<Tiler>().set_message(tr("Saved “{}”").replace("{}", name).into());
 }
 /// Dibuja lo que haría cada tecla con la ventana tal como está ahora.
 fn load(ui: &Ui) {
@@ -179,37 +202,48 @@ fn apply(target: isize, saved: &Saved) -> Result<(), &'static str> {
         let Some(spot) = saved.spots.first() else { return Ok(()) };
         return change(target, |_, area| put(target, spot, area));
     }
-    let mut pending = saved.spots.clone();
+    let mut missing = saved.spots.clone();
     let mut used = Vec::new();
-    place_open(&mut pending, &mut used);
-    let mut launched: Vec<&str> = Vec::new();
-    for spot in &pending {
-        if launched.contains(&spot.app.as_str()) {
+    place_open(&mut missing, &mut used);
+    let view = view();
+    let mut waiting = view.waiting.borrow_mut();
+    // Lo que ya se está esperando no se abre otra vez.
+    let mut launched: Vec<String> = waiting.0.iter().map(|s| s.app.clone()).collect();
+    for spot in &missing {
+        if launched.contains(&spot.app) {
             continue;
         }
-        launched.push(&spot.app);
+        launched.push(spot.app.clone());
         if Path::new(&spot.app).is_absolute() {
             shell::open_path(Path::new(&spot.app));
         } else {
             shell::open_app(&spot.app);
         }
     }
-    if pending.is_empty() {
+    layouts::queue(&mut waiting.0, &saved.spots, missing);
+    if waiting.0.is_empty() {
+        waiting.1.clear();
         return Ok(());
     }
+    waiting.1.extend(used);
+    drop(waiting);
     // shortcut: se coloca la primera ventana que aparezca de cada app; si una enseña antes otra
     // provisional, habrá que volver a lanzar la disposición.
     let mut tries = 0;
-    view().launching.start(slint::TimerMode::Repeated, Duration::from_millis(500), move || {
-        place_open(&mut pending, &mut used);
+    view.launching.start(slint::TimerMode::Repeated, Duration::from_millis(500), move || {
+        let view = super::view();
+        let mut waiting = view.waiting.borrow_mut();
+        let (pending, used) = &mut *waiting;
+        place_open(pending, used);
         tries += 1;
         if pending.is_empty() || tries >= 40 {
-            view().launching.stop();
+            pending.clear();
+            used.clear();
+            view.launching.stop();
         }
     });
     Ok(())
 }
-
 /// Coloca los huecos que ya tienen ventana y los quita de `pending`.
 fn place_open(pending: &mut Vec<Spot>, used: &mut Vec<isize>) {
     let open: Vec<_> = arrange::list().into_iter().filter(|w| !used.contains(&w.hwnd)).collect();
@@ -237,6 +271,9 @@ fn change(target: isize, apply: impl FnOnce(&Snapshot, &Area) -> bool) -> Result
     let before = arrange::snapshot(target).ok_or_else(|| tr("There is no window to move"))?;
     if !apply(&before, &screen::area(Screen::ActiveWindow, target)) {
         return Err(tr("Windows doesn't let this window be moved"));
+    }
+    if before.minimized {
+        return Ok(());
     }
     let view = view();
     let mut history = view.moves.borrow_mut();
