@@ -3,6 +3,7 @@ pub mod apps;
 pub mod calculator;
 pub mod clipboard;
 pub mod emoji;
+pub mod extensions;
 pub mod files;
 pub mod grid;
 pub mod i18n;

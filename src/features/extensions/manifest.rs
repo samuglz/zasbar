@@ -1,0 +1,175 @@
+//! `zasbar.json`: lo que una extensión dice de sí misma. Viene de un tercero: se comprueba todo.
+
+use serde_json::Value;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+/// Versión de la API que este Zasbar entiende.
+pub const API: u64 = 1;
+
+const FILE: &str = "zasbar.json";
+const MAX_FILE: u64 = 64 * 1024;
+const MAX_TEXT: usize = 200;
+const MAX_COMMANDS: usize = 20;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Command {
+    pub name: String,
+    pub title: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Preference {
+    pub name: String,
+    pub title: String,
+    pub secret: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Manifest {
+    pub id: String,
+    pub title: String,
+    pub description: String,
+    pub author: String,
+    pub version: String,
+    pub commands: Vec<Command>,
+    pub network: Vec<String>,
+    pub preferences: Vec<Preference>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Invalid {
+    Format,
+    /// Pide otra versión de la API.
+    Api,
+}
+
+pub struct Found {
+    pub id: String,
+    pub dir: PathBuf,
+    pub manifest: Result<Manifest, Invalid>,
+}
+
+/// Las carpetas con `zasbar.json`, ordenadas por id.
+pub fn scan(root: &Path) -> Vec<Found> {
+    let Ok(entries) = fs::read_dir(root) else { return Vec::new() };
+    let mut found: Vec<Found> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let dir = entry.path();
+            let file = dir.join(FILE);
+            let size = file.metadata().ok()?.len();
+            let id = entry.file_name().to_string_lossy().into_owned();
+            let json = if size > MAX_FILE { None } else { fs::read_to_string(&file).ok() };
+            let manifest = json.ok_or(Invalid::Format).and_then(|json| parse(&id, &json));
+            Some(Found { id, dir, manifest })
+        })
+        .collect();
+    found.sort_by(|a, b| a.id.cmp(&b.id));
+    found
+}
+
+pub fn parse(id: &str, json: &str) -> Result<Manifest, Invalid> {
+    let root: Value = serde_json::from_str(json.trim_start_matches('\u{feff}')).map_err(|_| Invalid::Format)?;
+    if root["api"].as_u64().ok_or(Invalid::Format)? != API {
+        return Err(Invalid::Api);
+    }
+    read(id, &root).ok_or(Invalid::Format)
+}
+
+fn read(id: &str, root: &Value) -> Option<Manifest> {
+    if !valid_id(id) {
+        return None;
+    }
+    let commands: Vec<Command> = list(&root["commands"])?
+        .iter()
+        .map(|c| Some(Command { name: name(&c["name"])?, title: required(&c["title"])? }))
+        .collect::<Option<_>>()?;
+    if commands.is_empty() || commands.len() > MAX_COMMANDS {
+        return None;
+    }
+    let network: Vec<String> = list(&root["network"])?
+        .iter()
+        .map(|d| d.as_str().filter(|d| valid_domain(d)).map(str::to_string))
+        .collect::<Option<_>>()?;
+    let preferences = list(&root["preferences"])?
+        .iter()
+        .map(|p| Some(Preference { name: name(&p["name"])?, title: required(&p["title"])?, secret: p["type"] == "password" }))
+        .collect::<Option<_>>()?;
+    Some(Manifest {
+        id: id.into(),
+        title: required(&root["title"])?,
+        description: text(&root["description"]),
+        author: text(&root["author"]),
+        version: text(&root["version"]),
+        commands,
+        network,
+        preferences,
+    })
+}
+
+/// Una lista; si no está, vacía; si es otra cosa, el manifiesto no vale.
+fn list(value: &Value) -> Option<&[Value]> {
+    match value {
+        Value::Null => Some(&[]),
+        other => other.as_array().map(Vec::as_slice),
+    }
+}
+
+fn text(value: &Value) -> String {
+    value.as_str().unwrap_or_default().chars().take(MAX_TEXT).collect()
+}
+
+fn required(value: &Value) -> Option<String> {
+    Some(text(value)).filter(|t| !t.trim().is_empty())
+}
+
+pub fn valid_id(id: &str) -> bool {
+    (1..=40).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+fn name(value: &Value) -> Option<String> {
+    let name = value.as_str()?;
+    let valid = name.len() <= 40
+        && name.starts_with(|c: char| c.is_ascii_alphabetic())
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    valid.then(|| name.into())
+}
+
+/// Un nombre de internet exacto: ni IP, ni comodines, ni nada de la red local.
+fn valid_domain(domain: &str) -> bool {
+    domain.len() <= 253
+        && domain.contains('.')
+        && domain.split('.').all(|l| !l.is_empty() && l.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'))
+        // Una última etiqueta con letras descarta las direcciones IP en cualquier forma.
+        && domain.rsplit('.').next().is_some_and(|l| l.starts_with(|c: char| c.is_ascii_lowercase()))
+        && !domain.ends_with(".localhost")
+        && !domain.ends_with(".local")
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const OK: &str = r#"{"api":1,"title":"GitHub","commands":[{"name":"searchRepos","title":"Buscar código"}],
+        "network":["api.github.com"],"preferences":[{"name":"token","title":"Token","type":"password"}]}"#;
+
+    #[test]
+    fn lee_un_manifiesto() {
+        let m = parse("github", &format!("\u{feff}{OK}")).unwrap();
+        assert_eq!(m.commands[0].title, "Buscar código");
+        assert!(m.preferences[0].secret && m.network == ["api.github.com"]);
+    }
+
+    #[test]
+    fn rechaza_lo_que_no_vale() {
+        assert!(matches!(parse("github", &OK.replace("\"api\":1", "\"api\":2")), Err(Invalid::Api)));
+        for bad in ["localhost", "127.0.0.1", "*.github.com", "api.github.com:8080", "a.local", "github"] {
+            assert!(parse("github", &OK.replace("api.github.com", bad)).is_err(), "{bad}");
+        }
+        assert!(parse("Git Hub", OK).is_err());
+        assert!(parse("github", &OK.replace("searchRepos", "a b")).is_err());
+        assert!(parse("github", "{").is_err());
+    }
+}
