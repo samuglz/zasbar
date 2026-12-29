@@ -23,6 +23,12 @@ shortcut without wasting memory or depending on external programs.
 - Shut down, restart and hibernate, with confirmation
 - Expanded or compact mode, light or dark theme, multiple screens, English and Spanish
 
+## Updates
+
+Once a day Zasbar asks GitHub whether there is a newer version and, if so, shows it in the lower
+left corner. Nothing is installed unless you confirm, and nothing about you is sent. You can turn
+the check off in Settings. A copy that was not installed opens the download page instead.
+
 ## Shortcuts
 
 | Shortcut | Action |

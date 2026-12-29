@@ -54,6 +54,8 @@ pub struct Values {
     pub include_hidden: bool,
     /// Guardar en el historial lo que se copia.
     pub record_clipboard: bool,
+    /// Preguntar a GitHub una vez al día si hay versión nueva.
+    pub check_updates: bool,
 }
 
 impl Default for Values {
@@ -84,6 +86,7 @@ impl Default for Values {
             language: "auto".into(),
             include_hidden: false,
             record_clipboard: true,
+            check_updates: true,
         }
     }
 }
@@ -171,6 +174,7 @@ fn parse(text: &str) -> Values {
             "px_por_rem" => values.rem_px = pixels(value).unwrap_or(16.0),
             "ocultos" => values.include_hidden = value == "si",
             "guardar_portapapeles" => values.record_clipboard = value != "no",
+            "buscar_actualizaciones" => values.check_updates = value != "no",
             key => {
                 if let Some(command) = key.strip_prefix("atajo_ventana_").filter(|_| !value.is_empty()) {
                     values.window_shortcuts.insert(command.into(), value.into());
@@ -190,7 +194,7 @@ pub fn pixels(text: &str) -> Option<f64> {
 fn serialize(values: &Values) -> String {
     let yes = |on| if on { "si" } else { "no" };
     format!(
-        "atajo_abrir={}\natajo_portapapeles={}\ncalculadora={}\narchivos={}\nguardar_portapapeles={}\nocultos={}\natajo_emojis={}\ncolumnas_emojis={}\ntono_emojis={}\nidioma={}\npx_por_rem={}\natajo_micro={}\natajo_altavoces={}\natajo_tareas={}\ntema={}\nmonitor={}\natajo_apagar={}\natajo_reiniciar={}\natajo_hibernar={}\ncompacto={}\natajo_ventanas={}\ncasillas_ventanas={}\nmargen_pantalla={}\nmargen_ventanas={}\n{}",
+        "atajo_abrir={}\natajo_portapapeles={}\ncalculadora={}\narchivos={}\nguardar_portapapeles={}\nocultos={}\natajo_emojis={}\ncolumnas_emojis={}\ntono_emojis={}\nidioma={}\npx_por_rem={}\natajo_micro={}\natajo_altavoces={}\natajo_tareas={}\ntema={}\nmonitor={}\natajo_apagar={}\natajo_reiniciar={}\natajo_hibernar={}\ncompacto={}\natajo_ventanas={}\ncasillas_ventanas={}\nmargen_pantalla={}\nmargen_ventanas={}\nbuscar_actualizaciones={}\n{}",
         values.open_shortcut,
         values.clipboard_shortcut,
         yes(values.calculator),
@@ -215,6 +219,7 @@ fn serialize(values: &Values) -> String {
         values.tiler_cells,
         values.screen_gap,
         values.window_gap,
+        yes(values.check_updates),
         values.window_shortcuts.iter().filter(|(_, keys)| !keys.is_empty()).map(|(id, keys)| format!("atajo_ventana_{id}={keys}\n")).collect::<String>(),
     )
 }
@@ -265,6 +270,7 @@ mod tests {
             hibernate_shortcut: "Ctrl+Alt+H".into(),
             emoji_tone: 2,
             record_clipboard: false,
+            check_updates: false,
         };
         assert_eq!(parse(&serialize(&values)), values);
         assert!(GRIDS.iter().all(|&(n, columns, rows)| n == columns * rows));

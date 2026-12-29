@@ -57,6 +57,11 @@ export component Ui inherits Window {
     callback cancel-record();
     callback run-action(string);
     in property <string> version;
+    // Versión nueva publicada, sin la "v"; vacía si no hay.
+    in property <string> update;
+    in property <bool> updating;
+    // Solo la copia instalada se actualiza sola; las demás abren la página.
+    in property <bool> can-install;
 
     // Rejilla (emojis).
     in property <bool> grid;
@@ -315,6 +320,26 @@ export component Ui inherits Window {
                         color: Theme.muted;
                         font-size: 11px;
                         vertical-alignment: center;
+                    }
+                    if root.update != "": Text {
+                        text: " · " + (root.updating ? @tr("Downloading…") : @tr("Update to v{}", root.update));
+                        color: Theme.warning;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                        accessible-role: button;
+                        accessible-label: self.text;
+                        accessible-action-default => { update-touch.clicked(); }
+                        update-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            enabled: !root.updating;
+                            clicked => {
+                                if (root.can-install) {
+                                    Dialog.ask(@tr("Update Zasbar to v{}?", root.update), @tr("Zasbar will close, install the new version and open again."), @tr("Update"), false, "update");
+                                } else {
+                                    root.run-action("update-page");
+                                }
+                            }
+                        }
                     }
                 }
                 Text {

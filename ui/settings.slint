@@ -29,6 +29,7 @@ export global SettingsState {
     callback start();
     in-out property <int> tab;
     in property <bool> autostart;
+    in property <bool> check-updates;
     in property <bool> calculator;
     in property <string> rem-px;
     in property <bool> files;
@@ -180,6 +181,15 @@ export component SettingsPage inherits Rectangle {
                                 label: @tr("Start with Windows");
                                 on: SettingsState.autostart;
                                 toggled => { SettingsState.toggle("autostart"); }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("Check for updates");
+                            note: @tr("Asks GitHub once a day");
+                            Switch {
+                                label: @tr("Check for updates");
+                                on: SettingsState.check-updates;
+                                toggled => { SettingsState.toggle("updates"); }
                             }
                         }
                         SettingRow {

@@ -94,6 +94,11 @@ pub fn run_as_admin(path: &Path) -> bool {
     result.0 as usize > 32
 }
 
+/// Instalador de Inno Setup sin preguntas: cierra Zasbar, lo sustituye y lo abre.
+pub fn run_installer(setup: &Path) -> bool {
+    Command::new(setup).args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]).spawn().is_ok()
+}
+
 /// Abre la carpeta que lo contiene, con él seleccionado.
 pub fn reveal(path: &Path) -> bool {
     explorer()

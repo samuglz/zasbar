@@ -662,3 +662,27 @@ msgstr "Elige el atajo que abre Zasbar. Haz clic en él para grabar otro."
 
 msgid "Start"
 msgstr "Empezar"
+
+msgid "Check for updates"
+msgstr "Buscar actualizaciones"
+
+msgid "Asks GitHub once a day"
+msgstr "Pregunta a GitHub una vez al día"
+
+msgid "Downloading…"
+msgstr "Descargando…"
+
+msgid "Update to v{}"
+msgstr "Actualizar a v{}"
+
+msgid "Update Zasbar to v{}?"
+msgstr "¿Actualizar Zasbar a v{}?"
+
+msgid "Zasbar will close, install the new version and open again."
+msgstr "Zasbar se cerrará, instalará la versión nueva y volverá a abrirse."
+
+msgid "Update"
+msgstr "Actualizar"
+
+msgid "Could not download the update"
+msgstr "No se ha podido descargar la actualización"

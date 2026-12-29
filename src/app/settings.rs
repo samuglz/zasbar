@@ -105,6 +105,7 @@ fn load(ui: &Ui, services: &Services) {
     let values = services.settings.get();
     let state = ui.global::<SettingsState>();
     state.set_autostart(autostart::is_enabled(APP_NAME));
+    state.set_check_updates(values.check_updates);
     let options = language_options();
     let chosen = options.iter().position(|(code, _)| *code == values.language).unwrap_or(0);
     let names: Vec<SharedString> = options.iter().map(|&(_, name)| name.into()).collect();
@@ -360,6 +361,12 @@ pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
                 }
             }
             "calculator" => s.settings.update(|v| v.calculator = !v.calculator),
+            "updates" => {
+                s.settings.update(|v| v.check_updates = !v.check_updates);
+                if !s.settings.get().check_updates {
+                    ui.set_update(SharedString::default());
+                }
+            }
             "clipboard" => s.settings.update(|v| v.record_clipboard = !v.record_clipboard),
             "hidden" => {
                 s.settings.update(|v| v.include_hidden = !v.include_hidden);

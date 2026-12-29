@@ -49,3 +49,8 @@ cargo build --release
 ```
 
 Before calling a change done, `cargo test` must pass.
+
+## Git
+
+Commit messages and pull request titles and descriptions are written in English. `main` only takes
+changes through a pull request.

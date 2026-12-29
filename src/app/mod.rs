@@ -4,8 +4,8 @@ use crate::features::actions::{MenuAction, OPEN};
 use crate::features::marks::Marks;
 use crate::features::system::Action;
 use crate::{
-    features::{self, apps::Apps, clipboard::Clipboard, emoji::Emojis, files::Files, grid, launcher::Launcher, layouts::{Layouts, Spot}, settings::Settings, todo::Todo, usage::Usage, Feature, Item, Notice, Outcome},
-    platform::{arrange::Snapshot, autostart, hook, icons, instance, keyboard, screen::{self, Screen}, toast, window},
+    features::{self, i18n::tr, update, apps::Apps, clipboard::Clipboard, emoji::Emojis, files::Files, grid, launcher::Launcher, layouts::{Layouts, Spot}, settings::Settings, todo::Todo, usage::Usage, Feature, Item, Notice, Outcome},
+    platform::{arrange::Snapshot, autostart, hook, icons, instance, keyboard, screen::{self, Screen}, shell, toast, window},
 };
 use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
 use hotkeys::{Hotkeys, Target};
@@ -69,6 +69,28 @@ fn view() -> Rc<View> {
 const APP_NAME: &str = "Zasbar";
 /// Como se llamaba antes: su arranque automático se traspasa.
 const OLD_NAMES: [&str; 2] = ["Zas", "Lanzador"];
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Pregunta al arrancar y una vez al día; si falla (sin red), vuelve a probar en un rato.
+fn watch_updates(ui: slint::Weak<Ui>, settings: Arc<Settings>) {
+    std::thread::spawn(move || {
+        let mut next = std::time::Instant::now();
+        loop {
+            if !settings.get().check_updates {
+                // Al volver a activarlo, se pregunta enseguida.
+                next = std::time::Instant::now();
+            } else if std::time::Instant::now() >= next {
+                let found = update::check(VERSION);
+                next = std::time::Instant::now() + Duration::from_secs(if found.is_some() { 24 * 60 * 60 } else { 10 * 60 });
+                if let Some(version) = found {
+                    let _ = ui.upgrade_in_event_loop(move |ui| ui.set_update(version.unwrap_or_default().into()));
+                }
+            }
+            std::thread::sleep(Duration::from_secs(30));
+        }
+    });
+}
 
 
 fn icon(id: &str) -> Image {
@@ -493,7 +515,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     let ui = Ui::new()?;
-    ui.set_version(concat!("v", env!("CARGO_PKG_VERSION")).into());
+    ui.set_version(format!("v{VERSION}").into());
+    ui.set_can_install(update::can_install());
     let config = Arc::new(Settings::load());
     settings::apply_language(&config);
     settings::apply_theme(&ui, &config);
@@ -700,6 +723,23 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             return;
         }
+        if name == "update-page" {
+            shell::open_uri(&update::page());
+            return hide(&ui);
+        }
+        if name == "update" {
+            ui.set_updating(true);
+            let (weak, version) = (ui.as_weak(), ui.get_update().to_string());
+            std::thread::spawn(move || {
+                if !update::install(&version) {
+                    let _ = weak.upgrade_in_event_loop(|ui| {
+                        ui.set_updating(false);
+                        notify(&ui, Notice { glyph: '\u{E783}', text: tr("Could not download the update") });
+                    });
+                }
+            });
+            return;
+        }
         if name == "overwrite" {
             tiler::replace(&ui);
             return;
@@ -755,6 +795,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         let act = act.clone();
         let _ = weak.upgrade_in_event_loop(move |ui| act(&ui, target));
     }));
+
+    watch_updates(ui.as_weak(), config.clone());
 
     let weak = ui.as_weak();
     std::thread::spawn(move || loop {

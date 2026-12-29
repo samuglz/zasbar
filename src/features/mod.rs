@@ -14,6 +14,7 @@ pub mod settings;
 pub mod system;
 pub mod tiler;
 pub mod todo;
+pub mod update;
 pub mod usage;
 
 use std::{
