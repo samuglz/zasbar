@@ -23,6 +23,12 @@ shortcut without wasting memory or depending on external programs.
 - Shut down, restart and hibernate, with confirmation
 - Expanded or compact mode, light or dark theme, multiple screens, English and Spanish
 
+## Extensions
+
+Third parties can add commands, written in JavaScript, that run in a separate process and only
+reach the web domains you approve. See [docs/extensions.md](docs/extensions.md) and the
+[GitHub example](examples/extensions/github).
+
 ## Updates
 
 Once a day Zasbar asks GitHub whether there is a newer version and, if so, shows it in the lower

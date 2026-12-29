@@ -221,6 +221,31 @@ mod tests {
     }
 
     #[test]
+    fn el_ejemplo_funciona() {
+        let source = include_str!("../../../examples/extensions/github/index.js");
+        let load = |token: &str| {
+            let send = Box::new(|_: &crate::features::extensions::fetch::Request, _: &str, path: &str| {
+                let body: &[u8] = if path.starts_with("/search/repositories") {
+                    br#"{"items":[{"full_name":"a/b","stargazers_count":3,"html_url":"https://github.com/a/b"}]}"#
+                } else {
+                    br#"{"items":[{"title":"Fix it","number":4,"repository_url":"https://api.github.com/repos/a/b","html_url":"https://github.com/a/b/pull/4"}]}"#
+                };
+                Some(Reply { status: 200, location: None, body: body.to_vec() })
+            });
+            let preferences = [("token".to_string(), token.to_string())].into_iter().filter(|p| !p.1.is_empty()).collect();
+            Engine::load(source, vec!["api.github.com".into()], preferences, send).unwrap()
+        };
+        let mut anonymous = load("");
+        assert!(anonymous.search("searchRepos", "").unwrap()[0].actions.is_empty());
+        let repo = &anonymous.search("searchRepos", "a").unwrap()[0];
+        assert_eq!((repo.title.as_str(), repo.detail.as_str()), ("a/b", "★ 3"));
+        assert_eq!(repo.actions[0], Action::Open("https://github.com/a/b".into()));
+        assert!(matches!(anonymous.search("myPullRequests", ""), Err(Failure::Script(m)) if m.contains("Add your token")));
+        let pr = &load("t").search("myPullRequests", "").unwrap()[0];
+        assert_eq!((pr.title.as_str(), pr.detail.as_str()), ("Fix it", "a/b #4"));
+    }
+
+    #[test]
     fn ida_y_vuelta_del_protocolo() {
         let entry = Entry { title: "café\nx".into(), detail: "ñ".into(), actions: vec![Action::Copy("a\nb".into()), Action::Open("https://a.b".into())] };
         let answer = Answer { seq: 3, result: Ok(vec![entry]) };
