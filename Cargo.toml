@@ -9,6 +9,7 @@ authors = ["Samuel Gonzalez"]
 slint = { version = "1.19", default-features = false, features = ["std", "backend-winit", "renderer-software", "accessibility", "compat-1-2", "raw-window-handle-06", "system-tray"] }
 global-hotkey = "0.7"
 raw-window-handle = "0.6"
+rquickjs = "0.15"
 serde_json = "1"
 windows = { version = "0.62", features = [
     "Win32_Foundation",
