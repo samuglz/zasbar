@@ -179,6 +179,7 @@ pub fn open(ui: &Ui, services: &Services) {
     load(ui, services);
     state.set_tab(0);
     state.set_open(true);
+    super::center(ui);
 }
 
 /// El atajo que se graba con cada número: 1 abrir, 2 portapapeles, 3 emojis, 4 micrófono, 5 altavoces, 6 tareas, 7 apagar, 8 reiniciar, 9 hibernar, 10 ventanas; desde FIRST_COMMAND, cada comando de ventanas.
@@ -250,6 +251,7 @@ pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
         if let Some(ui) = weak.upgrade() {
             stop_recording(&ui, &s.settings);
             ui.global::<SettingsState>().set_open(false);
+            super::center(&ui);
             super::retitle(&ui);
             super::refresh(&ui);
         }

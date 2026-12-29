@@ -211,6 +211,14 @@ fn target_area(active: isize) -> screen::Area {
 }
 
 /// Aviso flotante con los colores del tema.
+/// Al cambiar de tamaño, la ventana se vuelve a centrar en el monitor en el que está.
+fn center(ui: &Ui) {
+    let Some(ours) = hwnd(ui) else { return };
+    let area = screen::area(Screen::ActiveWindow, ours);
+    let (x, y) = area.launcher_position(ui.get_window_width(), ui.get_window_height());
+    ui.window().set_position(slint::PhysicalPosition::new(x, y));
+}
+
 fn notify(ui: &Ui, notice: Notice) {
     follow_theme(ui);
     let theme = ui.global::<Theme>();
