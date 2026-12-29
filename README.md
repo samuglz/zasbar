@@ -67,6 +67,22 @@ When dependencies change, regenerate the latter:
 pwsh tools/gen_licenses.ps1
 ```
 
+## Releases
+
+Every change merged into `main` builds a new installer on GitHub and publishes it as a release
+once the owner approves it. Changes to documentation only, or pull requests labelled
+`no-release`, publish nothing. The label `release:minor` or `release:major` raises that part of
+the version; otherwise the last number goes up. A manual run of the *Release* workflow builds the
+installer without publishing while the repository is private.
+
+Right after making the repository public (GitHub offers these for free only on public ones; until
+the first one is done, the workflow refuses to publish):
+
+1. Create the environment `release` with the owner as required reviewer.
+2. Protect `main` with a ruleset: pull requests only, the *Tests* check required, no force push,
+   no deletion, no bypass, zero required approvals.
+3. Create the labels `release:minor`, `release:major` and `no-release`.
+
 ## License
 
 The Zasbar code is published under the [MIT license](LICENSE).

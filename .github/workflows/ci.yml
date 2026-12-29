@@ -1,0 +1,17 @@
+name: Tests
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./tools/next_version.test.ps1
+        shell: pwsh
+      - run: cargo test --locked

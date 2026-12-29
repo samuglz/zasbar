@@ -1,0 +1,122 @@
+name: Release
+
+# Not the pull request event: for a pull request from a fork it cannot publish.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Decides whether there is something to release and with which number.
+  plan:
+    # While the repository is private only a manual run does anything, and it never publishes.
+    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      release: ${{ steps.plan.outputs.release }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: plan
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          function Get-Labels($sha) {
+            $labels = gh api "repos/$env:GITHUB_REPOSITORY/commits/$sha/pulls" --jq '.[].labels[].name'
+            if ($LASTEXITCODE) { throw "Could not read the pull request of $sha" }
+            $labels
+          }
+          $last = git tag --list 'v*' --merged HEAD --sort=-v:refname |
+            Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | Select-Object -First 1
+          $release = $true
+          if ($last) {
+            # Since the last release, not since the last push: nothing gets lost in between.
+            $code = git diff --name-only $last HEAD | Where-Object { $_ -notmatch '\.md$|^docs/' }
+            if (-not $code) { $release = $false }
+            $commits = git rev-list "$last..HEAD"
+          } else {
+            $commits = git rev-parse HEAD
+          }
+          if ($env:MANUAL -ne 'true' -and (Get-Labels $env:GITHUB_SHA) -contains 'no-release') { $release = $false }
+          $labels = @($commits | ForEach-Object { Get-Labels $_ })
+          $first = [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "(.+?)"').Groups[1].Value
+          $version = ./tools/next_version.ps1 -Last $last -First $first -Labels $labels
+          "release=$("$release".ToLower())" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "Release: $release, version: $version, last: $last"
+
+  # Builds and tests with a read-only token.
+  build:
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
+    runs-on: windows-latest
+    concurrency:
+      group: release-build
+      cancel-in-progress: true
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set the version
+        shell: pwsh
+        run: |
+          $toml = Get-Content Cargo.toml -Raw
+          $line = [regex]'(?m)^version = ".+?"'
+          Set-Content Cargo.toml $line.Replace($toml, "version = `"$env:VERSION`"", 1) -NoNewline
+      - run: cargo test
+      - run: cargo build --release
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE) { throw 'Could not install Inno Setup' }
+          }
+          & $iscc /Qp "/DVersion=$env:VERSION" installer\zasbar.iss
+          if ($LASTEXITCODE) { throw 'The installer did not build' }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer
+          path: target/installer/*.exe
+          if-no-files-found: error
+
+  # Waits for the owner's approval (environment "release"). A newer one replaces the one waiting.
+  publish:
+    needs: [plan, build]
+    if: github.ref == 'refs/heads/main' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    environment: release
+    concurrency:
+      group: release-publish
+      cancel-in-progress: true
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      # GitHub creates a missing environment without protection: refuse to publish like that.
+      - name: Check that approval is required
+        run: |
+          rules=$(gh api "repos/$GH_REPO/environments/release" --jq '[.protection_rules[] | select(.type == "required_reviewers")] | length')
+          if [ "$rules" = "0" ]; then
+            echo "::error::Add yourself as required reviewer of the 'release' environment."
+            exit 1
+          fi
+      - uses: actions/download-artifact@v8
+        with:
+          name: installer
+      - run: gh release create "v$VERSION" *.exe --target "$GITHUB_SHA" --title "v$VERSION" --generate-notes
