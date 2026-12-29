@@ -686,3 +686,15 @@ msgstr "Actualizar"
 
 msgid "Could not download the update"
 msgstr "No se ha podido descargar la actualización"
+
+msgid "Check for Updates"
+msgstr "Buscar actualizaciones"
+
+msgid "A new version is available"
+msgstr "Hay una versión nueva"
+
+msgid "Zasbar is up to date"
+msgstr "Zasbar está al día"
+
+msgid "Could not check for updates"
+msgstr "No se ha podido comprobar si hay actualizaciones"

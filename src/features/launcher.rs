@@ -40,6 +40,9 @@ const MAX_PLACES: usize = 6;
 const SAVED: &str = ">propia:";
 const SAVE_LAYOUT: &str = "Save Window Layout";
 const SAVE_LAYOUT_ID: &str = ">guardar-disposicion";
+const UPDATES: &str = "Check for Updates";
+const UPDATES_ID: &str = ">actualizaciones";
+const UPDATES_GLYPH: char = '\u{E72C}';
 /// El id del resultado de una posición o disposición guardada.
 pub fn saved_id(name: &str) -> String {
     format!("{SAVED}{name}")
@@ -87,6 +90,10 @@ impl Feature for Launcher {
             if matches_command(query, name) {
                 head.push(command(id.into(), tr(name), glyph));
             }
+        }
+        // Solo al escribir: sin nada quitaría el sitio a las apps.
+        if query.trim().chars().count() >= 2 && matches_command(query, UPDATES) {
+            head.push(command(UPDATES_ID.into(), tr(UPDATES), UPDATES_GLYPH));
         }
         for (n, action) in Action::ALL.into_iter().enumerate() {
             // Apagar y compañía solo si se empieza a escribir su nombre, no por letras sueltas.
@@ -210,6 +217,7 @@ impl Feature for Launcher {
             }
             "uninstall" => done(shell::open_uri("ms-settings:appsfeatures")),
             "configure" => Outcome::Configure(match id {
+                UPDATES_ID => 0,
                 COMMAND => 3,
                 EMOJIS_ID => 4,
                 TODO_ID => 7,
@@ -241,6 +249,8 @@ impl Feature for Launcher {
             Outcome::Window(format!("@{name}"))
         } else if id == SAVE_LAYOUT_ID {
             Outcome::SaveLayout
+        } else if id == UPDATES_ID {
+            Outcome::CheckUpdates
         } else if id == WINDOWS_ID {
             Outcome::Tile
         } else if id == TODO_ID {
@@ -293,6 +303,7 @@ fn known_command(id: &str) -> Option<(&'static str, char)> {
         TODO_ID => Some((TODO, '\u{E9D5}')),
         WINDOWS_ID => Some((WINDOWS, '\u{E7F4}')),
         SAVE_LAYOUT_ID => Some((SAVE_LAYOUT, PLACE_GLYPH)),
+        UPDATES_ID => Some((UPDATES, UPDATES_GLYPH)),
         _ if id.starts_with(PLACE) => window_command(id).map(|c| (c.name, PLACE_GLYPH)),
         _ => {
             let action = Action::ALL.get(id.strip_prefix(SYSTEM)?.parse::<usize>().ok()?)?;
@@ -408,6 +419,7 @@ mod tests {
     fn reconoce_comandos_favoritos_y_ejecutables() {
         assert_eq!(favorite(COMMAND.into(), String::new()).unwrap().glyph, Some('\u{E77F}'));
         assert_eq!(known_command(">sistema2").unwrap().0, "Shut Down");
+        assert_eq!(known_command(UPDATES_ID).unwrap().0, "Check for Updates");
         assert!(favorite(r"*Z:\no\existe.txt".into(), "existe.txt".into()).is_none());
         assert!(runs(Path::new("a.EXE")) && runs(Path::new("services.msc")) && !runs(Path::new("a.txt")));
     }

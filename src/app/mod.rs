@@ -72,6 +72,25 @@ const OLD_NAMES: [&str; 2] = ["Zas", "Lanzador"];
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// La consulta que se pide a mano: responde siempre, haya o no versión nueva.
+fn check_now(ui: &Ui) {
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let found = update::check(VERSION);
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            let (glyph, text) = match found {
+                Some(Some(version)) => {
+                    ui.set_update(version.into());
+                    ('\u{E72C}', tr("A new version is available"))
+                }
+                Some(None) => ('\u{E73E}', tr("Zasbar is up to date")),
+                None => ('\u{E783}', tr("Could not check for updates")),
+            };
+            notify(&ui, Notice { glyph, text });
+        });
+    });
+}
+
 /// Pregunta al arrancar y una vez al día; si falla (sin red), vuelve a probar en un rato.
 fn watch_updates(ui: slint::Weak<Ui>, settings: Arc<Settings>) {
     std::thread::spawn(move || {
@@ -284,6 +303,7 @@ fn apply(ui: &Ui, outcome: Outcome) {
         Outcome::Switch(next) => return show(ui, next),
         Outcome::Confirm(action) => return ask(ui, action, false),
         Outcome::Tile => return tiler::open(ui),
+        Outcome::CheckUpdates => return check_now(ui),
         Outcome::Window(command) => {
             // Primero se oculta: la ventana a mover recupera el foco.
             hide(ui);
