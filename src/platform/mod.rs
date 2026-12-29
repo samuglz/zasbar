@@ -5,6 +5,7 @@ pub mod autostart;
 pub mod clipboard;
 pub mod dialog;
 pub mod hook;
+pub mod http;
 pub mod icons;
 pub mod instance;
 pub mod keyboard;

@@ -14,6 +14,7 @@ pub mod settings;
 pub mod system;
 pub mod tiler;
 pub mod todo;
+pub mod update;
 pub mod usage;
 
 use std::{
@@ -121,6 +122,8 @@ pub enum Outcome {
     Configure(i32),
     /// Abrir el panel de ventanas.
     Tile,
+    /// Preguntar ahora si hay versión nueva, sin cerrar.
+    CheckUpdates,
     /// Cerrar y aplicar este comando de ventanas a la anterior.
     Window(String),
     /// Abrir el panel de ventanas para poner nombre a la disposición actual.
