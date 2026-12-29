@@ -132,7 +132,11 @@ impl Engine {
         let json = json.map_err(|message| match self.rejection.borrow().as_ref() {
             _ if self.clock.lock().unwrap().expired => Failure::Timeout,
             Some((refused, failure)) if message.contains(refused) => failure.clone(),
-            _ => Failure::Script(message.lines().next().unwrap_or_default().chars().take(200).collect()),
+            _ => {
+                let first = message.lines().next().unwrap_or_default();
+                // El aviso ya dice que es un error de la extensión.
+                Failure::Script(first.strip_prefix("Error: ").unwrap_or(first).chars().take(200).collect())
+            }
         })?;
         serde_json::from_str(&json)
             .ok()
@@ -240,7 +244,7 @@ mod tests {
         let repo = &anonymous.search("searchRepos", "a").unwrap()[0];
         assert_eq!((repo.title.as_str(), repo.detail.as_str()), ("a/b", "★ 3"));
         assert_eq!(repo.actions[0], Action::Open("https://github.com/a/b".into()));
-        assert!(matches!(anonymous.search("myPullRequests", ""), Err(Failure::Script(m)) if m.contains("Add your token")));
+        assert!(matches!(anonymous.search("myPullRequests", ""), Err(Failure::Script(m)) if m.starts_with("Add your token")));
         let pr = &load("t").search("myPullRequests", "").unwrap()[0];
         assert_eq!((pr.title.as_str(), pr.detail.as_str()), ("Fix it", "a/b #4"));
     }

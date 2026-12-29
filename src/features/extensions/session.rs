@@ -121,6 +121,9 @@ impl Drop for Session {
 fn write(mut input: ChildStdin, queries: mpsc::Receiver<Query>, shared: Arc<Mutex<Shared>>, child: Arc<Mutex<Child>>, changed: Changed) {
     let mut waiting: Option<Query> = None;
     loop {
+        if shared.lock().unwrap().dead {
+            return;
+        }
         match queries.recv_timeout(PAUSE) {
             Ok(query) => waiting = Some(query),
             Err(RecvTimeoutError::Disconnected) => return,

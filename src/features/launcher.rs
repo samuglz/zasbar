@@ -100,7 +100,9 @@ impl Feature for Launcher {
             head.push(command(UPDATES_ID.into(), tr(UPDATES), UPDATES_GLYPH));
         }
         let typed = Query::new(query);
-        for (id, title, extension) in self.extensions.commands() {
+        // Solo al escribir: sin nada quitarían el sitio a las apps.
+        let commands = if query.trim().is_empty() { Vec::new() } else { self.extensions.commands() };
+        for (id, title, extension) in commands {
             if typed.score(&title, false).or_else(|| typed.score(&extension, false)).is_some() {
                 head.push(extension_row(id, &title, extension));
             }
