@@ -1,64 +1,71 @@
 # Zasbar
 
-Lanzador ligero para Windows, escrito en Rust. Abre aplicaciones y archivos desde un atajo de
-teclado sin gastar memoria de más y sin depender de programas externos.
+A lightweight launcher for Windows, written in Rust. Opens apps and files from a keyboard
+shortcut without wasting memory or depending on external programs.
 
-## Qué hace
+> [!WARNING]
+> Zasbar is not code-signed. When you run a downloaded copy, Windows may show
+> **"Windows protected your PC"**. To continue, click **More info** and then **Run anyway**.
+> Do this only if you downloaded the file from this repository.
 
-- Buscar y abrir aplicaciones y archivos, con favoritos
-- Si no hay resultados, buscar lo escrito en Google o DuckDuckGo
-- Menú de acciones (`Ctrl+K` o botón derecho): administrador, Explorador, copiar ruta, ocultar…
-- Gestión de ventanas (`Alt+Shift+W`): mitades, tercios, otro monitor y deshacer, con el teclado o el ratón; márgenes, atajos directos y comandos en el buscador; posiciones propias y disposiciones de varias apps
-- Calculadora y conversor de px, rem y em
-- Historial del portapapeles
-- Emojis y símbolos
-- Lista de tareas
-- Silenciar el micrófono y los altavoces
-- Apagar, reiniciar e hibernar, con confirmación
-- Modo expandido o compacto, tema claro u oscuro, varios monitores, español e inglés
+## Features
 
-## Atajos
+- Search and open apps and files, with favorites
+- No results? Search the text on Google or DuckDuckGo
+- Actions menu (`Ctrl+K` or right click): run as administrator, show in Explorer, copy path, hide…
+- Window management (`Alt+Shift+W`): halves, thirds, another screen and undo, with keyboard or
+  mouse; margins, direct shortcuts and search commands; your own positions and multi-app layouts
+- Calculator and px, rem and em converter
+- Clipboard history
+- Emojis and symbols
+- To-do list
+- Mute the microphone and the speakers
+- Shut down, restart and hibernate, with confirmation
+- Expanded or compact mode, light or dark theme, multiple screens, English and Spanish
 
-| Atajo | Acción |
+## Shortcuts
+
+| Shortcut | Action |
 |---|---|
-| `Alt+Shift+Space` | Abrir el lanzador |
-| `Alt+Shift+V` | Historial del portapapeles |
-| `Win+.` | Emojis y símbolos |
-| `Alt+Shift+W` | Gestión de ventanas |
-| `Ctrl+K` | Acciones del resultado elegido (con el lanzador abierto) |
-| `Ctrl+,` | Configuración (con el lanzador abierto) |
+| `Alt+Shift+Space` | Open the launcher |
+| `Alt+Shift+V` | Clipboard history |
+| `Win+.` | Emojis and symbols |
+| `Alt+Shift+W` | Window management |
+| `Ctrl+K` | Actions for the selected result (launcher open) |
+| `Ctrl+,` | Settings (launcher open) |
 
-Se pueden cambiar en la configuración.
+You can change them in Settings.
 
-## Compilar
+## Build
 
-Hace falta [Rust](https://rustup.rs) con las herramientas de compilación de Microsoft (MSVC).
+You need [Rust](https://rustup.rs) with the Microsoft build tools (MSVC).
 
 ```
 cargo build --release
 ```
 
-El programa queda en `target\release\zasbar.exe`. Los datos se guardan en `%LOCALAPPDATA%\zasbar`,
-sin cifrar, incluido el historial del portapapeles.
+The program is written to `target\release\zasbar.exe`. Data is stored in `%LOCALAPPDATA%\zasbar`,
+unencrypted, including the clipboard history.
 
-## Distribuir
+## Distribute
 
-Cada descarga de `zasbar.exe` debe ir acompañada de `LICENSE` y `THIRD-PARTY-LICENSES.txt`.
-Al cambiar las dependencias, regenera este último:
+Every download of `zasbar.exe` must come with `LICENSE` and `THIRD-PARTY-LICENSES.txt`.
+When dependencies change, regenerate the latter:
 
 ```
 pwsh tools/gen_licenses.ps1
 ```
 
-## Licencia
+## License
 
-El código de Zasbar se publica con la [licencia MIT](LICENSE).
+The Zasbar code is published under the [MIT license](LICENSE).
 
-La interfaz usa [Slint](https://slint.dev) con su licencia
-[Royalty-free 2.0](https://github.com/slint-ui/slint/blob/master/LICENSES/LicenseRef-Slint-Royalty-free-2.0.md).
-Quien redistribuya Zasbar debe cumplir también esa licencia, o elegir otra de las de Slint.
+The interface uses [Slint](https://slint.dev) under its
+[Royalty-free 2.0](https://github.com/slint-ui/slint/blob/master/LICENSES/LicenseRef-Slint-Royalty-free-2.0.md)
+license. Anyone redistributing Zasbar must also comply with that license, or choose another of
+Slint's.
 
-El resto de avisos (librerías, tipografía Inter y datos de emojis) están en
+All other notices (libraries, the Inter typeface and emoji data) are in
 [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).
 
 [![Made with Slint](https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png)](https://slint.dev)
