@@ -11,6 +11,7 @@ pub mod marks;
 mod matching;
 pub mod settings;
 pub mod system;
+pub mod tiler;
 pub mod todo;
 pub mod usage;
 
@@ -98,6 +99,8 @@ pub enum Outcome {
     Notify(Notice),
     /// Abrir la configuración por ese apartado.
     Configure(i32),
+    /// Abrir el panel de ventanas.
+    Tile,
     /// Preguntar antes de hacerlo.
     Confirm(system::Action),
     /// Seguir en la ventana con otra utilidad.

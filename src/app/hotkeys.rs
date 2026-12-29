@@ -10,6 +10,7 @@ pub enum Target {
     Clipboard,
     Emoji,
     Todo,
+    Tiler,
     System(Action),
 }
 

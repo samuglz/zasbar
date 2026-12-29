@@ -488,3 +488,39 @@ msgstr "Buscar en la web"
 
 msgid "Web"
 msgstr "Web"
+
+msgid "Window Management"
+msgstr "Gestión de ventanas"
+
+msgid "Windows"
+msgstr "Ventanas"
+
+msgid "Or drag to draw it"
+msgstr "O arrastra para dibujarla"
+
+msgid "Maximize"
+msgstr "Maximizar"
+
+msgid "Screen"
+msgstr "Monitor"
+
+msgid "Undo"
+msgstr "Deshacer"
+
+msgid "H width · V height · + − size · arrows move"
+msgstr "H ancho · V alto · + − tamaño · flechas mover"
+
+msgid "There is no window to move"
+msgstr "No hay ninguna ventana que mover"
+
+msgid "Move: {}"
+msgstr "Mover: {}"
+
+msgid "There is only one screen"
+msgstr "Solo hay un monitor"
+
+msgid "Windows doesn't let this window be moved"
+msgstr "Windows no deja mover esta ventana"
+
+msgid "Nothing to undo"
+msgstr "No hay nada que deshacer"

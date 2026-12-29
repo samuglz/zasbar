@@ -27,6 +27,8 @@ const EMOJIS_ID: &str = ">emojis";
 const SYSTEM: &str = ">sistema";
 const TODO: &str = "Todo List";
 const TODO_ID: &str = ">tareas";
+const WINDOWS: &str = "Window Management";
+const WINDOWS_ID: &str = ">ventanas";
 
 /// La caja principal: busca en todo a la vez.
 pub struct Launcher {
@@ -64,7 +66,7 @@ impl Feature for Launcher {
         let enabled = self.settings.get();
         let mut head = if enabled.calculator { Calculator { rem_px: enabled.rem_px }.search(query) } else { Vec::new() };
         head.iter_mut().for_each(|i| i.id.insert(0, CALC));
-        let commands = [(HISTORY, COMMAND, '\u{E77F}'), (EMOJIS, EMOJIS_ID, '\u{E76E}'), (TODO, TODO_ID, '\u{E9D5}')];
+        let commands = [(HISTORY, COMMAND, '\u{E77F}'), (EMOJIS, EMOJIS_ID, '\u{E76E}'), (TODO, TODO_ID, '\u{E9D5}'), (WINDOWS, WINDOWS_ID, '\u{E7F4}')];
         for (name, id, glyph) in commands {
             if matches_command(query, name) {
                 head.push(command(id.into(), tr(name), glyph));
@@ -185,6 +187,7 @@ impl Feature for Launcher {
                 COMMAND => 3,
                 EMOJIS_ID => 4,
                 TODO_ID => 7,
+                WINDOWS_ID => 8,
                 _ => 6,
             }),
             _ => Outcome::Stay,
@@ -204,6 +207,8 @@ impl Feature for Launcher {
                 Some(action) => Outcome::Notify(action.perform()),
                 None => Outcome::Stay,
             }
+        } else if id == WINDOWS_ID {
+            Outcome::Tile
         } else if id == TODO_ID {
             Outcome::Switch(self.todo.clone())
         } else if id == EMOJIS_ID {
@@ -244,6 +249,7 @@ fn known_command(id: &str) -> Option<(&'static str, char)> {
         COMMAND => Some((HISTORY, '\u{E77F}')),
         EMOJIS_ID => Some((EMOJIS, '\u{E76E}')),
         TODO_ID => Some((TODO, '\u{E9D5}')),
+        WINDOWS_ID => Some((WINDOWS, '\u{E7F4}')),
         _ => {
             let action = Action::ALL.get(id.strip_prefix(SYSTEM)?.parse::<usize>().ok()?)?;
             Some((action.name(), action.glyph()))

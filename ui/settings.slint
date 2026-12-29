@@ -36,12 +36,13 @@ export global SettingsState {
     in property <Shortcut> microphone-shortcut;
     in property <Shortcut> speakers-shortcut;
     in property <Shortcut> todo-shortcut;
+    in property <Shortcut> tiler-shortcut;
     in property <Shortcut> shutdown-shortcut;
     in property <Shortcut> restart-shortcut;
     in property <Shortcut> hibernate-shortcut;
     in property <int> emoji-columns;
     in property <int> emoji-tone;
-    // 0 nada, 1 abrir, 2 portapapeles, 3 emojis, 4 micrófono, 5 altavoces, 6 tareas, 7 apagar, 8 reiniciar, 9 hibernar
+    // 0 nada, 1 abrir, 2 portapapeles, 3 emojis, 4 micrófono, 5 altavoces, 6 tareas, 7 apagar, 8 reiniciar, 9 hibernar, 10 ventanas
     in property <int> recording;
     in property <string> message;
 
@@ -86,7 +87,7 @@ export component SettingsPage inherits Rectangle {
                         font-size: 16px;
                         vertical-alignment: center;
                     }
-                    for name[i] in [@tr("General"), @tr("Shortcuts"), @tr("Calculator"), @tr("Clipboard"), @tr("Emojis"), @tr("Files"), @tr("System Actions"), @tr("Tasks"), @tr("Language"), @tr("About")]: MenuEntry {
+                    for name[i] in [@tr("General"), @tr("Shortcuts"), @tr("Calculator"), @tr("Clipboard"), @tr("Emojis"), @tr("Files"), @tr("System Actions"), @tr("Tasks"), @tr("Windows"), @tr("Language"), @tr("About")]: MenuEntry {
                         text: name;
                         active: SettingsState.tab == i;
                         clicked => { SettingsState.tab = i; }
@@ -141,7 +142,7 @@ export component SettingsPage inherits Rectangle {
                     }
 
                     // Atribución que pide la licencia gratuita de Slint.
-                    if SettingsState.tab == 9: VerticalLayout {
+                    if SettingsState.tab == 10: VerticalLayout {
                         spacing: Theme.gap;
                         // El widget sigue el tema de Windows; aquí manda el de la app.
                         init => { Palette.color-scheme = Theme.light ? ColorScheme.light : ColorScheme.dark; }
@@ -150,7 +151,7 @@ export component SettingsPage inherits Rectangle {
                         AboutSlint { }
                     }
 
-                    if SettingsState.tab == 8: HorizontalLayout {
+                    if SettingsState.tab == 9: HorizontalLayout {
                         spacing: 12px;
                         alignment: space-between;
                         VerticalLayout {
@@ -276,6 +277,20 @@ export component SettingsPage inherits Rectangle {
                         SettingRow {
                             title: @tr("Done tasks");
                             ConfirmButton { action: @tr("Delete done"); question: @tr("Delete completed tasks?"); key: "done"; }
+                        }
+                    }
+
+                    if SettingsState.tab == 8: VerticalLayout {
+                        SettingRow {
+                            title: @tr("Window Management");
+                            note: @tr("Direct shortcut. Backspace while recording removes it");
+                            Button {
+                                text: SettingsState.recording == 10 ? @tr("Press the keys…")
+                                    : SettingsState.tiler-shortcut.text == "" ? @tr("No shortcut") : SettingsState.tiler-shortcut.text;
+                                keys: SettingsState.recording == 10 ? [] : SettingsState.tiler-shortcut.keys;
+                                active: SettingsState.recording == 10;
+                                clicked => { SettingsState.record(10); }
+                            }
                         }
                     }
 

@@ -23,6 +23,8 @@ pub struct Values {
     pub hibernate_shortcut: String,
     /// Abre la lista de tareas; puede estar vacío.
     pub todo_shortcut: String,
+    /// Abre el panel de ventanas; puede estar vacío.
+    pub tiler_shortcut: String,
     pub emoji_columns: u8,
     /// 0 amarillo, 1 a 5 de más claro a más oscuro.
     pub emoji_tone: u8,
@@ -52,6 +54,7 @@ impl Default for Values {
             microphone_shortcut: String::new(),
             speakers_shortcut: String::new(),
             todo_shortcut: String::new(),
+            tiler_shortcut: "Alt+Shift+W".into(),
             shutdown_shortcut: String::new(),
             restart_shortcut: String::new(),
             hibernate_shortcut: String::new(),
@@ -107,6 +110,7 @@ fn parse(text: &str) -> Values {
             "atajo_micro" => values.microphone_shortcut = value.into(),
             "atajo_altavoces" => values.speakers_shortcut = value.into(),
             "atajo_tareas" => values.todo_shortcut = value.into(),
+            "atajo_ventanas" => values.tiler_shortcut = value.into(),
             "atajo_apagar" => values.shutdown_shortcut = value.into(),
             "atajo_reiniciar" => values.restart_shortcut = value.into(),
             "atajo_hibernar" => values.hibernate_shortcut = value.into(),
@@ -134,7 +138,7 @@ pub fn pixels(text: &str) -> Option<f64> {
 fn serialize(values: &Values) -> String {
     let yes = |on| if on { "si" } else { "no" };
     format!(
-        "atajo_abrir={}\natajo_portapapeles={}\ncalculadora={}\narchivos={}\nguardar_portapapeles={}\nocultos={}\natajo_emojis={}\ncolumnas_emojis={}\ntono_emojis={}\nidioma={}\npx_por_rem={}\natajo_micro={}\natajo_altavoces={}\natajo_tareas={}\ntema={}\nmonitor={}\natajo_apagar={}\natajo_reiniciar={}\natajo_hibernar={}\ncompacto={}\n",
+        "atajo_abrir={}\natajo_portapapeles={}\ncalculadora={}\narchivos={}\nguardar_portapapeles={}\nocultos={}\natajo_emojis={}\ncolumnas_emojis={}\ntono_emojis={}\nidioma={}\npx_por_rem={}\natajo_micro={}\natajo_altavoces={}\natajo_tareas={}\ntema={}\nmonitor={}\natajo_apagar={}\natajo_reiniciar={}\natajo_hibernar={}\ncompacto={}\natajo_ventanas={}\n",
         values.open_shortcut,
         values.clipboard_shortcut,
         yes(values.calculator),
@@ -155,6 +159,7 @@ fn serialize(values: &Values) -> String {
         values.restart_shortcut,
         values.hibernate_shortcut,
         yes(values.compact),
+        values.tiler_shortcut,
     )
 }
 
@@ -179,6 +184,7 @@ mod tests {
             microphone_shortcut: "Super+Shift+Q".into(),
             speakers_shortcut: "Ctrl+Alt+M".into(),
             todo_shortcut: "Alt+Shift+T".into(),
+            tiler_shortcut: String::new(),
             emoji_columns: 6,
             shutdown_shortcut: "Ctrl+Alt+P".into(),
             restart_shortcut: "Ctrl+Alt+R".into(),

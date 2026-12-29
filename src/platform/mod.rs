@@ -1,4 +1,5 @@
 pub mod appearance;
+pub mod arrange;
 pub mod audio;
 pub mod autostart;
 pub mod clipboard;

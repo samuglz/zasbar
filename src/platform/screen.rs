@@ -1,7 +1,8 @@
 //! En qué monitor mostrar las ventanas.
 
+use windows::core::BOOL;
 use windows::Win32::{
-    Foundation::{HWND, POINT},
+    Foundation::{HWND, LPARAM, POINT, RECT},
     Graphics::Gdi::*,
     UI::{
         HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
@@ -18,7 +19,7 @@ pub enum Screen {
 }
 
 /// Zona útil de un monitor (sin la barra de tareas), en píxeles.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 pub struct Area {
     pub left: i32,
     pub top: i32,
@@ -52,15 +53,32 @@ pub fn area(screen: Screen, active: isize) -> Area {
             // El principal es el que contiene el origen.
             Screen::Primary => MonitorFromPoint(point, MONITOR_DEFAULTTOPRIMARY),
         };
-        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-        let _ = GetMonitorInfoW(monitor, &mut info);
-        let (mut dpi, mut vertical) = (96, 96);
-        let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut vertical);
-        let (work, full) = (info.rcWork, info.rcMonitor);
-        Area { left: work.left, top: work.top, width: work.right - work.left, height: work.bottom - work.top, middle: (full.top + full.bottom) / 2, dpi }
+        describe(monitor)
     }
 }
 
+unsafe fn describe(monitor: HMONITOR) -> Area {
+    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let _ = GetMonitorInfoW(monitor, &mut info);
+    let (mut dpi, mut vertical) = (96, 96);
+    let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut vertical);
+    let (work, full) = (info.rcWork, info.rcMonitor);
+    Area { left: work.left, top: work.top, width: work.right - work.left, height: work.bottom - work.top, middle: (full.top + full.bottom) / 2, dpi }
+}
+
+/// Todos los monitores, de izquierda a derecha.
+pub fn areas() -> Vec<Area> {
+    unsafe extern "system" fn collect(monitor: HMONITOR, _: HDC, _: *mut RECT, list: LPARAM) -> BOOL {
+        (*(list.0 as *mut Vec<Area>)).push(describe(monitor));
+        true.into()
+    }
+    let mut list: Vec<Area> = Vec::new();
+    unsafe {
+        let _ = EnumDisplayMonitors(None, None, Some(collect), LPARAM(&raw mut list as isize));
+    }
+    list.sort_by_key(|a| (a.left, a.top));
+    list
+}
 #[cfg(test)]
 mod tests {
     use super::*;

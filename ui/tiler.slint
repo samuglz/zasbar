@@ -1,0 +1,159 @@
+import { Theme } from "theme.slint";
+import { Keycap, KeyHints } from "key_hints.slint";
+
+// Lo que haría una tecla: qué trozo de la pantalla ocuparía la ventana (de 0 a 1).
+export struct TileCell {
+    key: string,
+    // La letra que se enseña.
+    label: string,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+}
+
+// El panel de ventanas. Lo rellena `app`.
+export global Tiler {
+    in-out property <bool> open;
+    in property <string> title;
+    in property <string> message;
+    in property <[TileCell]> cells;
+    callback press(string);
+    // Columna y fila de donde se empezó a arrastrar y de donde se soltó.
+    callback draw(int, int, int, int);
+}
+
+component Cell inherits Rectangle {
+    in property <TileCell> cell;
+    width: 140px;
+    height: 74px;
+    border-radius: 8px;
+    background: touch.has-hover ? Theme.selected : Theme.hover;
+    accessible-role: button;
+    accessible-label: cell.key;
+    accessible-action-default => { Tiler.press(cell.key); }
+
+    // Sin ancho fijo, la tecla ocupa toda la casilla.
+    Keycap {
+        x: 10px;
+        y: 8px;
+        width: 24px;
+        height: 22px;
+        text: cell.label;
+    }
+    screen := Rectangle {
+        x: 46px;
+        y: 10px;
+        width: 84px;
+        height: 54px;
+        border-width: 1px;
+        border-color: Theme.muted;
+        border-radius: 4px;
+        Rectangle {
+            x: 2px + root.cell.x * (parent.width - 4px);
+            y: 2px + root.cell.y * (parent.height - 4px);
+            width: root.cell.w * (parent.width - 4px);
+            height: root.cell.h * (parent.height - 4px);
+            border-radius: 2px;
+            background: Theme.accent;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Tiler.press(root.cell.key); }
+    }
+}
+
+export component TilerPanel inherits Rectangle {
+    background: Theme.background;
+    TouchArea { }
+
+    Text {
+        x: 12px;
+        y: 0px;
+        width: parent.width - 24px;
+        height: 36px;
+        text: Tiler.message != "" ? Tiler.message : Tiler.title;
+        color: Tiler.message != "" ? Theme.warning : Theme.muted;
+        font-size: 12px;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+    for cell[i] in Tiler.cells: Cell {
+        x: 12px + mod(i, 3) * 148px;
+        y: 36px + floor(i / 3) * 80px;
+        cell: cell;
+    }
+
+    // Rejilla de 6 × 4: se arrastra para elegir cualquier rectángulo.
+    Text {
+        x: 12px;
+        y: 278px;
+        height: 24px;
+        text: @tr("Or drag to draw it");
+        color: Theme.muted;
+        font-size: 12px;
+        vertical-alignment: center;
+    }
+    grid := Rectangle {
+        x: 12px;
+        y: 302px;
+        width: parent.width - 24px;
+        height: 88px;
+
+        property <int> from-column: clamp(floor(touch.pressed-x / (self.width / 6)), 0, 5);
+        property <int> from-row: clamp(floor(touch.pressed-y / (self.height / 4)), 0, 3);
+        property <int> to-column: clamp(floor(touch.mouse-x / (self.width / 6)), 0, 5);
+        property <int> to-row: clamp(floor(touch.mouse-y / (self.height / 4)), 0, 3);
+
+        for i in 24: Rectangle {
+            property <int> cell-column: mod(i, 6);
+            property <int> cell-row: floor(i / 6);
+            property <bool> chosen: touch.pressed
+                && cell-column >= min(grid.from-column, grid.to-column) && cell-column <= max(grid.from-column, grid.to-column)
+                && cell-row >= min(grid.from-row, grid.to-row) && cell-row <= max(grid.from-row, grid.to-row);
+            x: cell-column * parent.width / 6 + 1px;
+            y: cell-row * parent.height / 4 + 1px;
+            width: parent.width / 6 - 2px;
+            height: parent.height / 4 - 2px;
+            border-radius: 3px;
+            background: chosen ? Theme.accent : Theme.selected;
+        }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            pointer-event(e) => {
+                if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) {
+                    Tiler.draw(grid.from-column, grid.from-row, grid.to-column, grid.to-row);
+                }
+            }
+        }
+    }
+
+    Rectangle { y: parent.height - 62px; height: 1px; background: Theme.divider; }
+    HorizontalLayout {
+        x: 12px;
+        y: parent.height - 56px;
+        width: parent.width - 24px;
+        height: 24px;
+        alignment: center;
+        KeyHints {
+            hints: [
+                { label: @tr("Maximize"), keys: ["↵"] },
+                { label: @tr("Screen"), keys: ["Tab"] },
+                { label: @tr("Undo"), keys: ["⌫"] },
+                { label: @tr("Close"), keys: ["Esc"] },
+            ];
+        }
+    }
+    Text {
+        x: 12px;
+        y: parent.height - 30px;
+        width: parent.width - 24px;
+        height: 24px;
+        text: @tr("H width · V height · + − size · arrows move");
+        color: Theme.muted;
+        font-size: 11px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}

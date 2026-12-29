@@ -7,6 +7,7 @@ import { EmojiGrid, GridLine } from "emoji_grid.slint";
 import { Button } from "controls.slint";
 import { ConfirmDialog, Dialog } from "dialog.slint";
 import { Actions, ActionsMenu } from "actions.slint";
+import { TileCell, Tiler, TilerPanel } from "tiler.slint";
 import { Hint, KeyHints } from "key_hints.slint";
 
 // Inter va dentro del ejecutable (licencia en fonts/LICENSE.txt).
@@ -14,7 +15,7 @@ import "fonts/Inter-Medium.ttf";
 import "fonts/Inter-SemiBold.ttf";
 
 export { Tray } from "tray.slint";
-export { Actions, Dialog, SettingsState, Theme }
+export { Actions, Dialog, SettingsState, Theme, TileCell, Tiler }
 
 export component Ui inherits Window {
     title: "Zasbar";
@@ -23,13 +24,16 @@ export component Ui inherits Window {
     default-font-weight: 500;
     no-frame: true;
     always-on-top: true;
-    width: 750px;
+    // El panel de ventanas es más pequeño que el buscador.
+    out property <length> window-width: Tiler.open ? 460px : 750px;
+    out property <length> window-height: Tiler.open ? 454px : full-height;
+    width: window-width;
     // En modo compacto y sin nada escrito solo queda la barra.
     in property <bool> compact;
     property <bool> collapsed: compact && search.text == "" && !SettingsState.open && !Dialog.open;
     out property <length> full-height: 56px + 8 * Theme.row-height + 2 * Theme.gap + 34px + 2px;
     property <length> body-height: full-height - 56px - 34px - 2px;
-    height: collapsed ? 56px : full-height;
+    height: Tiler.open ? window-height : collapsed ? 56px : full-height;
     background: Theme.background;
     forward-focus: search;
 
@@ -131,6 +135,32 @@ export component Ui inherits Window {
                 if (e.text == Key.RightArrow) { Dialog.choice = 1; }
                 if (e.text == Key.Tab || e.text == Key.Backtab) { Dialog.choice = 1 - Dialog.choice; }
                 if (e.text == Key.Return || e.text == " ") { root.answer(Dialog.choice == 1); }
+                return accept;
+            }
+            if (Tiler.open) {
+                if (e.modifiers.control || e.modifiers.alt || e.modifiers.meta) { return accept; }
+                if (e.text == Key.Escape) { root.dismiss(); }
+                else if (e.text == Key.Return) { Tiler.press("max"); }
+                else if (e.text == Key.Tab) { Tiler.press("next"); }
+                else if (e.text == Key.Backtab) { Tiler.press("previous"); }
+                else if (e.text == Key.Backspace) { Tiler.press("undo"); }
+                else if (e.text == Key.LeftArrow) { Tiler.press("left"); }
+                else if (e.text == Key.RightArrow) { Tiler.press("right"); }
+                else if (e.text == Key.UpArrow) { Tiler.press("up"); }
+                else if (e.text == Key.DownArrow) { Tiler.press("down"); }
+                else if (e.text == "+" || e.text == "=") { Tiler.press("grow"); }
+                else if (e.text == "-") { Tiler.press("shrink"); }
+                else if (e.text == "h" || e.text == "H") { Tiler.press("width"); }
+                else if (e.text == "v" || e.text == "V") { Tiler.press("height"); }
+                else if (e.text == "q" || e.text == "Q") { Tiler.press("q"); }
+                else if (e.text == "w" || e.text == "W") { Tiler.press("w"); }
+                else if (e.text == "e" || e.text == "E") { Tiler.press("e"); }
+                else if (e.text == "a" || e.text == "A") { Tiler.press("a"); }
+                else if (e.text == "s" || e.text == "S") { Tiler.press("s"); }
+                else if (e.text == "d" || e.text == "D") { Tiler.press("d"); }
+                else if (e.text == "z" || e.text == "Z") { Tiler.press("z"); }
+                else if (e.text == "x" || e.text == "X") { Tiler.press("x"); }
+                else if (e.text == "c" || e.text == "C") { Tiler.press("c"); }
                 return accept;
             }
             if (SettingsState.recording != 0) {
@@ -325,6 +355,7 @@ export component Ui inherits Window {
         }
 
         if SettingsState.open: SettingsPage { }
+        if Tiler.open: TilerPanel { }
         if Actions.open: ActionsMenu { dismissed => { Actions.open = false; } }
         if Dialog.open: ConfirmDialog { answered(yes) => { root.answer(yes); } }
     }

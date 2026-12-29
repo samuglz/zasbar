@@ -5,7 +5,7 @@ use crate::features::marks::Marks;
 use crate::features::system::Action;
 use crate::{
     features::{apps::Apps, clipboard::Clipboard, emoji::Emojis, files::Files, grid, launcher::Launcher, settings::Settings, todo::Todo, usage::Usage, Feature, Item, Notice, Outcome},
-    platform::{autostart, hook, icons, keyboard, screen::{self, Screen}, toast, window},
+    platform::{arrange::Snapshot, autostart, hook, icons, keyboard, screen::{self, Screen}, toast, window},
 };
 use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
 use hotkeys::{Hotkeys, Target};
@@ -21,12 +21,15 @@ use std::{
 
 mod hotkeys;
 mod settings;
+mod tiler;
 
 slint::include_modules!();
 
 /// Estado que vive en el hilo de la interfaz.
 #[derive(Default)]
 struct View {
+    /// Ventanas movidas y cómo estaban.
+    moves: RefCell<Vec<(isize, Snapshot)>>,
     /// El menú abierto: sobre qué resultado, sus acciones y cuáles quedan tras filtrar.
     menu: RefCell<(String, Vec<MenuAction>)>,
     menu_shown: RefCell<Vec<usize>>,
@@ -238,6 +241,7 @@ fn apply(ui: &Ui, outcome: Outcome) {
         Outcome::Stay => return,
         Outcome::Switch(next) => return show(ui, next),
         Outcome::Confirm(action) => return ask(ui, action, false),
+        Outcome::Tile => return tiler::open(ui),
         Outcome::Configure(tab) => {
             let services = view().settings.borrow().clone();
             if let Some(services) = services {
@@ -361,6 +365,7 @@ fn hide(ui: &Ui) {
     end_recording(ui);
     ui.global::<Actions>().set_open(false);
     ui.global::<Dialog>().set_open(false);
+    ui.global::<Tiler>().set_open(false);
     view().focus_watch.stop();
     let _ = ui.window().hide();
 }
@@ -375,6 +380,7 @@ fn hwnd(ui: &Ui) -> Option<isize> {
 fn show(ui: &Ui, feature: Arc<dyn Feature>) {
     end_recording(ui);
     ui.global::<Dialog>().set_open(false);
+    ui.global::<Tiler>().set_open(false);
     follow_theme(ui);
     if !window::we_have_focus() {
         view().previous.set(window::foreground());
@@ -388,9 +394,10 @@ fn show(ui: &Ui, feature: Arc<dyn Feature>) {
     refresh(ui);
     // Se calcula una vez: entre tanto el ratón puede moverse.
     let area = target_area(view().previous.get());
-    let width = ui.window().size().width as f32 / ui.window().scale_factor();
     let place = move |ui: &Ui| {
-        let (x, y) = area.launcher_position(if width > 0.0 { width } else { 750.0 }, ui.get_full_height());
+        // Con el panel de ventanas abierto manda su monitor, no el elegido para el buscador.
+        let area = if ui.global::<Tiler>().get_open() { screen::area(Screen::ActiveWindow, view().previous.get()) } else { area };
+        let (x, y) = area.launcher_position(ui.get_window_width(), ui.get_window_height());
         ui.window().set_position(slint::PhysicalPosition::new(x, y));
     };
     // Antes de mostrar, para que no se vea saltar de un monitor a otro.
@@ -620,6 +627,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         Target::Clipboard => show(ui, clipboard.clone()),
         Target::Emoji => show(ui, emojis.clone()),
         Target::Todo => show(ui, todo.clone()),
+        Target::Tiler => {
+            show(ui, main.clone());
+            tiler::open(ui);
+        }
         Target::System(action) if action.question().is_some() => {
             show(ui, main.clone());
             ask(ui, action, true);
@@ -640,6 +651,19 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         let Some(action) = Action::ALL.into_iter().find(|a| a.name() == name.as_str()) else { return };
         hide(&ui);
         notify(&ui, action.perform());
+    });
+
+    let weak = ui.as_weak();
+    ui.global::<Tiler>().on_press(move |key| {
+        if let Some(ui) = weak.upgrade() {
+            tiler::press(&ui, &key);
+        }
+    });
+    let weak = ui.as_weak();
+    ui.global::<Tiler>().on_draw(move |c0, r0, c1, r1| {
+        if let Some(ui) = weak.upgrade() {
+            tiler::draw(&ui, (c0, r0), (c1, r1));
+        }
     });
 
     // Combinaciones con la tecla Windows.
