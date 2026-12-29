@@ -2,7 +2,7 @@
 
 use super::{hwnd, view, TileCell, Tiler, Ui};
 use crate::{
-    features::{i18n::tr, tiler},
+    features::{i18n::tr, settings::grid_of, tiler},
     platform::{arrange::{self, Snapshot}, screen::{self, Screen}, window},
 };
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -14,6 +14,13 @@ const HISTORY: usize = 30;
 pub fn open(ui: &Ui) {
     let state = ui.global::<Tiler>();
     state.set_message(SharedString::default());
+    if let Some(services) = view().settings.borrow().as_ref() {
+        let values = services.settings.get();
+        if let Some((columns, rows)) = grid_of(values.tiler_cells) {
+            state.set_columns(columns.into());
+            state.set_rows(rows.into());
+        }
+    }
     state.set_open(true);
     load(ui);
     let area = screen::area(Screen::ActiveWindow, view().previous.get());
@@ -74,12 +81,13 @@ pub fn press(ui: &Ui, key: &str) {
     finish(ui, target, before, done);
 }
 
-/// Un rectángulo dibujado en la rejilla de 6 × 4.
+/// Un rectángulo dibujado en la rejilla.
 pub fn draw(ui: &Ui, from: (i32, i32), to: (i32, i32)) {
     let target = view().previous.get();
     let Some(before) = arrange::snapshot(target) else { return };
     let area = screen::area(Screen::ActiveWindow, target);
-    let done = arrange::place(target, tiler::drawn(from, to, 6, 4, &area));
+    let state = ui.global::<Tiler>();
+    let done = arrange::place(target, tiler::drawn(from, to, state.get_columns(), state.get_rows(), &area));
     finish(ui, target, before, done);
 }
 

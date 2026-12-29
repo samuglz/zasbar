@@ -37,6 +37,10 @@ export global SettingsState {
     in property <Shortcut> speakers-shortcut;
     in property <Shortcut> todo-shortcut;
     in property <Shortcut> tiler-shortcut;
+    // Opciones de la rejilla de ventanas y cuál está elegida.
+    in property <[string]> grids;
+    in property <int> grid;
+    callback choose-grid(int);
     in property <Shortcut> shutdown-shortcut;
     in property <Shortcut> restart-shortcut;
     in property <Shortcut> hibernate-shortcut;
@@ -291,6 +295,12 @@ export component SettingsPage inherits Rectangle {
                                 active: SettingsState.recording == 10;
                                 clicked => { SettingsState.record(10); }
                             }
+                        }
+                        SelectRow {
+                            title: @tr("Grid cells");
+                            options: SettingsState.grids;
+                            current: SettingsState.grid;
+                            chosen(n) => { SettingsState.choose-grid(n); }
                         }
                     }
 

@@ -524,3 +524,6 @@ msgstr "Windows no deja mover esta ventana"
 
 msgid "Nothing to undo"
 msgstr "No hay nada que deshacer"
+
+msgid "Grid cells"
+msgstr "Casillas de la rejilla"

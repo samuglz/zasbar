@@ -18,6 +18,9 @@ export global Tiler {
     in property <string> title;
     in property <string> message;
     in property <[TileCell]> cells;
+    // Casillas de la rejilla de dibujo.
+    in property <int> columns: 6;
+    in property <int> rows: 4;
     callback press(string);
     // Columna y fila de donde se empezó a arrastrar y de donde se soltó.
     callback draw(int, int, int, int);
@@ -85,7 +88,7 @@ export component TilerPanel inherits Rectangle {
         cell: cell;
     }
 
-    // Rejilla de 6 × 4: se arrastra para elegir cualquier rectángulo.
+    // Rejilla: se arrastra para elegir cualquier rectángulo.
     Text {
         x: 12px;
         y: 278px;
@@ -101,21 +104,21 @@ export component TilerPanel inherits Rectangle {
         width: parent.width - 24px;
         height: 88px;
 
-        property <int> from-column: clamp(floor(touch.pressed-x / (self.width / 6)), 0, 5);
-        property <int> from-row: clamp(floor(touch.pressed-y / (self.height / 4)), 0, 3);
-        property <int> to-column: clamp(floor(touch.mouse-x / (self.width / 6)), 0, 5);
-        property <int> to-row: clamp(floor(touch.mouse-y / (self.height / 4)), 0, 3);
+        property <int> from-column: clamp(floor(touch.pressed-x / (self.width / Tiler.columns)), 0, Tiler.columns - 1);
+        property <int> from-row: clamp(floor(touch.pressed-y / (self.height / Tiler.rows)), 0, Tiler.rows - 1);
+        property <int> to-column: clamp(floor(touch.mouse-x / (self.width / Tiler.columns)), 0, Tiler.columns - 1);
+        property <int> to-row: clamp(floor(touch.mouse-y / (self.height / Tiler.rows)), 0, Tiler.rows - 1);
 
-        for i in 24: Rectangle {
-            property <int> cell-column: mod(i, 6);
-            property <int> cell-row: floor(i / 6);
+        for i in Tiler.columns * Tiler.rows: Rectangle {
+            property <int> cell-column: mod(i, Tiler.columns);
+            property <int> cell-row: floor(i / Tiler.columns);
             property <bool> chosen: touch.pressed
                 && cell-column >= min(grid.from-column, grid.to-column) && cell-column <= max(grid.from-column, grid.to-column)
                 && cell-row >= min(grid.from-row, grid.to-row) && cell-row <= max(grid.from-row, grid.to-row);
-            x: cell-column * parent.width / 6 + 1px;
-            y: cell-row * parent.height / 4 + 1px;
-            width: parent.width / 6 - 2px;
-            height: parent.height / 4 - 2px;
+            x: cell-column * parent.width / Tiler.columns + 1px;
+            y: cell-row * parent.height / Tiler.rows + 1px;
+            width: parent.width / Tiler.columns - 2px;
+            height: parent.height / Tiler.rows - 2px;
             border-radius: 3px;
             background: chosen ? Theme.accent : Theme.selected;
         }

@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     features::{
-        clipboard::Clipboard, files::Files, i18n::{self, tr}, settings::{pixels, Settings, Values}, system::Action, todo::Todo, usage::Usage, marks::Marks,
+        clipboard::Clipboard, files::Files, i18n::{self, tr}, settings::{pixels, Settings, Values, GRIDS}, system::Action, todo::Todo, usage::Usage, marks::Marks,
     },
     platform::{appearance, autostart, dialog, keyboard::{self, Chord}, locale},
 };
@@ -117,6 +117,9 @@ fn load(ui: &Ui, services: &Services) {
     state.set_microphone_shortcut(readable(&values.microphone_shortcut));
     state.set_speakers_shortcut(readable(&values.speakers_shortcut));
     state.set_todo_shortcut(readable(&values.todo_shortcut));
+    let grids: Vec<SharedString> = GRIDS.iter().map(|(n, columns, rows)| format!("{n}  ({columns} × {rows})").into()).collect();
+    state.set_grids(ModelRc::new(VecModel::from(grids)));
+    state.set_grid(GRIDS.iter().position(|g| g.0 == values.tiler_cells).unwrap_or(0) as i32);
     state.set_tiler_shortcut(readable(&values.tiler_shortcut));
     state.set_shutdown_shortcut(readable(&values.shutdown_shortcut));
     state.set_restart_shortcut(readable(&values.restart_shortcut));
@@ -317,6 +320,15 @@ pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
         if let Some((id, _)) = s.hidden.all().get(n as usize) {
             s.hidden.remove(id);
         }
+        load(&ui, &s);
+    });
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    state.on_choose_grid(move |n| {
+        let Some(ui) = weak.upgrade() else { return };
+        let Some(&(cells, ..)) = GRIDS.get(n as usize) else { return };
+        s.settings.update(|v| v.tiler_cells = cells);
+        ui.invoke_focus_keys();
         load(&ui, &s);
     });
 

@@ -25,6 +25,8 @@ pub struct Values {
     pub todo_shortcut: String,
     /// Abre el panel de ventanas; puede estar vacío.
     pub tiler_shortcut: String,
+    /// Casillas de la rejilla para dibujar una ventana: una de GRIDS.
+    pub tiler_cells: u8,
     pub emoji_columns: u8,
     /// 0 amarillo, 1 a 5 de más claro a más oscuro.
     pub emoji_tone: u8,
@@ -55,6 +57,7 @@ impl Default for Values {
             speakers_shortcut: String::new(),
             todo_shortcut: String::new(),
             tiler_shortcut: "Alt+Shift+W".into(),
+            tiler_cells: 24,
             shutdown_shortcut: String::new(),
             restart_shortcut: String::new(),
             hibernate_shortcut: String::new(),
@@ -68,6 +71,15 @@ impl Default for Values {
             record_clipboard: true,
         }
     }
+}
+
+/// Rejillas que se pueden elegir: casillas, columnas y filas. Con más de 48 ya no se atina.
+pub const GRIDS: [(u8, u8, u8); 11] =
+    [(4, 2, 2), (6, 3, 2), (8, 4, 2), (9, 3, 3), (12, 4, 3), (16, 4, 4), (18, 6, 3), (24, 6, 4), (32, 8, 4), (36, 9, 4), (48, 12, 4)];
+
+/// Columnas y filas para ese número de casillas, si es uno de los de `GRIDS`.
+pub fn grid_of(cells: u8) -> Option<(u8, u8)> {
+    GRIDS.iter().find(|(n, ..)| *n == cells).map(|&(_, columns, rows)| (columns, rows))
 }
 
 /// Por defecto solo vive en memoria; `load` lo conserva entre arranques.
@@ -111,6 +123,7 @@ fn parse(text: &str) -> Values {
             "atajo_altavoces" => values.speakers_shortcut = value.into(),
             "atajo_tareas" => values.todo_shortcut = value.into(),
             "atajo_ventanas" => values.tiler_shortcut = value.into(),
+            "casillas_ventanas" => values.tiler_cells = value.parse().ok().filter(|&n| grid_of(n).is_some()).unwrap_or(24),
             "atajo_apagar" => values.shutdown_shortcut = value.into(),
             "atajo_reiniciar" => values.restart_shortcut = value.into(),
             "atajo_hibernar" => values.hibernate_shortcut = value.into(),
@@ -138,7 +151,7 @@ pub fn pixels(text: &str) -> Option<f64> {
 fn serialize(values: &Values) -> String {
     let yes = |on| if on { "si" } else { "no" };
     format!(
-        "atajo_abrir={}\natajo_portapapeles={}\ncalculadora={}\narchivos={}\nguardar_portapapeles={}\nocultos={}\natajo_emojis={}\ncolumnas_emojis={}\ntono_emojis={}\nidioma={}\npx_por_rem={}\natajo_micro={}\natajo_altavoces={}\natajo_tareas={}\ntema={}\nmonitor={}\natajo_apagar={}\natajo_reiniciar={}\natajo_hibernar={}\ncompacto={}\natajo_ventanas={}\n",
+        "atajo_abrir={}\natajo_portapapeles={}\ncalculadora={}\narchivos={}\nguardar_portapapeles={}\nocultos={}\natajo_emojis={}\ncolumnas_emojis={}\ntono_emojis={}\nidioma={}\npx_por_rem={}\natajo_micro={}\natajo_altavoces={}\natajo_tareas={}\ntema={}\nmonitor={}\natajo_apagar={}\natajo_reiniciar={}\natajo_hibernar={}\ncompacto={}\natajo_ventanas={}\ncasillas_ventanas={}\n",
         values.open_shortcut,
         values.clipboard_shortcut,
         yes(values.calculator),
@@ -160,6 +173,7 @@ fn serialize(values: &Values) -> String {
         values.hibernate_shortcut,
         yes(values.compact),
         values.tiler_shortcut,
+        values.tiler_cells,
     )
 }
 
@@ -185,6 +199,7 @@ mod tests {
             speakers_shortcut: "Ctrl+Alt+M".into(),
             todo_shortcut: "Alt+Shift+T".into(),
             tiler_shortcut: String::new(),
+            tiler_cells: 48,
             emoji_columns: 6,
             shutdown_shortcut: "Ctrl+Alt+P".into(),
             restart_shortcut: "Ctrl+Alt+R".into(),
@@ -193,6 +208,8 @@ mod tests {
             record_clipboard: false,
         };
         assert_eq!(parse(&serialize(&values)), values);
+        assert!(GRIDS.iter().all(|&(n, columns, rows)| n == columns * rows));
+        assert_eq!(parse("casillas_ventanas=7").tiler_cells, 24);
         assert_eq!(parse("basura\natajo_abrir=\n"), Values::default());
     }
 }
