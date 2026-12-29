@@ -22,7 +22,32 @@ export struct SavedEntry {
     apps: [string],
 }
 
+export struct ExtensionPreference {
+    name: string,
+    title: string,
+    secret: bool,
+    saved: bool,
+    // Vacío si es secreto: nunca vuelve a la interfaz.
+    value: string,
+}
+
+export struct ExtensionEntry {
+    id: string,
+    title: string,
+    description: string,
+    domains: string,
+    enabled: bool,
+    // Por qué no se puede usar; vacío si se puede.
+    problem: string,
+    preferences: [ExtensionPreference],
+}
+
 export global SettingsState {
+    in property <[ExtensionEntry]> extensions;
+    callback toggle-extension(string);
+    // Extensión, ajuste y valor; vacío lo borra.
+    callback set-preference(string, string, string);
+    callback open-extensions();
     in-out property <bool> open;
     // Primer arranque: se pide el atajo para abrir.
     in-out property <bool> welcome;
@@ -141,7 +166,7 @@ export component SettingsPage inherits Rectangle {
                         font-size: 16px;
                         vertical-alignment: center;
                     }
-                    for name[i] in [@tr("General"), @tr("Shortcuts"), @tr("Calculator"), @tr("Clipboard"), @tr("Emojis"), @tr("Files"), @tr("System Actions"), @tr("Tasks"), @tr("Windows"), @tr("Language"), @tr("About")]: MenuEntry {
+                    for name[i] in [@tr("General"), @tr("Shortcuts"), @tr("Calculator"), @tr("Clipboard"), @tr("Emojis"), @tr("Files"), @tr("System Actions"), @tr("Tasks"), @tr("Windows"), @tr("Language"), @tr("Extensions"), @tr("About")]: MenuEntry {
                         text: name;
                         active: SettingsState.tab == i;
                         clicked => { SettingsState.tab = i; }
@@ -205,13 +230,52 @@ export component SettingsPage inherits Rectangle {
                     }
 
                     // Atribución que pide la licencia gratuita de Slint.
-                    if SettingsState.tab == 10: VerticalLayout {
+                    if SettingsState.tab == 11: VerticalLayout {
                         spacing: Theme.gap;
                         // El widget sigue el tema de Windows; aquí manda el de la app.
                         init => { Palette.color-scheme = Theme.light ? ColorScheme.light : ColorScheme.dark; }
                         Text { text: "Zasbar"; color: Theme.text; font-size: 18px; font-weight: 600; }
                         Text { text: @tr("Open source under the MIT license"); color: Theme.muted; font-size: 12px; }
                         AboutSlint { }
+                    }
+
+                    if SettingsState.tab == 10: VerticalLayout {
+                        if SettingsState.extensions.length == 0: Text { height: 28px; text: @tr("No extensions installed"); color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+                        for entry in SettingsState.extensions: VerticalLayout {
+                            padding-bottom: 6px;
+                            SettingRow {
+                                title: entry.title;
+                                note: entry.problem != "" ? entry.problem : entry.description;
+                                if entry.problem == "": Switch {
+                                    label: entry.title;
+                                    on: entry.enabled;
+                                    toggled => { SettingsState.toggle-extension(entry.id); }
+                                }
+                            }
+                            if entry.domains != "": Text { text: entry.domains; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                            for preference in entry.preferences: VerticalLayout {
+                                spacing: 4px;
+                                padding-top: 6px;
+                                Text { text: preference.title; color: Theme.text; font-size: 13px; }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    TextField {
+                                        horizontal-stretch: 1;
+                                        secret: preference.secret;
+                                        placeholder: !preference.saved ? @tr("Type it and press Enter")
+                                            : preference.secret ? @tr("Saved") : preference.value;
+                                        accepted(text) => { if (text != "") { SettingsState.set-preference(entry.id, preference.name, text); } }
+                                    }
+                                    if preference.saved: Button { text: @tr("Remove"); clicked => { SettingsState.set-preference(entry.id, preference.name, ""); } }
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            padding-top: 8px;
+                            padding-bottom: 8px;
+                            Button { text: @tr("Open extensions folder"); clicked => { SettingsState.open-extensions(); } }
+                        }
                     }
 
                     if SettingsState.tab == 9: HorizontalLayout {

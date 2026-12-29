@@ -196,6 +196,9 @@ mod tests {
         assert_eq!(run("export function c() { return list(Array.from({length: 10000}, () => ({ title: 't' }))) }").unwrap().len(), 50);
         let got = run(r#"export function c() { return list([{ title: "t", actions: [open("file:///c:/x.exe"), open("calc.exe")] }]) }"#).unwrap();
         assert!(got[0].actions.is_empty());
+        // Una comilla rompería el argumento con el que se abre en el Explorador.
+        let got = run(r#"export function c() { return list([{ title: "t", actions: [open('https://a.b/"/root,C:\\x.exe')] }]) }"#).unwrap();
+        assert!(got[0].actions.is_empty());
     }
 
     #[test]

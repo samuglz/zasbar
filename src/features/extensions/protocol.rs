@@ -138,6 +138,6 @@ fn cut(text: &str, max: usize) -> String {
 /// Solo páginas web: nunca un fichero, un programa ni otro protocolo.
 pub fn is_web(url: &str) -> bool {
     url.len() <= MAX_URL
-        && !url.chars().any(|c| c <= ' ' || c.is_control())
+        && !url.chars().any(|c| c <= ' ' || c.is_control() || c == '"')
         && ["https://", "http://"].iter().any(|scheme| url.strip_prefix(scheme).is_some_and(|rest| !rest.is_empty()))
 }

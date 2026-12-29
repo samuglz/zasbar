@@ -38,6 +38,8 @@ struct View {
     /// El menú abierto: sobre qué resultado, sus acciones y cuáles quedan tras filtrar.
     menu: RefCell<(String, Vec<MenuAction>)>,
     menu_shown: RefCell<Vec<usize>>,
+    /// La extensión que espera a que se confirme que se activa.
+    approving: RefCell<Option<features::extensions::manifest::Manifest>>,
     /// La acción que espera a que se confirme.
     pending: RefCell<Option<(String, &'static str)>>,
     /// Posición o disposición que espera a que se confirme sustituir la que ya había.
@@ -697,6 +699,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         todo: todo.clone(),
         hidden,
         favorites,
+        extensions,
     };
     *view().settings.borrow_mut() = Some(services.clone());
     settings::connect(&ui, &tray.as_weak(), services.clone());
@@ -752,6 +755,13 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             let pending = view().pending.borrow_mut().take();
             if let Some((id, key)) = pending {
                 perform(&ui, &id, key);
+            }
+            return;
+        }
+        if name == "extension" {
+            let services = view().settings.borrow().clone();
+            if let Some(services) = services {
+                settings::approve_extension(&ui, &services);
             }
             return;
         }

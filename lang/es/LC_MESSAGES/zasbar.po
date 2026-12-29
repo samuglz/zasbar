@@ -716,3 +716,36 @@ msgstr "Error de la extensión"
 
 msgid "The extension took too long"
 msgstr "La extensión ha tardado demasiado"
+
+msgid "Extensions"
+msgstr "Extensiones"
+
+msgid "No extensions installed"
+msgstr "No hay extensiones instaladas"
+
+msgid "Type it and press Enter"
+msgstr "Escríbelo y pulsa Enter"
+
+msgid "Saved"
+msgstr "Guardado"
+
+msgid "Open extensions folder"
+msgstr "Abrir la carpeta de extensiones"
+
+msgid "Made for another version of Zasbar"
+msgstr "Hecha para otra versión de Zasbar"
+
+msgid "The manifest is not valid"
+msgstr "El manifiesto no es válido"
+
+msgid "It will not connect to the internet."
+msgstr "No se conectará a internet."
+
+msgid "It will be able to connect to {}"
+msgstr "Podrá conectarse a {}"
+
+msgid "Turn on {}?"
+msgstr "¿Activar {}?"
+
+msgid "Turn on"
+msgstr "Activar"
