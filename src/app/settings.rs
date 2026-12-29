@@ -3,11 +3,11 @@
 use super::{
     hide_on_focus_loss, hwnd,
     hotkeys::Target,
-    view, SettingsState, Shortcut, Theme, Tray, Ui, WindowCommand, APP_NAME,
+    view, SettingsState, Shortcut, Theme, Tray, Ui, SavedEntry, WindowCommand, APP_NAME,
 };
 use crate::{
     features::{
-        clipboard::Clipboard, files::Files, i18n::{self, tr}, settings::{pixels, Settings, Values, GRIDS}, tiler::{COMMANDS, GAPS}, system::Action, todo::Todo, usage::Usage, marks::Marks,
+        clipboard::Clipboard, files::Files, i18n::{self, tr}, layouts, settings::{pixels, Settings, Values, GRIDS}, tiler::{COMMANDS, GAPS}, system::Action, todo::Todo, usage::Usage, marks::Marks,
     },
     platform::{appearance, autostart, dialog, keyboard::{self, Chord}, locale},
 };
@@ -73,6 +73,12 @@ pub fn apply_theme(ui: &Ui, settings: &Settings) {
 }
 
 const FIRST_COMMAND: i32 = 100;
+const FIRST_SAVED: i32 = 200;
+
+/// La clave del atajo de la posición guardada con ese número.
+fn saved_key(n: i32) -> Option<String> {
+    view().layouts.borrow().all().get(usize::try_from(n).ok()?).map(|s| format!("@{}", s.name))
+}
 
 const SCREENS: [&str; 3] = ["primary", "mouse", "window"];
 
@@ -132,6 +138,18 @@ fn load(ui: &Ui, services: &Services) {
         .map(|c| WindowCommand { name: tr(c.name).into(), shortcut: readable(values.window_shortcuts.get(c.id).map_or("", String::as_str)) })
         .collect();
     state.set_window_commands(ModelRc::new(VecModel::from(commands)));
+    let saved: Vec<SavedEntry> = view()
+        .layouts
+        .borrow()
+        .all()
+        .into_iter()
+        .map(|s| {
+            let apps: Vec<SharedString> = s.spots.iter().filter(|_| s.is_layout()).map(|w| w.label.as_str().into()).collect();
+            let shortcut = readable(values.window_shortcuts.get(&format!("@{}", s.name)).map_or("", String::as_str));
+            SavedEntry { name: s.name.into(), shortcut, apps: ModelRc::new(VecModel::from(apps)) }
+        })
+        .collect();
+    state.set_saved(ModelRc::new(VecModel::from(saved)));
     state.set_tiler_shortcut(readable(&values.tiler_shortcut));
     state.set_shutdown_shortcut(readable(&values.shutdown_shortcut));
     state.set_restart_shortcut(readable(&values.restart_shortcut));
@@ -159,6 +177,8 @@ pub fn apply_hotkeys(settings: &Settings) -> Option<String> {
         (Target::System(Action::Hibernate), &values.hibernate_shortcut),
     ];
     wanted.extend(COMMANDS.iter().filter_map(|c| Some((Target::Window(c.id), values.window_shortcuts.get(c.id)?.as_str()))));
+    let saved = view.layouts.borrow().all();
+    wanted.extend(saved.iter().enumerate().filter_map(|(n, s)| Some((Target::Saved(n), values.window_shortcuts.get(&format!("@{}", s.name))?.as_str()))));
     let failed = hotkeys.as_mut()?.apply(&wanted);
     let &(_, name) = wanted.iter().find(|(target, _)| Some(target) == failed.first())?;
     Some(tr("Can't use {}: another application has it (is it already open?)").replace("{}", name))
@@ -178,11 +198,12 @@ pub fn open(ui: &Ui, services: &Services) {
     state.set_message(SharedString::default());
     load(ui, services);
     state.set_tab(0);
+    state.set_renaming(-1);
     state.set_open(true);
     super::center(ui);
 }
 
-/// El atajo que se graba con cada número: 1 abrir, 2 portapapeles, 3 emojis, 4 micrófono, 5 altavoces, 6 tareas, 7 apagar, 8 reiniciar, 9 hibernar, 10 ventanas; desde FIRST_COMMAND, cada comando de ventanas.
+/// El atajo que se graba con cada número: 1 abrir, 2 portapapeles, 3 emojis, 4 micrófono, 5 altavoces, 6 tareas, 7 apagar, 8 reiniciar, 9 hibernar, 10 ventanas; desde FIRST_COMMAND, cada comando de ventanas; desde FIRST_SAVED, cada posición guardada.
 fn slot(values: &mut Values, target: i32) -> &mut String {
     match target {
         1 => &mut values.open_shortcut,
@@ -195,6 +216,7 @@ fn slot(values: &mut Values, target: i32) -> &mut String {
         8 => &mut values.restart_shortcut,
         9 => &mut values.hibernate_shortcut,
         10 => &mut values.tiler_shortcut,
+        n if n >= FIRST_SAVED => values.window_shortcuts.entry(saved_key(n - FIRST_SAVED).unwrap_or_default()).or_default(),
         n => values.window_shortcuts.entry(COMMANDS[(n - FIRST_COMMAND) as usize % COMMANDS.len()].id.into()).or_default(),
     }
 }
@@ -221,7 +243,7 @@ pub fn record(ui: &Ui, services: &Services, chord: Chord) {
 
     let before = services.settings.get();
     let mut others = before.clone();
-    if (1..=10).chain(FIRST_COMMAND..FIRST_COMMAND + COMMANDS.len() as i32).any(|n| n != target && *slot(&mut others, n) == shortcut) {
+    if (1..=10).chain(FIRST_COMMAND..FIRST_COMMAND + COMMANDS.len() as i32).chain(FIRST_SAVED..FIRST_SAVED + view().layouts.borrow().all().len() as i32).any(|n| n != target && *slot(&mut others, n) == shortcut) {
         state.set_message(tr("Another action already uses that shortcut").into());
         return;
     }
@@ -328,6 +350,54 @@ pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
         load(&ui, &s);
     });
 
+    let (weak, s) = (ui.as_weak(), services.clone());
+    state.on_rename_saved(move |n, name| {
+        let Some(ui) = weak.upgrade() else { return };
+        let layouts = view().layouts.borrow().clone();
+        let Some(old) = layouts.all().get(n as usize).map(|saved| saved.name.clone()) else { return };
+        let name = layouts::clean(&name);
+        if !name.is_empty() && name != old {
+            if layouts.rename(&old, &name) {
+                // El atajo se va con el nombre.
+                s.settings.update(|v| {
+                    if let Some(keys) = v.window_shortcuts.remove(&format!("@{old}")) {
+                        v.window_shortcuts.insert(format!("@{name}"), keys);
+                    }
+                });
+            } else {
+                ui.global::<SettingsState>().set_message(tr("That name is already used").into());
+                return;
+            }
+        }
+        ui.global::<SettingsState>().set_renaming(-1);
+        ui.invoke_focus_keys();
+        load(&ui, &s);
+    });
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    state.on_delete_saved(move |n| {
+        let Some(ui) = weak.upgrade() else { return };
+        let layouts = view().layouts.borrow().clone();
+        let Some(name) = layouts.all().get(n as usize).map(|saved| saved.name.clone()) else { return };
+        layouts.remove(&name);
+        s.settings.update(|v| {
+            v.window_shortcuts.remove(&format!("@{name}"));
+        });
+        // Los atajos van por número: se vuelven a registrar.
+        apply_hotkeys(&s.settings);
+        ui.global::<SettingsState>().set_renaming(-1);
+        load(&ui, &s);
+    });
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    state.on_remove_saved_app(move |n, app| {
+        let Some(ui) = weak.upgrade() else { return };
+        let layouts = view().layouts.borrow().clone();
+        let Some(name) = layouts.all().get(n as usize).map(|saved| saved.name.clone()) else { return };
+        layouts.remove_spot(&name, app as usize);
+        apply_hotkeys(&s.settings);
+        load(&ui, &s);
+    });
     let (weak, s) = (ui.as_weak(), services.clone());
     state.on_choose_gap(move |windows, n| {
         let Some(ui) = weak.upgrade() else { return };

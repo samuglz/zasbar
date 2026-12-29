@@ -2,10 +2,12 @@
 
 use super::{hwnd, notify, view, TileCell, Tiler, Ui};
 use crate::{
-    features::{i18n::tr, settings::{grid_of, Values}, tiler, Notice},
+    features::{i18n::tr, layouts::{self, Saved, Spot}, settings::{grid_of, Values}, tiler, Notice},
     platform::{arrange::{self, Snapshot}, screen::{self, Area, Screen}, window},
 };
+use crate::platform::shell;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use std::{path::Path, time::Duration};
 
 /// Los últimos movimientos, para deshacerlos.
 const HISTORY: usize = 30;
@@ -25,6 +27,7 @@ fn gaps(area: &Area) -> tiler::Gaps {
 pub fn open(ui: &Ui) {
     let state = ui.global::<Tiler>();
     state.set_message(SharedString::default());
+    state.set_naming(0);
     if let Some((columns, rows)) = grid_of(settings().tiler_cells) {
         state.set_columns(columns.into());
         state.set_rows(rows.into());
@@ -36,6 +39,47 @@ pub fn open(ui: &Ui) {
     ui.window().set_position(slint::PhysicalPosition::new(x, y));
 }
 
+pub fn open_to_save_layout(ui: &Ui) {
+    open(ui);
+    ui.global::<Tiler>().set_naming(2);
+}
+
+/// Guarda con ese nombre la posición de la ventana anterior o, según lo pedido, la disposición
+/// de todas las que se ven.
+pub fn save(ui: &Ui, name: &str) {
+    let state = ui.global::<Tiler>();
+    let name = layouts::clean(name);
+    if name.is_empty() {
+        return;
+    }
+    let layout = state.get_naming() == 2;
+    let screens = screen::areas();
+    let spot = |window: isize, app: String| {
+        let now = arrange::snapshot(window)?;
+        let area = screen::area(Screen::ActiveWindow, window);
+        let label = layouts::label(&app);
+        Some(Spot {
+            screen: screens.iter().position(|a| *a == area).unwrap_or(0),
+            maximized: now.maximized,
+            part: tiler::fraction(now.frame, &area).map(|n| n.clamp(0.0, 1.0)),
+            app,
+            label,
+        })
+    };
+    let spots: Vec<Spot> = if layout {
+        arrange::list().into_iter().filter(|w| !w.minimized).filter_map(|w| spot(w.hwnd, w.app)).collect()
+    } else {
+        spot(view().previous.get(), String::new()).map(|s| Spot { label: String::new(), ..s }).into_iter().collect()
+    };
+    state.set_naming(0);
+    ui.invoke_focus_keys();
+    if spots.is_empty() {
+        state.set_message(tr("There are no windows to save").into());
+        return;
+    }
+    view().layouts.borrow().save(&name, spots);
+    state.set_message(tr("Saved “{}”").replace("{}", &name).into());
+}
 /// Dibuja lo que haría cada tecla con la ventana tal como está ahora.
 fn load(ui: &Ui) {
     let state = ui.global::<Tiler>();
@@ -96,6 +140,10 @@ fn refresh(ui: &Ui, done: Result<(), &'static str>) {
 
 /// Mueve `target` según una tecla del panel o el id de un comando.
 fn act(target: isize, key: &str) -> Result<(), &'static str> {
+    if let Some(name) = key.strip_prefix('@') {
+        let saved = view().layouts.borrow().get(name).ok_or_else(|| tr("There is no window to move"))?;
+        return apply(target, &saved);
+    }
     match key {
         "undo" => undo(target),
         "next" | "previous" => {
@@ -124,6 +172,66 @@ fn act(target: isize, key: &str) -> Result<(), &'static str> {
     }
 }
 
+/// Pone una posición guardada en `target`, o cada app de una disposición en su sitio, abriendo
+/// las que falten.
+fn apply(target: isize, saved: &Saved) -> Result<(), &'static str> {
+    if !saved.is_layout() {
+        let Some(spot) = saved.spots.first() else { return Ok(()) };
+        return change(target, |_, area| put(target, spot, area));
+    }
+    let mut pending = saved.spots.clone();
+    let mut used = Vec::new();
+    place_open(&mut pending, &mut used);
+    let mut launched: Vec<&str> = Vec::new();
+    for spot in &pending {
+        if launched.contains(&spot.app.as_str()) {
+            continue;
+        }
+        launched.push(&spot.app);
+        if Path::new(&spot.app).is_absolute() {
+            shell::open_path(Path::new(&spot.app));
+        } else {
+            shell::open_app(&spot.app);
+        }
+    }
+    if pending.is_empty() {
+        return Ok(());
+    }
+    // shortcut: se coloca la primera ventana que aparezca de cada app; si una enseña antes otra
+    // provisional, habrá que volver a lanzar la disposición.
+    let mut tries = 0;
+    view().launching.start(slint::TimerMode::Repeated, Duration::from_millis(500), move || {
+        place_open(&mut pending, &mut used);
+        tries += 1;
+        if pending.is_empty() || tries >= 40 {
+            view().launching.stop();
+        }
+    });
+    Ok(())
+}
+
+/// Coloca los huecos que ya tienen ventana y los quita de `pending`.
+fn place_open(pending: &mut Vec<Spot>, used: &mut Vec<isize>) {
+    let open: Vec<_> = arrange::list().into_iter().filter(|w| !used.contains(&w.hwnd)).collect();
+    let found = layouts::assign(pending, &open.iter().map(|w| w.app.clone()).collect::<Vec<_>>());
+    let screens = screen::areas();
+    // De atrás adelante, para que queden apiladas como se guardaron.
+    for n in (0..pending.len()).rev() {
+        let Some(window) = found[n].map(|w| open[w].hwnd) else { continue };
+        let spot = pending.remove(n);
+        used.push(window);
+        let Some(area) = screens.get(spot.screen.min(screens.len().saturating_sub(1))) else { continue };
+        // Las de administrador no se dejan mover: se pasa a la siguiente.
+        let _ = change(window, |_, _| put(window, &spot, area));
+        arrange::raise(window);
+    }
+}
+
+fn put(window: isize, spot: &Spot, area: &Area) -> bool {
+    let [x, y, w, h] = spot.part.map(f64::from);
+    // Primero al sitio, también si va maximizada: así se maximiza en su monitor.
+    arrange::place(window, tiler::rect([x, y, w, h], area, tiler::Gaps::default())) && (!spot.maximized || arrange::maximize(window))
+}
 /// Hace un cambio en la ventana y, si sale, apunta cómo estaba.
 fn change(target: isize, apply: impl FnOnce(&Snapshot, &Area) -> bool) -> Result<(), &'static str> {
     let before = arrange::snapshot(target).ok_or_else(|| tr("There is no window to move"))?;

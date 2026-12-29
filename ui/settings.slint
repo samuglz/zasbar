@@ -1,3 +1,4 @@
+import { Dialog } from "dialog.slint";
 import { AboutSlint, Palette } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Switch } from "switch.slint";
@@ -12,6 +13,13 @@ export struct Shortcut {
 export struct WindowCommand {
     name: string,
     shortcut: Shortcut,
+}
+
+export struct SavedEntry {
+    name: string,
+    shortcut: Shortcut,
+    // Vacío si es una posición suelta.
+    apps: [string],
 }
 
 export global SettingsState {
@@ -52,6 +60,14 @@ export global SettingsState {
     // El primero: entre ventanas (si no, con la pantalla).
     callback choose-gap(bool, int);
     in property <[WindowCommand]> window-commands;
+    // Posiciones y disposiciones guardadas; atajos desde 200.
+    in property <[SavedEntry]> saved;
+    in-out property <int> renaming: -1;
+    in-out property <int> deleting;
+    callback rename-saved(int, string);
+    callback delete-saved(int);
+    // La entrada y la app que se quita de ella.
+    callback remove-saved-app(int, int);
     in property <Shortcut> shutdown-shortcut;
     in property <Shortcut> restart-shortcut;
     in property <Shortcut> hibernate-shortcut;
@@ -324,6 +340,48 @@ export component SettingsPage inherits Rectangle {
                             options: SettingsState.gaps;
                             current: SettingsState.window-gap;
                             chosen(n) => { SettingsState.choose-gap(true, n); }
+                        }
+                        Text { height: 30px; text: @tr("Saved positions and layouts"); color: Theme.muted; font-size: 12px; vertical-alignment: bottom; }
+                        if SettingsState.saved.length == 0: Text { height: 28px; text: @tr("Nothing yet: press G or L in the window panel"); color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+                        for entry[i] in SettingsState.saved: VerticalLayout {
+                            SettingRow {
+                                title: entry.name;
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Button {
+                                        text: SettingsState.recording == 200 + i ? @tr("Press the keys…")
+                                            : entry.shortcut.text == "" ? @tr("No shortcut") : entry.shortcut.text;
+                                        keys: SettingsState.recording == 200 + i ? [] : entry.shortcut.keys;
+                                        active: SettingsState.recording == 200 + i;
+                                        clicked => { SettingsState.record(200 + i); }
+                                    }
+                                    Button {
+                                        text: @tr("Rename");
+                                        clicked => { SettingsState.renaming = SettingsState.renaming == i ? -1 : i; }
+                                    }
+                                    Button {
+                                        text: @tr("Delete");
+                                        clicked => {
+                                            SettingsState.deleting = i;
+                                            Dialog.ask(@tr("Delete “{}”?", entry.name), @tr("This can't be undone."), @tr("Delete"), true, "saved");
+                                        }
+                                    }
+                                }
+                            }
+                            if SettingsState.renaming == i: TextField {
+                                placeholder: @tr("New name, then Enter");
+                                init => { self.focus(); }
+                                accepted(name) => { SettingsState.rename-saved(i, name); }
+                            }
+                            for app[n] in entry.apps: HorizontalLayout {
+                                padding-left: 14px;
+                                spacing: 12px;
+                                Text { horizontal-stretch: 1; height: 28px; text: app; color: Theme.muted; font-size: 12px; vertical-alignment: center; overflow: elide; }
+                                Button {
+                                    text: @tr("Remove");
+                                    clicked => { SettingsState.remove-saved-app(i, n); }
+                                }
+                            }
                         }
                         Text { height: 30px; text: @tr("Direct shortcuts"); color: Theme.muted; font-size: 12px; vertical-alignment: bottom; }
                         for command[i] in SettingsState.window-commands: SettingRow {

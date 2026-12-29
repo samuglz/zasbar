@@ -116,7 +116,7 @@ fn parts(key: &str) -> Vec<Part> {
 
 /// Los bordes se redondean por separado para que dos vecinas no dejen hueco. El margen entre
 /// ventanas se reparte entre las dos.
-fn rect(part: Part, area: &Area, gaps: Gaps) -> Rect {
+pub fn rect(part: Part, area: &Area, gaps: Gaps) -> Rect {
     let edge = |from: i32, size: i32, at: f64| from + (size as f64 * at).round() as i32;
     let near = |at: f64| if at < 0.001 { gaps.screen } else { gaps.window / 2 };
     let far = |at: f64| if at > 0.999 { gaps.screen } else { gaps.window - gaps.window / 2 };

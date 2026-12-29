@@ -4,7 +4,7 @@ use crate::features::actions::{MenuAction, OPEN};
 use crate::features::marks::Marks;
 use crate::features::system::Action;
 use crate::{
-    features::{apps::Apps, clipboard::Clipboard, emoji::Emojis, files::Files, grid, launcher::Launcher, settings::Settings, todo::Todo, usage::Usage, Feature, Item, Notice, Outcome},
+    features::{apps::Apps, clipboard::Clipboard, emoji::Emojis, files::Files, grid, launcher::Launcher, layouts::Layouts, settings::Settings, todo::Todo, usage::Usage, Feature, Item, Notice, Outcome},
     platform::{arrange::Snapshot, autostart, hook, icons, keyboard, screen::{self, Screen}, toast, window},
 };
 use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
@@ -30,6 +30,9 @@ slint::include_modules!();
 struct View {
     /// Ventanas movidas y cómo estaban.
     moves: RefCell<Vec<(isize, Snapshot)>>,
+    layouts: RefCell<Arc<Layouts>>,
+    /// Espera a que aparezcan las ventanas de las apps que se acaban de abrir.
+    launching: slint::Timer,
     /// El menú abierto: sobre qué resultado, sus acciones y cuáles quedan tras filtrar.
     menu: RefCell<(String, Vec<MenuAction>)>,
     menu_shown: RefCell<Vec<usize>>,
@@ -253,8 +256,9 @@ fn apply(ui: &Ui, outcome: Outcome) {
         Outcome::Window(command) => {
             // Primero se oculta: la ventana a mover recupera el foco.
             hide(ui);
-            return tiler::run(ui, command, view().previous.get());
+            return tiler::run(ui, &command, view().previous.get());
         }
+        Outcome::SaveLayout => return tiler::open_to_save_layout(ui),
         Outcome::Configure(tab) => {
             let services = view().settings.borrow().clone();
             if let Some(services) = services {
@@ -574,10 +578,12 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let todo = Arc::new(Todo::load());
     let favorites = Arc::new(Marks::load("favoritos.txt"));
     let hidden = Arc::new(Marks::load("ocultos.txt"));
+    *view().layouts.borrow_mut() = Arc::new(Layouts::load());
     let launcher: Arc<dyn Feature> = Arc::new(Launcher {
         usage: usage.clone(),
         favorites,
         hidden: hidden.clone(),
+        layouts: view().layouts.borrow().clone(),
         todo: todo.clone(),
         emojis: emojis.clone(),
         apps: apps.clone(),
@@ -645,6 +651,13 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             let window = if window::we_have_focus() { view().previous.get() } else { window::foreground() };
             tiler::run(ui, command, window);
         }
+        Target::Saved(n) => {
+            let saved = view().layouts.borrow().all().into_iter().nth(n);
+            if let Some(saved) = saved {
+                let window = if window::we_have_focus() { view().previous.get() } else { window::foreground() };
+                tiler::run(ui, &format!("@{}", saved.name), window);
+            }
+        }
         Target::Tiler => {
             show(ui, main.clone());
             tiler::open(ui);
@@ -675,6 +688,12 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     ui.global::<Tiler>().on_press(move |key| {
         if let Some(ui) = weak.upgrade() {
             tiler::press(&ui, &key);
+        }
+    });
+    let weak = ui.as_weak();
+    ui.global::<Tiler>().on_save(move |name| {
+        if let Some(ui) = weak.upgrade() {
+            tiler::save(&ui, &name);
         }
     });
     let weak = ui.as_weak();

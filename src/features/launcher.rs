@@ -1,6 +1,6 @@
 use super::{
     actions::{self, action, MenuAction}, marks::Marks, usage::Usage,
-    apps::Apps, calculator::Calculator, clipboard::Clipboard, emoji::Emojis, files::Files, i18n::tr, matching::Query, settings::Settings, system::Action, todo::Todo, Feature, Hint, Item, Outcome,
+    apps::Apps, layouts::Layouts, calculator::Calculator, clipboard::Clipboard, emoji::Emojis, files::Files, i18n::tr, matching::Query, settings::Settings, system::Action, todo::Todo, Feature, Hint, Item, Outcome,
 };
 use super::tiler;
 use crate::platform::shell;
@@ -36,6 +36,10 @@ const PLACE_GLYPH: char = '\u{E7F4}';
 /// Cuántos comandos de ventanas caben en una búsqueda sin tapar lo demás.
 const MAX_PLACES: usize = 6;
 
+/// Delante del nombre de una posición o disposición guardada.
+const SAVED: &str = ">propia:";
+const SAVE_LAYOUT: &str = "Save Window Layout";
+const SAVE_LAYOUT_ID: &str = ">guardar-disposicion";
 /// La caja principal: busca en todo a la vez.
 pub struct Launcher {
     pub apps: Arc<Apps>,
@@ -47,6 +51,7 @@ pub struct Launcher {
     pub usage: Arc<Usage>,
     pub favorites: Arc<Marks>,
     pub hidden: Arc<Marks>,
+    pub layouts: Arc<Layouts>,
 }
 
 impl Feature for Launcher {
@@ -72,7 +77,7 @@ impl Feature for Launcher {
         let enabled = self.settings.get();
         let mut head = if enabled.calculator { Calculator { rem_px: enabled.rem_px }.search(query) } else { Vec::new() };
         head.iter_mut().for_each(|i| i.id.insert(0, CALC));
-        let commands = [(HISTORY, COMMAND, '\u{E77F}'), (EMOJIS, EMOJIS_ID, '\u{E76E}'), (TODO, TODO_ID, '\u{E9D5}'), (WINDOWS, WINDOWS_ID, '\u{E7F4}')];
+        let commands = [(HISTORY, COMMAND, '\u{E77F}'), (EMOJIS, EMOJIS_ID, '\u{E76E}'), (TODO, TODO_ID, '\u{E9D5}'), (WINDOWS, WINDOWS_ID, '\u{E7F4}'), (SAVE_LAYOUT, SAVE_LAYOUT_ID, PLACE_GLYPH)];
         for (name, id, glyph) in commands {
             if matches_command(query, name) {
                 head.push(command(id.into(), tr(name), glyph));
@@ -84,6 +89,11 @@ impl Feature for Launcher {
             if found {
                 head.push(command(format!("{SYSTEM}{n}"), tr(action.name()), action.glyph()));
             }
+        }
+        if query.trim().chars().count() >= 2 {
+            let typed = Query::new(query);
+            let saved = self.layouts.all().into_iter().filter(|s| typed.score(&s.name, false).is_some()).take(MAX_PLACES);
+            head.extend(saved.map(|s| command(format!("{SAVED}{}", s.name), &s.name, PLACE_GLYPH)));
         }
         // Con menos de tres letras casi todos coincidirían.
         if query.trim().chars().count() >= 3 {
@@ -198,7 +208,8 @@ impl Feature for Launcher {
                 COMMAND => 3,
                 EMOJIS_ID => 4,
                 TODO_ID => 7,
-                WINDOWS_ID => 8,
+                WINDOWS_ID | SAVE_LAYOUT_ID => 8,
+                id if id.starts_with(SAVED) => 8,
                 id if id.starts_with(PLACE) => 8,
                 _ => 6,
             }),
@@ -220,7 +231,11 @@ impl Feature for Launcher {
                 None => Outcome::Stay,
             }
         } else if let Some(place) = window_command(id) {
-            Outcome::Window(place.id)
+            Outcome::Window(place.id.into())
+        } else if let Some(name) = id.strip_prefix(SAVED) {
+            Outcome::Window(format!("@{name}"))
+        } else if id == SAVE_LAYOUT_ID {
+            Outcome::SaveLayout
         } else if id == WINDOWS_ID {
             Outcome::Tile
         } else if id == TODO_ID {
@@ -249,6 +264,9 @@ impl Launcher {
         if let Some((_, title)) = self.favorites.all().into_iter().find(|(i, _)| i == id) {
             return title;
         }
+        if let Some(name) = id.strip_prefix(SAVED) {
+            return name.into();
+        }
         // La lista de comandos o de apps, según el caso.
         match known_command(id) {
             Some((name, _)) => tr(name).into(),
@@ -269,6 +287,7 @@ fn known_command(id: &str) -> Option<(&'static str, char)> {
         EMOJIS_ID => Some((EMOJIS, '\u{E76E}')),
         TODO_ID => Some((TODO, '\u{E9D5}')),
         WINDOWS_ID => Some((WINDOWS, '\u{E7F4}')),
+        SAVE_LAYOUT_ID => Some((SAVE_LAYOUT, PLACE_GLYPH)),
         _ if id.starts_with(PLACE) => window_command(id).map(|c| (c.name, PLACE_GLYPH)),
         _ => {
             let action = Action::ALL.get(id.strip_prefix(SYSTEM)?.parse::<usize>().ok()?)?;
@@ -279,6 +298,9 @@ fn known_command(id: &str) -> Option<(&'static str, char)> {
 
 /// La fila de un favorito; `None` si era un archivo que ya no está.
 fn favorite(id: String, title: String) -> Option<Item> {
+    if id.starts_with(SAVED) {
+        return Some(command(id, &title, PLACE_GLYPH));
+    }
     if let Some((name, glyph)) = known_command(&id) {
         return Some(command(id, tr(name), glyph));
     }

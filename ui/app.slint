@@ -2,7 +2,7 @@ import { Theme } from "theme.slint";
 import { SearchBox } from "search_box.slint";
 import { ResultRow, Row } from "result_row.slint";
 import { CalcCard } from "calc_card.slint";
-import { SettingsPage, SettingsState, WindowCommand } from "settings.slint";
+import { SettingsPage, SettingsState, WindowCommand, SavedEntry } from "settings.slint";
 import { EmojiGrid, GridLine } from "emoji_grid.slint";
 import { Button } from "controls.slint";
 import { ConfirmDialog, Dialog } from "dialog.slint";
@@ -15,7 +15,7 @@ import "fonts/Inter-Medium.ttf";
 import "fonts/Inter-SemiBold.ttf";
 
 export { Tray } from "tray.slint";
-export { Actions, Dialog, SettingsState, Theme, TileCell, Tiler, WindowCommand }
+export { Actions, Dialog, SettingsState, Theme, TileCell, Tiler, WindowCommand, SavedEntry }
 
 export component Ui inherits Window {
     title: "Zasbar";
@@ -110,6 +110,8 @@ export component Ui inherits Window {
             SettingsState.clear-usage();
         } else if (Dialog.key == "clipboard") {
             SettingsState.clear-clipboard();
+        } else if (Dialog.key == "saved") {
+            SettingsState.delete-saved(SettingsState.deleting);
         } else if (Dialog.key == "done") {
             SettingsState.clear-done();
         } else {
@@ -138,6 +140,10 @@ export component Ui inherits Window {
                 return accept;
             }
             if (Tiler.open) {
+                if (Tiler.naming != 0) {
+                    if (e.text == Key.Escape) { Tiler.naming = 0; keys.focus(); return accept; }
+                    return reject;
+                }
                 if (e.modifiers.control || e.modifiers.alt || e.modifiers.meta) { return accept; }
                 if (e.text == Key.Escape) { root.dismiss(); }
                 else if (e.text == Key.Return) { Tiler.press("max"); }
@@ -152,6 +158,8 @@ export component Ui inherits Window {
                 else if (e.text == "-") { Tiler.press("shrink"); }
                 else if (e.text == "h" || e.text == "H") { Tiler.press("width"); }
                 else if (e.text == "v" || e.text == "V") { Tiler.press("height"); }
+                else if (e.text == "g" || e.text == "G") { Tiler.naming = 1; }
+                else if (e.text == "l" || e.text == "L") { Tiler.naming = 2; }
                 else if (e.text == "q" || e.text == "Q") { Tiler.press("q"); }
                 else if (e.text == "w" || e.text == "W") { Tiler.press("w"); }
                 else if (e.text == "e" || e.text == "E") { Tiler.press("e"); }

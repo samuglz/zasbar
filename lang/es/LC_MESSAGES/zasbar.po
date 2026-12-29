@@ -507,9 +507,6 @@ msgstr "Monitor"
 msgid "Undo"
 msgstr "Deshacer"
 
-msgid "H width · V height · + − size · arrows move"
-msgstr "H ancho · V alto · + − tamaño · flechas mover"
-
 msgid "There is no window to move"
 msgstr "No hay ninguna ventana que mover"
 
@@ -599,3 +596,39 @@ msgstr "Espacio entre ventanas"
 
 msgid "Direct shortcuts"
 msgstr "Atajos directos"
+
+msgid "H width · V height · + − size · arrows move · G save position · L save layout"
+msgstr "H ancho · V alto · +− tamaño · flechas · G guardar sitio · L disposición"
+
+msgid "Save Window Layout"
+msgstr "Guardar disposición de ventanas"
+
+msgid "Name of this layout"
+msgstr "Nombre de esta disposición"
+
+msgid "Name of this position"
+msgstr "Nombre de esta posición"
+
+msgid "There are no windows to save"
+msgstr "No hay ventanas que guardar"
+
+msgid "Saved “{}”"
+msgstr "Guardada «{}»"
+
+msgid "Saved positions and layouts"
+msgstr "Posiciones y disposiciones guardadas"
+
+msgid "Nothing yet: press G or L in the window panel"
+msgstr "Nada aún: pulsa G o L en el panel de ventanas"
+
+msgid "Rename"
+msgstr "Renombrar"
+
+msgid "Delete “{}”?"
+msgstr "¿Borrar «{}»?"
+
+msgid "New name, then Enter"
+msgstr "Nombre nuevo y Enter"
+
+msgid "That name is already used"
+msgstr "Ese nombre ya está en uso"

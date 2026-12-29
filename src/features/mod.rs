@@ -7,6 +7,7 @@ pub mod files;
 pub mod grid;
 pub mod i18n;
 pub mod launcher;
+pub mod layouts;
 pub mod marks;
 mod matching;
 pub mod settings;
@@ -102,7 +103,9 @@ pub enum Outcome {
     /// Abrir el panel de ventanas.
     Tile,
     /// Cerrar y aplicar este comando de ventanas a la anterior.
-    Window(&'static str),
+    Window(String),
+    /// Abrir el panel de ventanas para poner nombre a la disposición actual.
+    SaveLayout,
     /// Preguntar antes de hacerlo.
     Confirm(system::Action),
     /// Seguir en la ventana con otra utilidad.

@@ -8,7 +8,7 @@ teclado sin gastar memoria de más y sin depender de programas externos.
 - Buscar y abrir aplicaciones y archivos, con favoritos
 - Si no hay resultados, buscar lo escrito en Google o DuckDuckGo
 - Menú de acciones (`Ctrl+K` o botón derecho): administrador, Explorador, copiar ruta, ocultar…
-- Gestión de ventanas (`Alt+Shift+W`): mitades, tercios, otro monitor y deshacer, con el teclado o el ratón; márgenes, atajos directos y comandos en el buscador
+- Gestión de ventanas (`Alt+Shift+W`): mitades, tercios, otro monitor y deshacer, con el teclado o el ratón; márgenes, atajos directos y comandos en el buscador; posiciones propias y disposiciones de varias apps
 - Calculadora y conversor de px, rem y em
 - Historial del portapapeles
 - Emojis y símbolos

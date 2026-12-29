@@ -1,5 +1,6 @@
 import { Theme } from "theme.slint";
 import { Keycap, KeyHints } from "key_hints.slint";
+import { TextField } from "controls.slint";
 
 // Lo que haría una tecla: qué trozo de la pantalla ocuparía la ventana (de 0 a 1).
 export struct TileCell {
@@ -22,6 +23,9 @@ export global Tiler {
     in property <int> columns: 6;
     in property <int> rows: 4;
     callback press(string);
+    // Qué nombre se está pidiendo: 0 ninguno, 1 posición, 2 disposición.
+    in-out property <int> naming;
+    callback save(string);
     // Columna y fila de donde se empezó a arrastrar y de donde se soltó.
     callback draw(int, int, int, int);
 }
@@ -153,10 +157,26 @@ export component TilerPanel inherits Rectangle {
         y: parent.height - 30px;
         width: parent.width - 24px;
         height: 24px;
-        text: @tr("H width · V height · + − size · arrows move");
+        text: @tr("H width · V height · + − size · arrows move · G save position · L save layout");
         color: Theme.muted;
-        font-size: 11px;
+        font-size: 10px;
         horizontal-alignment: center;
         vertical-alignment: center;
+        overflow: elide;
+    }
+
+    if Tiler.naming != 0: Rectangle {
+        x: 6px;
+        y: 4px;
+        width: parent.width - 12px;
+        height: 34px;
+        background: Theme.background;
+        TextField {
+            width: parent.width;
+            height: 30px;
+            placeholder: Tiler.naming == 2 ? @tr("Name of this layout") : @tr("Name of this position");
+            init => { self.focus(); }
+            accepted(name) => { Tiler.save(name); }
+        }
     }
 }

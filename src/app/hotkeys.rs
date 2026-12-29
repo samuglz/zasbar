@@ -13,6 +13,8 @@ pub enum Target {
     Tiler,
     /// Un comando de ventanas, por su id.
     Window(&'static str),
+    /// Una posición o disposición guardada, por su número.
+    Saved(usize),
     System(Action),
 }
 
