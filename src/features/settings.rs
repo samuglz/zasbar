@@ -1,7 +1,7 @@
 //! Ajustes del usuario, en `config.txt` (una línea `clave=valor` por ajuste).
 
 use super::{data_file, read_data, write_data};
-use std::{path::PathBuf, sync::Mutex};
+use std::{collections::BTreeMap, path::PathBuf, sync::Mutex};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Values {
@@ -27,6 +27,11 @@ pub struct Values {
     pub tiler_shortcut: String,
     /// Casillas de la rejilla para dibujar una ventana: una de GRIDS.
     pub tiler_cells: u8,
+    /// Margen con la pantalla y entre ventanas, en puntos lógicos.
+    pub screen_gap: u8,
+    pub window_gap: u8,
+    /// Atajo directo de cada comando de ventanas, por su id.
+    pub window_shortcuts: BTreeMap<String, String>,
     pub emoji_columns: u8,
     /// 0 amarillo, 1 a 5 de más claro a más oscuro.
     pub emoji_tone: u8,
@@ -58,6 +63,9 @@ impl Default for Values {
             todo_shortcut: String::new(),
             tiler_shortcut: "Alt+Shift+W".into(),
             tiler_cells: 24,
+            screen_gap: 0,
+            window_gap: 0,
+            window_shortcuts: BTreeMap::new(),
             shutdown_shortcut: String::new(),
             restart_shortcut: String::new(),
             hibernate_shortcut: String::new(),
@@ -123,6 +131,8 @@ fn parse(text: &str) -> Values {
             "atajo_altavoces" => values.speakers_shortcut = value.into(),
             "atajo_tareas" => values.todo_shortcut = value.into(),
             "atajo_ventanas" => values.tiler_shortcut = value.into(),
+            "margen_pantalla" => values.screen_gap = value.parse().unwrap_or(0).min(32),
+            "margen_ventanas" => values.window_gap = value.parse().unwrap_or(0).min(32),
             "casillas_ventanas" => values.tiler_cells = value.parse().ok().filter(|&n| grid_of(n).is_some()).unwrap_or(24),
             "atajo_apagar" => values.shutdown_shortcut = value.into(),
             "atajo_reiniciar" => values.restart_shortcut = value.into(),
@@ -136,7 +146,11 @@ fn parse(text: &str) -> Values {
             "px_por_rem" => values.rem_px = pixels(value).unwrap_or(16.0),
             "ocultos" => values.include_hidden = value == "si",
             "guardar_portapapeles" => values.record_clipboard = value != "no",
-            _ => {}
+            key => {
+                if let Some(command) = key.strip_prefix("atajo_ventana_").filter(|_| !value.is_empty()) {
+                    values.window_shortcuts.insert(command.into(), value.into());
+                }
+            }
         }
     }
     values
@@ -151,7 +165,7 @@ pub fn pixels(text: &str) -> Option<f64> {
 fn serialize(values: &Values) -> String {
     let yes = |on| if on { "si" } else { "no" };
     format!(
-        "atajo_abrir={}\natajo_portapapeles={}\ncalculadora={}\narchivos={}\nguardar_portapapeles={}\nocultos={}\natajo_emojis={}\ncolumnas_emojis={}\ntono_emojis={}\nidioma={}\npx_por_rem={}\natajo_micro={}\natajo_altavoces={}\natajo_tareas={}\ntema={}\nmonitor={}\natajo_apagar={}\natajo_reiniciar={}\natajo_hibernar={}\ncompacto={}\natajo_ventanas={}\ncasillas_ventanas={}\n",
+        "atajo_abrir={}\natajo_portapapeles={}\ncalculadora={}\narchivos={}\nguardar_portapapeles={}\nocultos={}\natajo_emojis={}\ncolumnas_emojis={}\ntono_emojis={}\nidioma={}\npx_por_rem={}\natajo_micro={}\natajo_altavoces={}\natajo_tareas={}\ntema={}\nmonitor={}\natajo_apagar={}\natajo_reiniciar={}\natajo_hibernar={}\ncompacto={}\natajo_ventanas={}\ncasillas_ventanas={}\nmargen_pantalla={}\nmargen_ventanas={}\n{}",
         values.open_shortcut,
         values.clipboard_shortcut,
         yes(values.calculator),
@@ -174,6 +188,9 @@ fn serialize(values: &Values) -> String {
         yes(values.compact),
         values.tiler_shortcut,
         values.tiler_cells,
+        values.screen_gap,
+        values.window_gap,
+        values.window_shortcuts.iter().filter(|(_, keys)| !keys.is_empty()).map(|(id, keys)| format!("atajo_ventana_{id}={keys}\n")).collect::<String>(),
     )
 }
 
@@ -200,6 +217,9 @@ mod tests {
             todo_shortcut: "Alt+Shift+T".into(),
             tiler_shortcut: String::new(),
             tiler_cells: 48,
+            screen_gap: 8,
+            window_gap: 4,
+            window_shortcuts: [("left-half".to_string(), "Ctrl+Alt+Left".to_string())].into(),
             emoji_columns: 6,
             shutdown_shortcut: "Ctrl+Alt+P".into(),
             restart_shortcut: "Ctrl+Alt+R".into(),

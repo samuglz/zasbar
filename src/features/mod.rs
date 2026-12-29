@@ -101,6 +101,8 @@ pub enum Outcome {
     Configure(i32),
     /// Abrir el panel de ventanas.
     Tile,
+    /// Cerrar y aplicar este comando de ventanas a la anterior.
+    Window(&'static str),
     /// Preguntar antes de hacerlo.
     Confirm(system::Action),
     /// Seguir en la ventana con otra utilidad.

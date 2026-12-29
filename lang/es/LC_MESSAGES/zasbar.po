@@ -527,3 +527,75 @@ msgstr "No hay nada que deshacer"
 
 msgid "Grid cells"
 msgstr "Casillas de la rejilla"
+
+msgid "Left Half"
+msgstr "Mitad izquierda"
+
+msgid "Right Half"
+msgstr "Mitad derecha"
+
+msgid "Top Half"
+msgstr "Mitad superior"
+
+msgid "Bottom Half"
+msgstr "Mitad inferior"
+
+msgid "Top Left Quarter"
+msgstr "Cuarto superior izquierdo"
+
+msgid "Top Right Quarter"
+msgstr "Cuarto superior derecho"
+
+msgid "Bottom Left Quarter"
+msgstr "Cuarto inferior izquierdo"
+
+msgid "Bottom Right Quarter"
+msgstr "Cuarto inferior derecho"
+
+msgid "First Third"
+msgstr "Tercio izquierdo"
+
+msgid "Center Third"
+msgstr "Tercio central"
+
+msgid "Last Third"
+msgstr "Tercio derecho"
+
+msgid "First Two Thirds"
+msgstr "Dos tercios izquierdos"
+
+msgid "Last Two Thirds"
+msgstr "Dos tercios derechos"
+
+msgid "Center Half"
+msgstr "Mitad central"
+
+msgid "Maximize Window"
+msgstr "Maximizar ventana"
+
+msgid "Almost Maximize"
+msgstr "Casi maximizar"
+
+msgid "Center Window"
+msgstr "Centrar ventana"
+
+msgid "Next Screen"
+msgstr "Ventana al monitor siguiente"
+
+msgid "Previous Screen"
+msgstr "Ventana al monitor anterior"
+
+msgid "Restore Window"
+msgstr "Restaurar ventana"
+
+msgid "None"
+msgstr "Ninguno"
+
+msgid "Screen margin"
+msgstr "Margen con la pantalla"
+
+msgid "Space between windows"
+msgstr "Espacio entre ventanas"
+
+msgid "Direct shortcuts"
+msgstr "Atajos directos"

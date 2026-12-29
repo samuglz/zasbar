@@ -2,6 +2,7 @@ use super::{
     actions::{self, action, MenuAction}, marks::Marks, usage::Usage,
     apps::Apps, calculator::Calculator, clipboard::Clipboard, emoji::Emojis, files::Files, i18n::tr, matching::Query, settings::Settings, system::Action, todo::Todo, Feature, Hint, Item, Outcome,
 };
+use super::tiler;
 use crate::platform::shell;
 use std::{path::Path, sync::Arc};
 
@@ -29,6 +30,11 @@ const TODO: &str = "Todo List";
 const TODO_ID: &str = ">tareas";
 const WINDOWS: &str = "Window Management";
 const WINDOWS_ID: &str = ">ventanas";
+/// Delante del id de un comando de ventanas.
+const PLACE: &str = ">ventana:";
+const PLACE_GLYPH: char = '\u{E7F4}';
+/// Cuántos comandos de ventanas caben en una búsqueda sin tapar lo demás.
+const MAX_PLACES: usize = 6;
 
 /// La caja principal: busca en todo a la vez.
 pub struct Launcher {
@@ -78,6 +84,11 @@ impl Feature for Launcher {
             if found {
                 head.push(command(format!("{SYSTEM}{n}"), tr(action.name()), action.glyph()));
             }
+        }
+        // Con menos de tres letras casi todos coincidirían.
+        if query.trim().chars().count() >= 3 {
+            let places = tiler::COMMANDS.iter().filter(|c| matches_command(query, c.name)).take(MAX_PLACES);
+            head.extend(places.map(|c| command(format!("{PLACE}{}", c.id), tr(c.name), PLACE_GLYPH)));
         }
         let mut files = if !enabled.files || query.trim().chars().count() < MIN_FILE_QUERY {
             Vec::new()
@@ -188,6 +199,7 @@ impl Feature for Launcher {
                 EMOJIS_ID => 4,
                 TODO_ID => 7,
                 WINDOWS_ID => 8,
+                id if id.starts_with(PLACE) => 8,
                 _ => 6,
             }),
             _ => Outcome::Stay,
@@ -207,6 +219,8 @@ impl Feature for Launcher {
                 Some(action) => Outcome::Notify(action.perform()),
                 None => Outcome::Stay,
             }
+        } else if let Some(place) = window_command(id) {
+            Outcome::Window(place.id)
         } else if id == WINDOWS_ID {
             Outcome::Tile
         } else if id == TODO_ID {
@@ -243,6 +257,11 @@ impl Launcher {
     }
 }
 
+fn window_command(id: &str) -> Option<&'static tiler::Command> {
+    let id = id.strip_prefix(PLACE)?;
+    tiler::COMMANDS.iter().find(|c| c.id == id)
+}
+
 /// Nombre en inglés y símbolo de un comando.
 fn known_command(id: &str) -> Option<(&'static str, char)> {
     match id {
@@ -250,6 +269,7 @@ fn known_command(id: &str) -> Option<(&'static str, char)> {
         EMOJIS_ID => Some((EMOJIS, '\u{E76E}')),
         TODO_ID => Some((TODO, '\u{E9D5}')),
         WINDOWS_ID => Some((WINDOWS, '\u{E7F4}')),
+        _ if id.starts_with(PLACE) => window_command(id).map(|c| (c.name, PLACE_GLYPH)),
         _ => {
             let action = Action::ALL.get(id.strip_prefix(SYSTEM)?.parse::<usize>().ok()?)?;
             Some((action.name(), action.glyph()))

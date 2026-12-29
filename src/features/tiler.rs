@@ -13,6 +13,76 @@ const ALMOST: Part = [0.05, 0.05, 0.9, 0.9];
 /// Los píxeles que una ventana puede desviarse y seguir contando como colocada.
 const SLACK: i32 = 8;
 
+/// Lo que se deja libre, en píxeles: con el borde de la pantalla y entre dos ventanas.
+#[derive(Clone, Copy, Default)]
+pub struct Gaps {
+    pub screen: i32,
+    pub window: i32,
+}
+
+/// Los márgenes que se pueden elegir, en puntos lógicos.
+pub const GAPS: [u8; 7] = [0, 4, 8, 12, 16, 24, 32];
+
+#[derive(Clone, Copy)]
+pub enum Place {
+    At(Part),
+    /// Lo que no es un sitio fijo: `maximize`, `almost`, `center`, `next`, `previous` y `undo`.
+    Do,
+}
+
+/// Una posición con nombre, para el buscador y los atajos directos.
+pub struct Command {
+    pub id: &'static str,
+    /// En inglés; se traduce al usarlo.
+    pub name: &'static str,
+    pub place: Place,
+}
+
+const fn at(id: &'static str, name: &'static str, part: Part) -> Command {
+    Command { id, name, place: Place::At(part) }
+}
+
+const fn does(id: &'static str, name: &'static str) -> Command {
+    Command { id, name, place: Place::Do }
+}
+
+pub const COMMANDS: [Command; 20] = [
+    at("left-half", "Left Half", [0.0, 0.0, HALF, 1.0]),
+    at("right-half", "Right Half", [HALF, 0.0, HALF, 1.0]),
+    at("top-half", "Top Half", [0.0, 0.0, 1.0, HALF]),
+    at("bottom-half", "Bottom Half", [0.0, HALF, 1.0, HALF]),
+    at("top-left", "Top Left Quarter", [0.0, 0.0, HALF, HALF]),
+    at("top-right", "Top Right Quarter", [HALF, 0.0, HALF, HALF]),
+    at("bottom-left", "Bottom Left Quarter", [0.0, HALF, HALF, HALF]),
+    at("bottom-right", "Bottom Right Quarter", [HALF, HALF, HALF, HALF]),
+    at("first-third", "First Third", [0.0, 0.0, THIRD, 1.0]),
+    at("center-third", "Center Third", [THIRD, 0.0, THIRD, 1.0]),
+    at("last-third", "Last Third", [TWO, 0.0, THIRD, 1.0]),
+    at("first-two-thirds", "First Two Thirds", [0.0, 0.0, TWO, 1.0]),
+    at("last-two-thirds", "Last Two Thirds", [THIRD, 0.0, TWO, 1.0]),
+    at("center-half", "Center Half", [0.25, 0.0, HALF, 1.0]),
+    does("maximize", "Maximize Window"),
+    does("almost", "Almost Maximize"),
+    does("center", "Center Window"),
+    does("next", "Next Screen"),
+    does("previous", "Previous Screen"),
+    does("undo", "Restore Window"),
+];
+
+/// Dónde deja la ventana un comando; `None` si no depende solo de la zona (otro monitor, deshacer).
+pub fn placed(id: &str, current: Rect, area: &Area, gaps: Gaps) -> Option<Rect> {
+    let command = COMMANDS.iter().find(|c| c.id == id)?;
+    match command.place {
+        Place::At(part) => Some(rect(part, area, gaps)),
+        Place::Do => match id {
+            "maximize" => Some(full(area)),
+            "almost" => Some(rect(ALMOST, area, Gaps::default())),
+            "center" => Some(centered(current, area)),
+            _ => None,
+        },
+    }
+}
+
 /// Las teclas del panel, en el orden en que se dibujan.
 pub const SPOTS: [&str; 9] = ["q", "w", "e", "a", "s", "d", "z", "x", "c"];
 
@@ -44,18 +114,27 @@ fn parts(key: &str) -> Vec<Part> {
     }
 }
 
-/// Los bordes se redondean por separado para que dos vecinas no dejen hueco.
-fn rect(part: Part, area: &Area) -> Rect {
+/// Los bordes se redondean por separado para que dos vecinas no dejen hueco. El margen entre
+/// ventanas se reparte entre las dos.
+fn rect(part: Part, area: &Area, gaps: Gaps) -> Rect {
     let edge = |from: i32, size: i32, at: f64| from + (size as f64 * at).round() as i32;
-    let (left, top) = (edge(area.left, area.width, part[0]), edge(area.top, area.height, part[1]));
+    let near = |at: f64| if at < 0.001 { gaps.screen } else { gaps.window / 2 };
+    let far = |at: f64| if at > 0.999 { gaps.screen } else { gaps.window - gaps.window / 2 };
+    let (end_x, end_y) = (part[0] + part[2], part[1] + part[3]);
+    let left = edge(area.left, area.width, part[0]) + near(part[0]);
+    let top = edge(area.top, area.height, part[1]) + near(part[1]);
     Rect {
         left,
         top,
-        width: edge(area.left, area.width, part[0] + part[2]) - left,
-        height: edge(area.top, area.height, part[1] + part[3]) - top,
+        width: edge(area.left, area.width, end_x) - far(end_x) - left,
+        height: edge(area.top, area.height, end_y) - far(end_y) - top,
     }
 }
 
+/// La zona útil sin el margen de la pantalla.
+fn within(area: &Area, gap: i32) -> Area {
+    Area { left: area.left + gap, top: area.top + gap, width: area.width - 2 * gap, height: area.height - 2 * gap, ..*area }
+}
 fn same(a: Rect, b: Rect) -> bool {
     let near = |x: i32, y: i32| (x - y).abs() <= SLACK;
     near(a.left, b.left) && near(a.top, b.top) && near(a.width, b.width) && near(a.height, b.height)
@@ -89,50 +168,51 @@ fn cycle(list: &[Rect], current: Rect) -> Option<Rect> {
 
 /// Toda la zona útil.
 pub fn full(area: &Area) -> Rect {
-    rect(FULL, area)
+    rect(FULL, area, Gaps::default())
 }
 
 /// Dónde queda la ventana que está en `current` al pulsar `key`.
-pub fn target(key: &str, current: Rect, area: &Area) -> Option<Rect> {
+pub fn target(key: &str, current: Rect, area: &Area, gaps: Gaps) -> Option<Rect> {
+    let inner = within(area, gaps.screen);
     let step = (area.width / 10, area.height / 10);
     let resize = |sign: i32| {
         let width = (current.width + sign * step.0).max(step.0 * 2);
         let height = (current.height + sign * step.1).max(step.1 * 2);
-        inside(Rect { left: current.left - (width - current.width) / 2, top: current.top - (height - current.height) / 2, width, height }, area)
+        inside(Rect { left: current.left - (width - current.width) / 2, top: current.top - (height - current.height) / 2, width, height }, &inner)
     };
-    let pushed = |left: i32, top: i32| inside(Rect { left, top, ..current }, area);
+    let pushed = |left: i32, top: i32| inside(Rect { left, top, ..current }, &inner);
     Some(match key {
         "s" => {
             let mut list = vec![centered(current, area)];
-            list.extend([HALF, THIRD, TWO, 0.75].map(|w| rect([(1.0 - w) / 2.0, 0.0, w, 1.0], area)));
+            list.extend([HALF, THIRD, TWO, 0.75].map(|w| rect([(1.0 - w) / 2.0, 0.0, w, 1.0], area, gaps)));
             return cycle(&list, current);
         }
-        "max" if same(current, full(area)) => rect(ALMOST, area),
+        "max" if same(current, full(area)) => rect(ALMOST, area, Gaps::default()),
         "max" => full(area),
-        "width" => inside(Rect { left: area.left, width: area.width, ..current }, area),
-        "height" => inside(Rect { top: area.top, height: area.height, ..current }, area),
+        "width" => inside(Rect { left: inner.left, width: inner.width, ..current }, &inner),
+        "height" => inside(Rect { top: inner.top, height: inner.height, ..current }, &inner),
         "grow" => resize(1),
         "shrink" => resize(-1),
-        "left" => pushed(area.left, current.top),
-        "right" => pushed(area.left + area.width, current.top),
-        "up" => pushed(current.left, area.top),
-        "down" => pushed(current.left, area.top + area.height),
-        _ => return cycle(&parts(key).into_iter().map(|p| rect(p, area)).collect::<Vec<_>>(), current),
+        "left" => pushed(inner.left, current.top),
+        "right" => pushed(inner.left + inner.width, current.top),
+        "up" => pushed(current.left, inner.top),
+        "down" => pushed(current.left, inner.top + inner.height),
+        _ => return cycle(&parts(key).into_iter().map(|p| rect(p, area, gaps)).collect::<Vec<_>>(), current),
     })
 }
 
 /// Una casilla de la rejilla de dibujo, o el rectángulo entre dos.
-pub fn drawn(from: (i32, i32), to: (i32, i32), columns: i32, rows: i32, area: &Area) -> Rect {
+pub fn drawn(from: (i32, i32), to: (i32, i32), columns: i32, rows: i32, area: &Area, gaps: Gaps) -> Rect {
     let (x0, x1) = (from.0.min(to.0).max(0), from.0.max(to.0).min(columns - 1));
     let (y0, y1) = (from.1.min(to.1).max(0), from.1.max(to.1).min(rows - 1));
     let part = [x0 as f64 / columns as f64, y0 as f64 / rows as f64, (x1 - x0 + 1) as f64 / columns as f64, (y1 - y0 + 1) as f64 / rows as f64];
-    rect(part, area)
+    rect(part, area, gaps)
 }
 
 /// El mismo sitio, en proporción, en otro monitor.
 pub fn transfer(r: Rect, from: &Area, to: &Area) -> Rect {
     let part = fraction(r, from).map(f64::from);
-    inside(rect(part, to), to)
+    inside(rect(part, to, Gaps::default()), to)
 }
 
 /// Para dibujarlo: qué trozo de la zona ocupa.
@@ -147,6 +227,8 @@ mod tests {
 
     const AREA: Area = Area { left: 0, top: 0, width: 1200, height: 800, middle: 400, dpi: 96 };
 
+    const NONE: Gaps = Gaps { screen: 0, window: 0 };
+
     fn r(left: i32, top: i32, width: i32, height: i32) -> Rect {
         Rect { left, top, width, height }
     }
@@ -156,12 +238,12 @@ mod tests {
         let mut at = r(100, 100, 500, 300);
         let mut widths = Vec::new();
         for _ in 0..6 {
-            at = target("a", at, &AREA).unwrap();
+            at = target("a", at, &AREA, NONE).unwrap();
             widths.push(at.width);
         }
         assert_eq!(widths, [600, 400, 800, 300, 900, 600]);
-        assert_eq!(target("c", at, &AREA).unwrap(), r(600, 400, 600, 400));
-        assert_eq!(target("x", at, &AREA).unwrap(), r(0, 400, 1200, 400));
+        assert_eq!(target("c", at, &AREA, NONE).unwrap(), r(600, 400, 600, 400));
+        assert_eq!(target("x", at, &AREA, NONE).unwrap(), r(0, 400, 1200, 400));
     }
 
     #[test]
@@ -169,7 +251,7 @@ mod tests {
         let mut at = r(0, 0, 500, 300);
         let mut seen = Vec::new();
         for _ in 0..6 {
-            at = target("s", at, &AREA).unwrap();
+            at = target("s", at, &AREA, NONE).unwrap();
             seen.push((at.left, at.width));
         }
         assert_eq!(seen, [(350, 500), (300, 600), (400, 400), (200, 800), (150, 900), (300, 600)]);
@@ -177,14 +259,32 @@ mod tests {
 
     #[test]
     fn maximizar_mover_y_cambiar_sin_salirse() {
-        assert_eq!(target("max", r(0, 0, 10, 10), &AREA).unwrap(), full(&AREA));
-        assert_eq!(target("max", full(&AREA), &AREA).unwrap(), r(60, 40, 1080, 720));
-        assert_eq!(target("right", r(10, 20, 500, 300), &AREA).unwrap(), r(700, 20, 500, 300));
-        assert_eq!(target("grow", full(&AREA), &AREA).unwrap(), full(&AREA));
-        assert_eq!(target("shrink", full(&AREA), &AREA).unwrap(), r(60, 40, 1080, 720));
-        assert_eq!(target("nada", full(&AREA), &AREA), None);
-        assert_eq!(drawn((3, 1), (1, 0), 6, 4, &AREA), r(200, 0, 600, 400));
+        assert_eq!(target("max", r(0, 0, 10, 10), &AREA, NONE).unwrap(), full(&AREA));
+        assert_eq!(target("max", full(&AREA), &AREA, NONE).unwrap(), r(60, 40, 1080, 720));
+        assert_eq!(target("right", r(10, 20, 500, 300), &AREA, NONE).unwrap(), r(700, 20, 500, 300));
+        assert_eq!(target("grow", full(&AREA), &AREA, NONE).unwrap(), full(&AREA));
+        assert_eq!(target("shrink", full(&AREA), &AREA, NONE).unwrap(), r(60, 40, 1080, 720));
+        assert_eq!(target("nada", full(&AREA), &AREA, NONE), None);
+        assert_eq!(drawn((3, 1), (1, 0), 6, 4, &AREA, NONE), r(200, 0, 600, 400));
         let other = Area { left: -1920, width: 1920, height: 1040, ..AREA };
         assert_eq!(transfer(r(600, 0, 600, 800), &AREA, &other), r(-960, 0, 960, 1040));
+    }
+
+    #[test]
+    fn comandos_y_margenes() {
+        let gaps = Gaps { screen: 10, window: 6 };
+        let none = r(0, 0, 100, 100);
+        assert_eq!(placed("left-half", none, &AREA, gaps).unwrap(), r(10, 10, 587, 780));
+        assert_eq!(placed("right-half", none, &AREA, gaps).unwrap(), r(603, 10, 587, 780));
+        assert_eq!(placed("maximize", none, &AREA, gaps).unwrap(), full(&AREA));
+        assert_eq!(placed("next", none, &AREA, gaps), None);
+        assert_eq!(target("right", none, &AREA, gaps).unwrap().left, 1090);
+        // Repetir sigue cambiando de tamaño con márgenes puestos.
+        let half = target("a", none, &AREA, gaps).unwrap();
+        assert!(target("a", half, &AREA, gaps).unwrap().width < half.width);
+        let mut ids: Vec<_> = COMMANDS.iter().map(|c| c.id).collect();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), COMMANDS.len());
     }
 }

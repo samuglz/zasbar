@@ -242,6 +242,11 @@ fn apply(ui: &Ui, outcome: Outcome) {
         Outcome::Switch(next) => return show(ui, next),
         Outcome::Confirm(action) => return ask(ui, action, false),
         Outcome::Tile => return tiler::open(ui),
+        Outcome::Window(command) => {
+            // Primero se oculta: la ventana a mover recupera el foco.
+            hide(ui);
+            return tiler::run(ui, command, view().previous.get());
+        }
         Outcome::Configure(tab) => {
             let services = view().settings.borrow().clone();
             if let Some(services) = services {
@@ -627,6 +632,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         Target::Clipboard => show(ui, clipboard.clone()),
         Target::Emoji => show(ui, emojis.clone()),
         Target::Todo => show(ui, todo.clone()),
+        Target::Window(command) => {
+            // Con el lanzador delante, la ventana es la que había antes de abrirlo.
+            let window = if window::we_have_focus() { view().previous.get() } else { window::foreground() };
+            tiler::run(ui, command, window);
+        }
         Target::Tiler => {
             show(ui, main.clone());
             tiler::open(ui);

@@ -2,7 +2,7 @@ import { Theme } from "theme.slint";
 import { SearchBox } from "search_box.slint";
 import { ResultRow, Row } from "result_row.slint";
 import { CalcCard } from "calc_card.slint";
-import { SettingsPage, SettingsState } from "settings.slint";
+import { SettingsPage, SettingsState, WindowCommand } from "settings.slint";
 import { EmojiGrid, GridLine } from "emoji_grid.slint";
 import { Button } from "controls.slint";
 import { ConfirmDialog, Dialog } from "dialog.slint";
@@ -15,7 +15,7 @@ import "fonts/Inter-Medium.ttf";
 import "fonts/Inter-SemiBold.ttf";
 
 export { Tray } from "tray.slint";
-export { Actions, Dialog, SettingsState, Theme, TileCell, Tiler }
+export { Actions, Dialog, SettingsState, Theme, TileCell, Tiler, WindowCommand }
 
 export component Ui inherits Window {
     title: "Zasbar";

@@ -9,6 +9,11 @@ export struct Shortcut {
     keys: [string],
 }
 
+export struct WindowCommand {
+    name: string,
+    shortcut: Shortcut,
+}
+
 export global SettingsState {
     in-out property <bool> open;
     in-out property <int> tab;
@@ -41,12 +46,18 @@ export global SettingsState {
     in property <[string]> grids;
     in property <int> grid;
     callback choose-grid(int);
+    in property <[string]> gaps;
+    in property <int> screen-gap;
+    in property <int> window-gap;
+    // El primero: entre ventanas (si no, con la pantalla).
+    callback choose-gap(bool, int);
+    in property <[WindowCommand]> window-commands;
     in property <Shortcut> shutdown-shortcut;
     in property <Shortcut> restart-shortcut;
     in property <Shortcut> hibernate-shortcut;
     in property <int> emoji-columns;
     in property <int> emoji-tone;
-    // 0 nada, 1 abrir, 2 portapapeles, 3 emojis, 4 micrófono, 5 altavoces, 6 tareas, 7 apagar, 8 reiniciar, 9 hibernar, 10 ventanas
+    // 0 nada, 1 abrir, 2 portapapeles, 3 emojis, 4 micrófono, 5 altavoces, 6 tareas, 7 apagar, 8 reiniciar, 9 hibernar, 10 ventanas, 100+ cada comando de ventanas
     in property <int> recording;
     in property <string> message;
 
@@ -301,6 +312,29 @@ export component SettingsPage inherits Rectangle {
                             options: SettingsState.grids;
                             current: SettingsState.grid;
                             chosen(n) => { SettingsState.choose-grid(n); }
+                        }
+                        SelectRow {
+                            title: @tr("Screen margin");
+                            options: SettingsState.gaps;
+                            current: SettingsState.screen-gap;
+                            chosen(n) => { SettingsState.choose-gap(false, n); }
+                        }
+                        SelectRow {
+                            title: @tr("Space between windows");
+                            options: SettingsState.gaps;
+                            current: SettingsState.window-gap;
+                            chosen(n) => { SettingsState.choose-gap(true, n); }
+                        }
+                        Text { height: 30px; text: @tr("Direct shortcuts"); color: Theme.muted; font-size: 12px; vertical-alignment: bottom; }
+                        for command[i] in SettingsState.window-commands: SettingRow {
+                            title: command.name;
+                            Button {
+                                text: SettingsState.recording == 100 + i ? @tr("Press the keys…")
+                                    : command.shortcut.text == "" ? @tr("No shortcut") : command.shortcut.text;
+                                keys: SettingsState.recording == 100 + i ? [] : command.shortcut.keys;
+                                active: SettingsState.recording == 100 + i;
+                                clicked => { SettingsState.record(100 + i); }
+                            }
                         }
                     }
 

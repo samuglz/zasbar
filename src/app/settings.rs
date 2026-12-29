@@ -3,11 +3,11 @@
 use super::{
     hide_on_focus_loss, hwnd,
     hotkeys::Target,
-    view, SettingsState, Shortcut, Theme, Tray, Ui, APP_NAME,
+    view, SettingsState, Shortcut, Theme, Tray, Ui, WindowCommand, APP_NAME,
 };
 use crate::{
     features::{
-        clipboard::Clipboard, files::Files, i18n::{self, tr}, settings::{pixels, Settings, Values, GRIDS}, system::Action, todo::Todo, usage::Usage, marks::Marks,
+        clipboard::Clipboard, files::Files, i18n::{self, tr}, settings::{pixels, Settings, Values, GRIDS}, tiler::{COMMANDS, GAPS}, system::Action, todo::Todo, usage::Usage, marks::Marks,
     },
     platform::{appearance, autostart, dialog, keyboard::{self, Chord}, locale},
 };
@@ -72,6 +72,8 @@ pub fn apply_theme(ui: &Ui, settings: &Settings) {
     ui.global::<Theme>().set_light(light);
 }
 
+const FIRST_COMMAND: i32 = 100;
+
 const SCREENS: [&str; 3] = ["primary", "mouse", "window"];
 
 /// En el mismo orden que el desplegable.
@@ -120,6 +122,16 @@ fn load(ui: &Ui, services: &Services) {
     let grids: Vec<SharedString> = GRIDS.iter().map(|(n, columns, rows)| format!("{n}  ({columns} × {rows})").into()).collect();
     state.set_grids(ModelRc::new(VecModel::from(grids)));
     state.set_grid(GRIDS.iter().position(|g| g.0 == values.tiler_cells).unwrap_or(0) as i32);
+    let gap_names: Vec<SharedString> = GAPS.iter().map(|&n| if n == 0 { tr("None").into() } else { format!("{n} px").into() }).collect();
+    state.set_gaps(ModelRc::new(VecModel::from(gap_names)));
+    let gap = |value: u8| GAPS.iter().position(|&g| g == value).unwrap_or(0) as i32;
+    state.set_screen_gap(gap(values.screen_gap));
+    state.set_window_gap(gap(values.window_gap));
+    let commands: Vec<WindowCommand> = COMMANDS
+        .iter()
+        .map(|c| WindowCommand { name: tr(c.name).into(), shortcut: readable(values.window_shortcuts.get(c.id).map_or("", String::as_str)) })
+        .collect();
+    state.set_window_commands(ModelRc::new(VecModel::from(commands)));
     state.set_tiler_shortcut(readable(&values.tiler_shortcut));
     state.set_shutdown_shortcut(readable(&values.shutdown_shortcut));
     state.set_restart_shortcut(readable(&values.restart_shortcut));
@@ -134,7 +146,7 @@ pub fn apply_hotkeys(settings: &Settings) -> Option<String> {
     let values = settings.get();
     let view = view();
     let mut hotkeys = view.hotkeys.borrow_mut();
-    let failed = hotkeys.as_mut()?.apply(&[
+    let mut wanted: Vec<(Target, &str)> = vec![
         (Target::Open, &values.open_shortcut),
         (Target::Clipboard, &values.clipboard_shortcut),
         (Target::Emoji, &values.emoji_shortcut),
@@ -145,22 +157,12 @@ pub fn apply_hotkeys(settings: &Settings) -> Option<String> {
         (Target::System(Action::Shutdown), &values.shutdown_shortcut),
         (Target::System(Action::Restart), &values.restart_shortcut),
         (Target::System(Action::Hibernate), &values.hibernate_shortcut),
-    ]);
-    let name = match failed.first()? {
-        Target::Open => values.open_shortcut,
-        Target::Clipboard => values.clipboard_shortcut,
-        Target::Emoji => values.emoji_shortcut,
-        Target::Todo => values.todo_shortcut,
-        Target::Tiler => values.tiler_shortcut,
-        Target::System(Action::Microphone) => values.microphone_shortcut,
-        Target::System(Action::Speakers) => values.speakers_shortcut,
-        Target::System(Action::Shutdown) => values.shutdown_shortcut,
-        Target::System(Action::Restart) => values.restart_shortcut,
-        Target::System(Action::Hibernate) => values.hibernate_shortcut,
-    };
-    Some(tr("Can't use {}: another application has it (is it already open?)").replace("{}", &name))
+    ];
+    wanted.extend(COMMANDS.iter().filter_map(|c| Some((Target::Window(c.id), values.window_shortcuts.get(c.id)?.as_str()))));
+    let failed = hotkeys.as_mut()?.apply(&wanted);
+    let &(_, name) = wanted.iter().find(|(target, _)| Some(target) == failed.first())?;
+    Some(tr("Can't use {}: another application has it (is it already open?)").replace("{}", name))
 }
-
 /// Deja de grabar y recupera los atajos.
 pub fn stop_recording(ui: &Ui, settings: &Settings) {
     let state = ui.global::<SettingsState>();
@@ -179,7 +181,7 @@ pub fn open(ui: &Ui, services: &Services) {
     state.set_open(true);
 }
 
-/// El atajo que se graba con cada número: 1 abrir, 2 portapapeles, 3 emojis, 4 micrófono, 5 altavoces, 6 tareas, 7 apagar, 8 reiniciar, 9 hibernar, 10 ventanas.
+/// El atajo que se graba con cada número: 1 abrir, 2 portapapeles, 3 emojis, 4 micrófono, 5 altavoces, 6 tareas, 7 apagar, 8 reiniciar, 9 hibernar, 10 ventanas; desde FIRST_COMMAND, cada comando de ventanas.
 fn slot(values: &mut Values, target: i32) -> &mut String {
     match target {
         1 => &mut values.open_shortcut,
@@ -191,7 +193,8 @@ fn slot(values: &mut Values, target: i32) -> &mut String {
         7 => &mut values.shutdown_shortcut,
         8 => &mut values.restart_shortcut,
         9 => &mut values.hibernate_shortcut,
-        _ => &mut values.tiler_shortcut,
+        10 => &mut values.tiler_shortcut,
+        n => values.window_shortcuts.entry(COMMANDS[(n - FIRST_COMMAND) as usize % COMMANDS.len()].id.into()).or_default(),
     }
 }
 
@@ -217,7 +220,7 @@ pub fn record(ui: &Ui, services: &Services, chord: Chord) {
 
     let before = services.settings.get();
     let mut others = before.clone();
-    if (1..=10).any(|n| n != target && *slot(&mut others, n) == shortcut) {
+    if (1..=10).chain(FIRST_COMMAND..FIRST_COMMAND + COMMANDS.len() as i32).any(|n| n != target && *slot(&mut others, n) == shortcut) {
         state.set_message(tr("Another action already uses that shortcut").into());
         return;
     }
@@ -320,6 +323,15 @@ pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
         if let Some((id, _)) = s.hidden.all().get(n as usize) {
             s.hidden.remove(id);
         }
+        load(&ui, &s);
+    });
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    state.on_choose_gap(move |windows, n| {
+        let Some(ui) = weak.upgrade() else { return };
+        let Some(&gap) = GAPS.get(n as usize) else { return };
+        s.settings.update(|v| if windows { v.window_gap = gap } else { v.screen_gap = gap });
+        ui.invoke_focus_keys();
         load(&ui, &s);
     });
 

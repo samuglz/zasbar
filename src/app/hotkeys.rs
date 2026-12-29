@@ -11,6 +11,8 @@ pub enum Target {
     Emoji,
     Todo,
     Tiler,
+    /// Un comando de ventanas, por su id.
+    Window(&'static str),
     System(Action),
 }
 
