@@ -19,7 +19,8 @@ pub mod update;
 pub mod usage;
 
 use std::{
-    fs, io,
+    fs,
+    io::{self, Write},
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
 };
@@ -100,7 +101,9 @@ fn write_data(file: &Path, content: &str) {
     let result = file
         .parent()
         .map_or(Ok(()), fs::create_dir_all)
-        .and_then(|_| fs::write(&temp, content))
+        .and_then(|_| fs::File::create(&temp))
+        // Al disco antes de renombrar: un corte de luz no deja el archivo vacío.
+        .and_then(|mut f| f.write_all(content.as_bytes()).and_then(|_| f.sync_all()))
         .and_then(|_| fs::rename(&temp, file));
     if result.is_err() {
         SAVE_FAILED.store(true, Ordering::Relaxed);
