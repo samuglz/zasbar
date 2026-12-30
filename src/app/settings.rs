@@ -3,11 +3,11 @@
 use super::{
     hide_on_focus_loss, hwnd,
     hotkeys::Target,
-    form, picture, view, Dialog, ExtensionEntry, ExtensionPreference, SettingsState, Shortcut, Theme, Tray, Ui, SavedEntry, WindowCommand, APP_NAME,
+    form, picture, view, Dialog, ExtensionEntry, ExtensionPreference, ExtensionProgram, SettingsState, Shortcut, Theme, Tray, Ui, SavedEntry, WindowCommand, APP_NAME,
 };
 use crate::{
     features::{
-        clipboard::Clipboard, extensions::{self, fields::Kind, manifest::{Invalid, Manifest}, Extensions}, files::Files, i18n::{self, tr}, launcher::saved_id, layouts, settings::{pixels, Settings, Values, GRIDS}, tiler::{COMMANDS, GAPS}, system::Action, todo::Todo, usage::Usage, marks::Marks,
+        clipboard::Clipboard, extensions::{self, fields::Kind, manifest::{Invalid, Manifest}, Extensions, ProgramState}, files::Files, i18n::{self, tr}, launcher::saved_id, layouts, settings::{pixels, Settings, Values, GRIDS}, tiler::{COMMANDS, GAPS}, system::Action, todo::Todo, usage::Usage, marks::Marks,
     },
     platform::{appearance, autostart, dialog, keyboard::{self, Chord}, locale, shell},
 };
@@ -250,6 +250,7 @@ fn show_extensions(ui: &Ui, services: &Services) {
                 let removed = services.extensions.removed(&m.id);
                 ExtensionEntry {
                     removed,
+                    programs: program_rows(services, &m),
                     update: services.extensions.update_for(&m.id).is_some(),
                     icon: m.icon.as_ref().map(|i| picture(ui, &extensions::picture(&found.dir, i))).unwrap_or_default(),
                     enabled: store.enabled(&m),
@@ -275,8 +276,53 @@ fn show_extensions(ui: &Ui, services: &Services) {
     ui.global::<SettingsState>().set_extensions(ModelRc::new(VecModel::from(entries)));
 }
 
+fn program_rows(services: &Services, m: &Manifest) -> ModelRc<ExtensionProgram> {
+    let extensions = &services.extensions;
+    let rows: Vec<ExtensionProgram> = m
+        .programs
+        .iter()
+        .map(|p| {
+            let custom = extensions.store().program_path(&m.id, &p.name);
+            let status = match extensions.program_state(&m.id, p) {
+                ProgramState::Ready(_) if custom.is_some() => custom.as_ref().map(|c| c.display().to_string()).unwrap_or_default(),
+                ProgramState::Ready(_) => tr("Downloaded and checked").into(),
+                ProgramState::Downloading => tr("Downloading…").into(),
+                ProgramState::Failed => tr("The download failed").into(),
+                ProgramState::Missing => tr("Not downloaded").into(),
+            };
+            ExtensionProgram { name: p.name.as_str().into(), status: status.into(), custom: custom.is_some() }
+        })
+        .collect();
+    ModelRc::new(VecModel::from(rows))
+}
+
+/// El estado de las descargas, sin rehacer la página: no se pierde lo que se esté escribiendo.
+pub fn update_programs(ui: &Ui, services: &Services) {
+    let entries = ui.global::<SettingsState>().get_extensions();
+    for n in 0..entries.row_count() {
+        let Some(mut entry) = entries.row_data(n) else { continue };
+        let found = manifest_of(services, &entry.id).filter(|m| !m.programs.is_empty());
+        if let Some(manifest) = found {
+            entry.programs = program_rows(services, &manifest);
+            entries.set_row_data(n, entry);
+        }
+    }
+}
+
+/// Qué se va a bajar y lo que significa.
+fn programs_notice(m: &Manifest) -> String {
+    if m.programs.is_empty() {
+        return String::new();
+    }
+    let list: String = m.programs.iter().map(|p| format!("\n{} · {} · {} MB\n{}", p.name, p.file, p.size.div_ceil(1024 * 1024), p.url)).collect();
+    format!("{}{list}\n\n{}\n\n", tr("It will download and run:"), tr("Programs run with your permissions: the domain limit does not apply to them."))
+}
+
 fn domains(m: &Manifest) -> String {
-    if m.network.is_empty() {
+    if m.network.is_empty() && !m.programs.is_empty() {
+        // Lo que haga el programa no lo limita nadie: se dice solo del código.
+        tr("Its code will not connect to the internet.").into()
+    } else if m.network.is_empty() {
         tr("It will not connect to the internet.").into()
     } else {
         tr("It will be able to connect to {}").replace("{}", &m.network.join(", "))
@@ -294,13 +340,14 @@ pub fn ask_approval(ui: &Ui, services: &Services, id: &str) {
     let dialog = ui.global::<Dialog>();
     dialog.set_title(tr("Turn on {}?").replace("{}", &manifest.title).into());
     let forgets = services.extensions.store().would_forget(&manifest);
-    let mut message = domains(&manifest).to_string();
+    // Los programas delante: una lista larga de dominios no los esconde.
+    let mut message = format!("{}{}", programs_notice(&manifest), domains(&manifest));
     if forgets {
         message = format!("{message}\n\n{}", tr("It asks for new domains: its saved settings will be erased."));
     }
     dialog.set_message(message.into());
     dialog.set_action(tr("Turn on").into());
-    dialog.set_danger(forgets);
+    dialog.set_danger(forgets || !manifest.programs.is_empty());
     dialog.set_key("extension".into());
     dialog.set_close_window(false);
     dialog.set_choice(0);
@@ -321,6 +368,7 @@ pub fn approve_extension(ui: &Ui, services: &Services) {
     let shown = view().approving.borrow_mut().take();
     if let Some(manifest) = shown {
         services.extensions.store().enable(&manifest);
+        services.extensions.prepare(&manifest.id);
     }
     load(ui, services);
 }
@@ -577,10 +625,37 @@ pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
     state.on_toggle_extension(move |id| {
         let (Some(ui), Some(manifest)) = (weak.upgrade(), manifest_of(&s, &id)) else { return };
         if s.extensions.store().enabled(&manifest) {
-            s.extensions.store().disable(&id);
+            s.extensions.disable(&id);
             return load(&ui, &s);
         }
         ask_approval(&ui, &s, &id);
+    });
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    state.on_reset_program(move |id, name| {
+        let Some(ui) = weak.upgrade() else { return };
+        s.extensions.store().set_program_path(&id, &name, None);
+        s.extensions.prepare(&id);
+        update_programs(&ui, &s);
+    });
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    state.on_choose_program(move |id, name| {
+        let Some(ui) = weak.upgrade() else { return };
+        let Some(owner) = hwnd(&ui) else { return };
+        // El diálogo tapa la ventana: no ocultarla mientras tanto.
+        view().focus_watch.stop();
+        let (weak, s) = (weak.clone(), s.clone());
+        std::thread::spawn(move || {
+            let chosen = dialog::pick_program(owner);
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                if let Some(path) = chosen {
+                    s.extensions.store().set_program_path(&id, &name, Some(&path));
+                    update_programs(&ui, &s);
+                }
+                hide_on_focus_loss(&ui);
+            });
+        });
     });
 
     // Las retiradas ya no salen en la tienda: se quitan desde aquí.

@@ -3,12 +3,15 @@
 use super::{
     fetch::{fetch, Refused, Request, Transport},
     fields::Field,
+    memory::Change,
     protocol::{self, Init},
 };
+use crate::platform::process;
 use serde_json::Value;
 use rquickjs::{CatchResultExt, CaughtError, Context, Ctx, Exception, Function, Module, Object, Persistent, Promise, Runtime};
 use std::{
     cell::RefCell,
+    path::Path,
     rc::Rc,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
@@ -23,7 +26,8 @@ const LIMIT: Duration = Duration::from_secs(20);
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
     Open(String),
-    Copy(String),
+    /// `secret`: fuera de los historiales y se borra solo.
+    Copy { text: String, secret: bool },
     /// Código de la extensión; `id` es su número en la última lista.
     Run { id: u32, title: String, confirm: Option<String>, danger: bool },
 }
@@ -92,7 +96,7 @@ impl Engine {
     }
 
     fn with_limit(source: &str, init: Init, send: Box<Transport<'static>>, limit: Duration) -> Result<Engine, Failure> {
-        let Init { network, preferences, language, texts } = init;
+        let Init { network, preferences, language, texts, memory, programs } = init;
         let failed = |e: rquickjs::Error| Failure::Script(e.to_string());
         let runtime = Runtime::new().map_err(failed)?;
         runtime.set_memory_limit(MEMORY);
@@ -122,10 +126,27 @@ impl Engine {
                     }
                 }
             })?;
+            let timer = clock.clone();
+            let run = Function::new(ctx.clone(), move |ctx: Ctx<'_>, name: String, args: Vec<String>, env: Vec<Vec<String>>, input: String| {
+                let Some(path) = programs.get(&name) else { return Err(Exception::throw_message(&ctx, &format!("Unknown program: {name}"))) };
+                let env: Vec<(String, String)> = env.into_iter().filter_map(|mut e| Some((e.pop()?, e.pop()?))).map(|(value, name)| (name, value)).collect();
+                // Le queda lo que le quede a la llamada.
+                let left = timer.lock().unwrap().deadline.map_or(limit, |d| d.saturating_duration_since(Instant::now()));
+                match process::run(Path::new(path), &args, &env, input.as_bytes(), left) {
+                    Ok(out) => Ok(vec![out.code.to_string(), out.stdout, out.stderr]),
+                    Err(why) => Err(Exception::throw_message(&ctx, match why {
+                        process::RunError::Start => "The program could not be started",
+                        process::RunError::Timeout => "The program took too long",
+                        process::RunError::TooBig => "The program wrote too much",
+                    })),
+                }
+            })?;
+            ctx.globals().set("__run", run)?;
             ctx.globals().set("__send", native)?;
             ctx.globals().set("__preferences", ctx.json_parse(preferences)?)?;
             ctx.globals().set("__language", language)?;
             ctx.globals().set("__texts", ctx.json_parse(serde_json::json!(texts).to_string())?)?;
+            ctx.globals().set("__memory", ctx.json_parse(serde_json::json!(memory).to_string())?)?;
             let (api, ready) = Module::declare(ctx.clone(), "zasbar", API)?.eval()?;
             ready.finish::<()>()?;
             let (extension, ready) = Module::declare(ctx.clone(), "extension", source)?.eval()?;
@@ -147,7 +168,7 @@ impl Engine {
     pub fn search(&mut self, command: &str, query: &str) -> Result<Reply, Failure> {
         let reply = self.reply(|engine, ctx| {
             let extension = engine.extension.clone().restore(ctx)?;
-            engine.function(ctx, "run")?.call::<_, Promise>((extension, command, query))?.finish()
+            engine.function(ctx, "start")?.call::<_, Promise>((extension, command, query))?.finish()
         })?;
         // Un comando tiene que enseñar algo.
         if reply.view.is_none() {
@@ -164,6 +185,13 @@ impl Engine {
     pub fn submit(&mut self, view: u32, values: &serde_json::Map<String, Value>) -> Result<Reply, Failure> {
         let values = serde_json::json!(values).to_string();
         self.reply(|engine, ctx| engine.function(ctx, "submit")?.call::<_, Promise>((view, values))?.finish())
+    }
+
+    /// Lo guardado u olvidado desde la última vez.
+    pub fn take_memory(&mut self) -> Vec<Change> {
+        let json = self.call(|engine, ctx| engine.function(ctx, "changes")?.call::<_, String>(()));
+        let value = json.ok().and_then(|json| serde_json::from_str(&json).ok()).unwrap_or(Value::Null);
+        protocol::changes(&value)
     }
 
     fn function<'js>(&self, ctx: &Ctx<'js>, name: &str) -> rquickjs::Result<Function<'js>> {
@@ -227,7 +255,53 @@ mod tests {
 
     fn init(preferences: BTreeMap<String, Value>) -> Init {
         let texts = [("Created #{number}".to_string(), "Creada #{number}".to_string())].into();
-        Init { network: vec!["api.github.com".into()], preferences, language: "es".into(), texts }
+        let memory = [("old".to_string(), ("v".to_string(), 1))].into();
+        Init { network: vec!["api.github.com".into()], preferences, language: "es".into(), texts, memory, programs: programs() }
+    }
+
+    #[test]
+    fn la_memoria_se_lee_y_los_cambios_salen_aunque_falle() {
+        let source = r#"import { list, memory } from "zasbar";
+            export function c() {
+                memory.set("key", "s1", { minutes: 5 });
+                memory.remove("gone");
+                return list([memory.get("key"), memory.get("old"), memory.get("gone")].map(v => ({ title: String(v) })));
+            }
+            export function bad() { memory.set("b", "1"); throw new Error("no"); }"#;
+        let mut engine = engine(source).unwrap();
+        let titles: Vec<String> = entries(engine.search("c", "").unwrap()).into_iter().map(|e| e.title).collect();
+        assert_eq!(titles, ["s1", "undefined", "undefined"]);
+        let changes = engine.take_memory();
+        assert_eq!((changes[0].value.as_deref(), changes[0].minutes, changes[1].value.as_deref()), (Some("s1"), 5, None));
+        assert!(engine.search("bad", "").is_err());
+        assert_eq!(engine.take_memory()[0].name, "b");
+        assert!(engine.take_memory().is_empty());
+    }
+
+    fn programs() -> BTreeMap<String, String> {
+        [("cmd".to_string(), crate::platform::shell::system(r"System32\cmd.exe").to_string_lossy().into_owned())].into()
+    }
+
+    #[test]
+    fn solo_ejecuta_los_programas_declarados() {
+        let source = r#"import { list, run } from "zasbar";
+            export async function c() {
+                const out = await run("cmd", ["/d", "/c", "echo", "a b", "%X%"], { env: { X: "y" } });
+                return list([{ title: out.code + " " + out.stdout.trim() }]);
+            }
+            export async function other() { await run("powershell", []); }
+            export async function slow() { await run("cmd", ["/d", "/c", "ping -n 30 127.0.0.1"]); }"#;
+        let mut engine = engine(source).unwrap();
+        assert_eq!(entries(engine.search("c", "").unwrap())[0].title, "0 \"a b\" y");
+        assert_eq!(engine.search("other", ""), Err(Failure::Script("Unknown program: powershell".into())));
+        let started = Instant::now();
+        assert!(engine.search("slow", "").is_err() && started.elapsed() < Duration::from_secs(3));
+    }
+
+    #[test]
+    fn copiar_como_secreto() {
+        let found = run("export const c = () => list([{ title: 'a', actions: [copy('x', { secret: true })] }]);").unwrap();
+        assert_eq!(found[0].actions, [Action::Copy { text: "x".into(), secret: true }]);
     }
 
     #[test]
@@ -331,7 +405,7 @@ mod tests {
         }"#)
         .unwrap();
         assert_eq!(got[0].title, "café 7 tk");
-        assert_eq!(got[0].actions, [Action::Open("https://a.b".into()), Action::Copy("x".into())]);
+        assert_eq!(got[0].actions, [Action::Open("https://a.b".into()), Action::Copy { text: "x".into(), secret: false }]);
     }
 
     #[test]
@@ -386,7 +460,7 @@ mod tests {
         assert_eq!(entries(engine.act(view, 0).unwrap())[0].title, "cerradas 1");
         assert_eq!(engine.act(view, 1), Err(Failure::Permission("example.com".into())));
         assert!(engine.act(view, 99).is_err());
-        let answer = Answer { seq: 1, result: Ok(reply) };
+        let answer = Answer { seq: 1, result: Ok(reply), memory: vec![] };
         assert_eq!(decode_answer(&encode_answer(&answer)), Some(answer));
     }
 
@@ -455,19 +529,19 @@ mod tests {
 
     #[test]
     fn ida_y_vuelta_del_protocolo() {
-        let entry = Entry { title: "café\nx".into(), detail: "ñ".into(), actions: vec![Action::Copy("a\nb".into()), Action::Open("https://a.b".into())] };
+        let entry = Entry { title: "café\nx".into(), detail: "ñ".into(), actions: vec![Action::Copy { text: "a\nb".into(), secret: false }, Action::Open("https://a.b".into())] };
         let field = fields::parse(&serde_json::json!({"type": "select", "name": "s", "title": "S", "options": ["a"], "value": "a"})).unwrap();
         for body in [
             Body::List(vec![entry]),
-            Body::Detail { markdown: "# m".into(), actions: vec![Action::Copy("c".into())] },
+            Body::Detail { markdown: "# m".into(), actions: vec![Action::Copy { text: "c".into(), secret: false }] },
             Body::Form { fields: vec![field], submit: "Ir".into() },
         ] {
-            let answer = Answer { seq: 3, result: Ok(Reply { depth: 2, view: Some(View { id: 7, title: "T".into(), body }) }) };
+            let answer = Answer { seq: 3, result: Ok(Reply { depth: 2, view: Some(View { id: 7, title: "T".into(), body }) }), memory: vec![] };
             let line = encode_answer(&answer);
             assert!(!line.contains('\n'));
             assert_eq!(decode_answer(&line), Some(answer));
         }
-        let failed = Answer { seq: 4, result: Err(Failure::Permission("x.com".into())) };
+        let failed = Answer { seq: 4, result: Err(Failure::Permission("x.com".into())), memory: vec![] };
         assert_eq!(decode_answer(&encode_answer(&failed)), Some(failed));
         let ok = |view: &str| format!(r#"{{"seq":1,"ok":{{"depth":1,"view":{view}}}}}"#);
         let bad = ok(r#"{"id":1,"type":"detail","markdown":"m","actions":[{"type":"open","url":"file:///x"}]}"#);

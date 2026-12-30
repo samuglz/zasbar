@@ -134,16 +134,20 @@ impl Feature for Shop {
             let items: String = items.iter().map(|i| format!("- {i}\n")).collect();
             if items.is_empty() { items } else { format!("## {title}\n\n{items}\n") }
         };
-        let network = if listing.network.is_empty() {
+        let network = if listing.network.is_empty() && !listing.programs.is_empty() {
+            tr("Its code will not connect to the internet.").to_string()
+        } else if listing.network.is_empty() {
             tr("It will not connect to the internet.").to_string()
         } else {
             tr("It will be able to connect to {}").replace("{}", &listing.network.join(", "))
         };
+        let programs: Vec<String> = listing.programs.iter().map(|(name, url, size)| format!("{name} · {} MB · {url}", size.div_ceil(1024 * 1024))).collect();
         let markdown = format!(
-            "{}\n\n{} · {}\n\n{network}\n\n{}{}{}",
+            "{}\n\n{} · {}\n\n{network}\n\n{}{}{}{}",
             card.description,
             listing.author,
             listing.version,
+            list(tr("It will download and run:"), &programs),
             list(tr("It asks for"), &listing.passwords),
             list(tr("Commands"), &card.commands),
             view.readmes.get(&id).map_or("", String::as_str),

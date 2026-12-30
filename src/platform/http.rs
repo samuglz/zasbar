@@ -1,5 +1,6 @@
 //! Peticiones HTTPS con WinHTTP, que ya viene con Windows.
 
+use std::{fs::File, io::Write, path::Path};
 use std::{
     ffi::c_void,
     time::{Duration, Instant},
@@ -93,6 +94,65 @@ pub fn download(host: &str, path: &str) -> Option<Vec<u8>> {
         }
     }
     (content.len() == expected).then_some(content)
+}
+
+/// Guarda en `target` un archivo de exactamente `size` bytes. Las redirecciones se siguen solo
+/// dentro de GitHub.
+pub fn save(host: &str, path: &str, target: &Path, size: u64) -> bool {
+    write_to(host, path, target, size).is_some()
+}
+
+fn write_to(host: &str, path: &str, target: &Path, size: u64) -> Option<()> {
+    let (mut host, mut path) = (host.to_string(), path.to_string());
+    for _ in 0..4 {
+        let response = get(&host, &path, false)?;
+        let status = number(&response, WINHTTP_QUERY_STATUS_CODE)?;
+        if (300..400).contains(&status) {
+            (host, path) = within_github(&location(&response)?)?;
+            continue;
+        }
+        if status != 200 || u64::from(number(&response, WINHTTP_QUERY_CONTENT_LENGTH)?) != size {
+            return None;
+        }
+        let mut file = File::create(target).ok()?;
+        let (mut written, mut chunk) = (0u64, vec![0u8; 64 * 1024]);
+        loop {
+            let mut read = 0;
+            unsafe {
+                WinHttpReadData(response.request.0, chunk.as_mut_ptr().cast(), chunk.len() as u32, &mut read).ok()?;
+            }
+            if read == 0 {
+                return (written == size).then_some(());
+            }
+            written += u64::from(read);
+            if written > size {
+                return None;
+            }
+            file.write_all(&chunk[..read as usize]).ok()?;
+        }
+    }
+    None
+}
+
+/// Host y ruta de una redirección, si sigue en GitHub y por `https`.
+fn within_github(url: &str) -> Option<(String, String)> {
+    let (host, path) = url.strip_prefix("https://")?.split_once('/')?;
+    let ours = host == "github.com" || host.strip_suffix(".githubusercontent.com").is_some_and(|sub| sub.bytes().all(|b| b.is_ascii_alphanumeric() || b"-.".contains(&b)));
+    ours.then(|| (host.into(), format!("/{path}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::within_github;
+
+    #[test]
+    fn las_redirecciones_no_salen_de_github() {
+        assert_eq!(within_github("https://release-assets.githubusercontent.com/a?b=1"), Some(("release-assets.githubusercontent.com".into(), "/a?b=1".into())));
+        assert!(within_github("https://github.com/a").is_some());
+        for url in ["http://github.com/a", "https://evil.com/a", "https://githubusercontent.com.evil.com/a", "https://evil.com\\.githubusercontent.com/a", "https://u@x.githubusercontent.com/a"] {
+            assert_eq!(within_github(url), None, "{url}");
+        }
+    }
 }
 
 /// Lo que responde un servidor, sin haber seguido ninguna redirección.

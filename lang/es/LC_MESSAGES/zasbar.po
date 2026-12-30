@@ -908,3 +908,51 @@ msgstr "Tienda"
 
 msgid "An extension was removed from the store and turned off"
 msgstr "Una extensión se ha retirado de la tienda y se ha desactivado"
+
+msgid "Copied; it will be erased in 30 seconds"
+msgstr "Copiado; se borrará en 30 segundos"
+
+msgid "Downloading {}…"
+msgstr "Descargando {}…"
+
+msgid "Could not download {}: press Enter to try again"
+msgstr "No se ha podido descargar {}: pulsa Enter para volver a probar"
+
+msgid "{} is missing: press Enter to try again"
+msgstr "Falta {}: pulsa Enter para volver a probar"
+
+msgid "Preparing the extension…"
+msgstr "Preparando la extensión…"
+
+msgid "Ready: press Enter"
+msgstr "Listo: pulsa Enter"
+
+msgid "Use the downloaded one"
+msgstr "Usar el descargado"
+
+msgid "Use my own .exe"
+msgstr "Usar mi .exe"
+
+msgid "Downloaded and checked"
+msgstr "Descargado y comprobado"
+
+msgid "Downloading…"
+msgstr "Descargando…"
+
+msgid "The download failed"
+msgstr "La descarga ha fallado"
+
+msgid "Not downloaded"
+msgstr "Sin descargar"
+
+msgid "It will download and run:"
+msgstr "Descargará y ejecutará:"
+
+msgid "Programs run with your permissions: the domain limit does not apply to them."
+msgstr "Los programas corren con tus permisos: el límite de dominios no se les aplica."
+
+msgid "Its code will not connect to the internet."
+msgstr "Su código no se conectará a internet."
+
+msgid "{} is not where you chose it: change it in Settings → Extensions"
+msgstr "{} no está donde lo elegiste: cámbialo en Configuración → Extensiones"

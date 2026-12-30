@@ -14,7 +14,7 @@ you do, and Zasbar shows the domains it will be able to reach.
 
 ```json
 {
-  "api": 3,
+  "api": 4,
   "icon": "icon.svg",
   "title": "GitHub",
   "description": "Search repositories",
@@ -26,8 +26,8 @@ you do, and Zasbar shows the domains it will be able to reach.
 }
 ```
 
-- `api` is the API version: 3. Older extensions keep working; detail views, forms and typed
-  preferences need 2, icons and translations need 3.
+- `api` is the API version: 4. Older extensions keep working; detail views, forms and typed
+  preferences need 2, icons and translations need 3, programs, secrets and memory need 4.
 - `icon`: optional, see [Icons](#icons). A command can have its own.
 - `commands`: 1 to 20. `name` is the function to call: letters, digits and `_`.
 - `network`: exact domain names. No wildcards, ports, IP addresses or `localhost`.
@@ -86,7 +86,9 @@ code. What has no translation stays in English.
 |------|--------------|
 | `list(items)` | Each item has a `title`, an optional `detail` and optional `actions` |
 | `open(url)` | Action: open an `http` or `https` page in the browser |
-| `copy(text)` | Action: copy text |
+| `copy(text, { secret })` | Action: copy text; see [Secrets](#secrets) |
+| `run(name, args, { env, input })` | Runs a declared program, see [Programs](#programs) |
+| `memory` | `set`, `get` and `remove` values kept for a while, see [Secrets](#secrets) |
 | `action(title, fn, { confirm, danger })` | Action: run your code, see below |
 | `detail({ title, markdown, actions })` | A view with a Markdown text |
 | `form({ title, fields, submit, submitTitle })` | A view with fields to fill in |
@@ -163,6 +165,51 @@ with Ctrl+Enter or the button; Zasbar checks the required fields first.
 `fetch` only reaches HTTPS on the domains in `network`, including every redirect. It does not
 keep cookies. You cannot set the `Host`, `Cookie` or `Content-Length` headers.
 
+## Programs
+
+An extension can use a command line program. Zasbar downloads it when the user turns the extension
+on, checks it and runs it, so there is nothing to install by hand.
+
+```json
+"programs": [{
+  "name": "jq",
+  "url": "https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-windows-amd64.exe",
+  "sha256": "a6fc67fedaf9128a3309a1e2ebb8b986aeccf70122ee46d2cb4849e423f0c627",
+  "size": 1035264,
+  "file": "jq.exe"
+}]
+```
+
+- Up to 3. `url` must be a `.exe` or `.zip` in the GitHub releases of a project, up to 100 MB.
+- `sha256` and `size` are those of that download. `file` is the `.exe` to run; in a `.zip` it has
+  to be at its root.
+- Changing `url` or `sha256` turns the extension off until the user approves it again.
+- **A program runs with the user's permissions.** The `network` limit does not apply to it, and the
+  approval dialog says so.
+- The user can point to their own `.exe` in Settings instead.
+
+```js
+const { code, stdout, stderr } = await run("jq", ["."], { input: json });
+```
+
+There is no shell: each argument arrives as written. `env` adds to the environment. Pass secrets
+through `env` or `input`, never as arguments, which other processes can read. A call ends within the
+20 seconds of the command and returns up to 5 MB; a non-zero `code` is not an error. A complete
+example is in [examples/extensions/jq](../examples/extensions/jq).
+
+What the program saves on its own (a signed-in session, for instance) is not removed when the
+extension is uninstalled.
+
+## Secrets
+
+`copy(password, { secret: true })` keeps the text out of the clipboard histories and erases it
+after 30 seconds, if it is still on the clipboard.
+
+`memory.set("session", key, { minutes: 10 })` keeps a value between openings of the command without
+writing it to disk; `memory.get` returns `undefined` once it expires. 15 minutes by default, 60 at
+most, up to 8 values of 4 KB. It is cleared when the extension is turned off, updated or removed,
+and when Zasbar closes.
+
 ## Checking before publishing
 
 ```powershell
@@ -178,7 +225,7 @@ extension, and exits with code 1 otherwise. To be publishable an extension also 
 
 ## This is not Node
 
-There is no `require`, `process`, file system, timers or way to run programs. npm packages work
+There is no `require`, `process`, file system or timers, and the only programs are the declared ones. npm packages work
 only if they are plain JavaScript, need nothing from Node or the browser, and you bundle them
 into `index.js`. TypeScript must be compiled before publishing.
 

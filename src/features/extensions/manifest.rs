@@ -3,6 +3,7 @@
 use super::{
     fields::{self, Field, Kind},
     picture,
+    programs::{self, Program},
     texts::{self, Texts},
 };
 use crate::features::i18n;
@@ -14,8 +15,8 @@ use std::{
 };
 
 /// Versión de la API más nueva que este Zasbar entiende; la 2 trae los tipos de campo y las vistas
-/// y la 3, los iconos y las traducciones.
-pub const API: u64 = 3;
+/// la 3, los iconos y las traducciones, y la 4, los programas y los secretos.
+pub const API: u64 = 4;
 
 const FILE: &str = "zasbar.json";
 const MAX_FILE: u64 = 64 * 1024;
@@ -49,6 +50,7 @@ pub struct Manifest {
     pub network: Vec<String>,
     pub preferences: Vec<Field>,
     pub icon: Option<Icon>,
+    pub programs: Vec<Program>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -131,7 +133,12 @@ fn read(id: &str, root: &Value) -> Option<Manifest> {
         .iter()
         .map(|p| preference(p, api))
         .collect::<Option<_>>()?;
+    let programs = programs::parse(&root["programs"])?;
+    if api < 4 && !programs.is_empty() {
+        return None;
+    }
     Some(Manifest {
+        programs,
         api,
         id: id.into(),
         title: required(&root["title"])?,
@@ -186,7 +193,8 @@ fn list(value: &Value) -> Option<&[Value]> {
 }
 
 fn text(value: &Value) -> String {
-    value.as_str().unwrap_or_default().chars().take(MAX_TEXT).collect()
+    // Sin saltos de línea: empujarían el resto del diálogo fuera de la ventana.
+    value.as_str().unwrap_or_default().chars().take(MAX_TEXT).map(|c| if c.is_control() { ' ' } else { c }).collect()
 }
 
 fn required(value: &Value) -> Option<String> {
@@ -223,6 +231,12 @@ mod tests {
         "network":["api.github.com"],"preferences":[{"name":"token","title":"Token","type":"password"}]}"#;
 
     #[test]
+    fn el_titulo_no_tiene_saltos_de_linea() {
+        let json = r#"{"api":1,"title":"a\n\n\tb","commands":[{"name":"c","title":"C"}]}"#;
+        assert_eq!(parse("demo", json).unwrap().title, "a   b");
+    }
+
+    #[test]
     fn lee_un_manifiesto() {
         let m = parse("github", &format!("\u{feff}{OK}")).unwrap();
         assert_eq!(m.commands[0].title, "Buscar código");
@@ -252,7 +266,11 @@ mod tests {
 
     #[test]
     fn rechaza_lo_que_no_vale() {
-        assert!(matches!(parse("github", &OK.replace("\"api\":1", "\"api\":4")), Err(Invalid::Api)));
+        assert!(matches!(parse("github", &OK.replace("\"api\":1", "\"api\":5")), Err(Invalid::Api)));
+        let programs = r#""programs":[{"name":"t","url":"https://github.com/o/r/releases/download/v1/a.exe","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","size":1,"file":"a.exe"}],"network""#;
+        let with = OK.replace("\"network\"", programs);
+        assert_eq!(parse("github", &with.replace("\"api\":1", "\"api\":4")).unwrap().programs[0].name, "t");
+        assert!(parse("github", &with).is_err());
         for bad in ["localhost", "127.0.0.1", "*.github.com", "api.github.com:8080", "a.local", "github"] {
             assert!(parse("github", &OK.replace("api.github.com", bad)).is_err(), "{bad}");
         }

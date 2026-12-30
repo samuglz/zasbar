@@ -2,6 +2,7 @@
 
 use super::{
     engine::{Failure, Reply, View},
+    memory::Change,
     protocol::{decode_answer, encode_init, encode_query, Answer, Init, Op, Query, MAX_LINE},
 };
 use serde_json::{Map, Value};
@@ -118,6 +119,7 @@ impl Shared {
     }
 }
 type Changed = Arc<dyn Fn() + Send + Sync>;
+pub type Remember = Box<dyn Fn(&[Change]) + Send>;
 
 pub struct Session {
     shared: Arc<Mutex<Shared>>,
@@ -127,7 +129,7 @@ pub struct Session {
 
 impl Session {
     /// Arranca `exe --extension dir`. `changed` se llama cuando cambia `state`.
-    pub fn start(exe: &Path, dir: &Path, init: Init, changed: Changed) -> Option<Session> {
+    pub fn start(exe: &Path, dir: &Path, init: Init, changed: Changed, remember: Remember) -> Option<Session> {
         let mut child = Command::new(exe).arg("--extension").arg(dir).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
         let mut input = child.stdin.take()?;
         let output = child.stdout.take()?;
@@ -138,7 +140,7 @@ impl Session {
         let (s, c, on) = (shared.clone(), child.clone(), changed.clone());
         thread::spawn(move || write(input, received, s, c, on));
         let s = shared.clone();
-        thread::spawn(move || read(output, s, changed));
+        thread::spawn(move || read(output, s, changed, remember));
         Some(Session { shared, child, queries })
     }
 
@@ -236,7 +238,7 @@ fn write(mut input: ChildStdin, queries: mpsc::Receiver<Query>, shared: Arc<Mute
     }
 }
 
-fn read(output: ChildStdout, shared: Arc<Mutex<Shared>>, changed: Changed) {
+fn read(output: ChildStdout, shared: Arc<Mutex<Shared>>, changed: Changed, remember: Remember) {
     let mut reader = BufReader::new(output);
     let mut line = Vec::new();
     loop {
@@ -247,6 +249,8 @@ fn read(output: ChildStdout, shared: Arc<Mutex<Shared>>, changed: Changed) {
             _ => break,
         }
         let Some(answer) = std::str::from_utf8(&line).ok().and_then(|l| decode_answer(l.trim_end())) else { break };
+        // Antes que nada: vale aunque la respuesta llegue tarde o la ventana ya esté cerrada.
+        remember(&answer.memory);
         let applied = shared.lock().unwrap().apply(answer);
         if applied {
             changed();
@@ -271,10 +275,10 @@ mod tests {
         let mut shared = Shared::default();
         shared.begin(&Op::Search);
         let form = View { id: 1, title: String::new(), body: Body::Form { fields: Vec::new(), submit: String::new() } };
-        shared.apply(Answer { seq: 1, result: Ok(Reply { depth: 1, view: Some(form) }) });
+        shared.apply(Answer { seq: 1, result: Ok(Reply { depth: 1, view: Some(form) }), memory: vec![] });
         assert!(!shared.now.done);
         let seq = shared.begin(&Op::Submit { view: 1, values: Map::new() }).unwrap();
-        shared.apply(Answer { seq, result: Ok(Reply { depth: 0, view: None }) });
+        shared.apply(Answer { seq, result: Ok(Reply { depth: 0, view: None }), memory: vec![] });
         assert!(shared.now.done && shared.now.stack.is_empty());
     }
 
@@ -283,7 +287,7 @@ mod tests {
     }
 
     fn answer(seq: u64, depth: usize, top: Option<u32>) -> Answer {
-        Answer { seq, result: Ok(Reply { depth, view: top.map(view) }) }
+        Answer { seq, result: Ok(Reply { depth, view: top.map(view) }), memory: vec![] }
     }
 
     fn ids(shared: &Shared) -> Vec<u32> {
@@ -323,7 +327,7 @@ mod tests {
         let submit = Op::Submit { view: 1, values: Map::new() };
         assert_eq!(shared.begin(&submit), Some(2));
         assert_eq!(shared.begin(&submit), None);
-        shared.apply(Answer { seq: 2, result: Err(Failure::Network) });
+        shared.apply(Answer { seq: 2, result: Err(Failure::Network), memory: vec![] });
         assert_eq!((ids(&shared), shared.now.error.clone(), shared.begin(&submit)), (vec![1], Some(Failure::Network), Some(3)));
         // Sin vista nueva: se queda con las de abajo.
         shared.apply(answer(3, 0, None));

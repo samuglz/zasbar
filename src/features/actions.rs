@@ -34,6 +34,20 @@ pub fn delete(question: &'static str) -> MenuAction {
     MenuAction { danger: true, confirm: Some(question.into()), ..action(2, "delete", tr("Delete"), tr("⇧ Del")) }
 }
 
+/// Lo que dura un secreto en el portapapeles.
+const SECRET_SECONDS: u64 = 30;
+
+/// Fuera de los historiales, y se borra solo si sigue siendo lo que hay.
+pub fn copy_secret(text: &str) -> Outcome {
+    let Some(sequence) = clipboard::write_secret(text) else { return Outcome::Stay };
+    // shortcut: si Zasbar se cierra antes, el secreto se queda.
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(SECRET_SECONDS));
+        clipboard::clear_if(sequence);
+    });
+    Outcome::Notify(Notice { glyph: '\u{E8C8}', text: tr("Copied; it will be erased in 30 seconds") })
+}
+
 /// Copia y avisa, cerrando la ventana.
 pub fn copy(text: &str) -> Outcome {
     if clipboard::write_text(text) {

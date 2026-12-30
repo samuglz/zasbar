@@ -30,6 +30,13 @@ export struct ExtensionPreference {
     field: FormField,
 }
 
+export struct ExtensionProgram {
+    name: string,
+    status: string,
+    // Se ha elegido un .exe propio.
+    custom: bool,
+}
+
 export struct ExtensionEntry {
     id: string,
     title: string,
@@ -43,6 +50,7 @@ export struct ExtensionEntry {
     // Hay una versión nueva en la tienda, o se ha retirado de ella.
     update: bool,
     removed: bool,
+    programs: [ExtensionProgram],
 }
 
 export global SettingsState {
@@ -55,6 +63,8 @@ export global SettingsState {
     // La tienda, o la ficha de una extensión si se da su id.
     callback open-store(string);
     callback uninstall-extension(string);
+    callback choose-program(string, string);
+    callback reset-program(string, string);
     // La extensión cuya página está abierta; vacío es la lista.
     in-out property <string> extension;
     in-out property <bool> open;
@@ -292,6 +302,15 @@ export component SettingsPage inherits Rectangle {
                                     }
                                 }
                                 Text { text: entry.domains; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+                                for program in entry.programs: SettingRow {
+                                    title: program.name;
+                                    note: program.status;
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        if program.custom: Button { text: @tr("Use the downloaded one"); clicked => { SettingsState.reset-program(entry.id, program.name); } }
+                                        Button { text: @tr("Use my own .exe"); clicked => { SettingsState.choose-program(entry.id, program.name); } }
+                                    }
+                                }
                                 for preference in entry.preferences: VerticalLayout {
                                     spacing: 4px;
                                     padding-top: 10px;

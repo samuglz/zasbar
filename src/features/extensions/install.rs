@@ -28,7 +28,8 @@ fn download(listing: &Listing, new: &Path, fetch: &dyn Fn(&str) -> Option<Vec<u8
     // Lo descargado tiene que ser lo que se enseñó, sobre todo a dónde se conecta.
     let json = fs::read_to_string(new.join("zasbar.json")).map_err(|_| Failed::Invalid)?;
     let found = manifest::parse(&listing.id, json.trim_start_matches('\u{feff}')).map_err(|_| Failed::Invalid)?;
-    (found.network == listing.network && found.version == listing.version).then_some(()).ok_or(Failed::Invalid)
+    let programs: Vec<_> = found.programs.iter().map(|p| (p.name.clone(), p.url.clone(), p.size)).collect();
+    (found.network == listing.network && found.version == listing.version && programs == listing.programs).then_some(()).ok_or(Failed::Invalid)
 }
 
 /// La anterior se aparta antes, para devolverla si la nueva no llega a su sitio.
@@ -89,6 +90,9 @@ mod tests {
         assert_eq!(install(&listing("{}", "two"), &root, &staging, &served("{}", "two")), Err(Failed::Invalid));
         const OTHER: &str = r#"{"api":3,"title":"Demo","version":"1.0.0","commands":[{"name":"c","title":"C"}],"network":["evil.com"]}"#;
         assert_eq!(install(&listing(OTHER, "two"), &root, &staging, &served(OTHER, "two")), Err(Failed::Invalid));
+        // Un programa que la tarjeta no anunciaba.
+        const EXTRA: &str = r#"{"api":4,"title":"Demo","version":"1.0.0","commands":[{"name":"c","title":"C"}],"network":["a.com"],"programs":[{"name":"t","url":"https://github.com/o/r/releases/download/v1/a.zip","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","size":7,"file":"t.exe"}]}"#;
+        assert_eq!(install(&listing(EXTRA, "two"), &root, &staging, &served(EXTRA, "two")), Err(Failed::Invalid));
         assert_eq!(code(), "one");
         install(&listing(MANIFEST, "two"), &root, &staging, &served(MANIFEST, "two")).unwrap();
         assert_eq!(code(), "two");

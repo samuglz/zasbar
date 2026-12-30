@@ -12,7 +12,7 @@ use crate::{
 use serde_json::{json, Map, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::Mutex,
 };
 
@@ -36,13 +36,16 @@ impl Store {
     pub fn enabled(&self, m: &Manifest) -> bool {
         let values = self.values.lock().unwrap();
         let Some(approved) = values.get(&m.id).and_then(|e| e["network"].as_array()) else { return false };
+        let programs: BTreeSet<&str> = values[&m.id]["programs"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
         approved.iter().filter_map(Value::as_str).collect::<BTreeSet<_>>() == m.network.iter().map(String::as_str).collect()
+            && approval(m).iter().all(|p| programs.contains(p.as_str()))
     }
 
     pub fn enable(&self, m: &Manifest) {
         self.update(&m.id, |entry| {
             forget_if_moved(entry, m);
             entry.insert("network".into(), json!(m.network));
+            entry.insert("programs".into(), json!(approval(m)));
         });
     }
 
@@ -51,6 +54,24 @@ impl Store {
         let values = self.values.lock().unwrap();
         let entry = values.get(&m.id).and_then(Value::as_object);
         entry.is_some_and(|e| e.get("preferences").and_then(Value::as_object).is_some_and(|p| !p.is_empty()) && moved(e, m))
+    }
+
+    /// El `.exe` propio que sustituye al que se descargaría.
+    pub fn program_path(&self, id: &str, name: &str) -> Option<PathBuf> {
+        let values = self.values.lock().unwrap();
+        values.get(id).and_then(|e| e["paths"][name].as_str()).map(Into::into)
+    }
+
+    pub fn set_program_path(&self, id: &str, name: &str, path: Option<&Path>) {
+        self.update(id, |entry| {
+            let paths = entry.entry("paths").or_insert_with(|| json!({}));
+            if let Some(paths) = paths.as_object_mut() {
+                match path {
+                    Some(path) => paths.insert(name.into(), json!(path.to_string_lossy())),
+                    None => paths.remove(name),
+                };
+            }
+        });
     }
 
     /// El commit de la tienda del que vino; una copia a mano no tiene.
@@ -135,6 +156,11 @@ impl Store {
     }
 }
 
+/// Lo que se aprueba de cada programa: de dónde sale y cuál es.
+fn approval(m: &Manifest) -> Vec<String> {
+    m.programs.iter().map(|p| format!("{} {} {} {}", p.name, p.url, p.sha256, p.file)).collect()
+}
+
 /// Los ajustes se dieron para unos dominios (`domains`, que sobrevive a desactivar): si la
 /// extensión pide alguno más, se borran todos y hay que volver a escribirlos.
 fn forget_if_moved(entry: &mut Map<String, Value>, m: &Manifest) {
@@ -163,6 +189,38 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
     use crate::features::extensions::manifest;
+
+    #[test]
+    fn otro_exe_del_mismo_zip_pide_permiso() {
+        let store = Store::open(None);
+        let manifest = |file: &str| {
+            let json = format!(r#"{{"api":4,"title":"D","commands":[{{"name":"c","title":"C"}}],"programs":[{{"name":"t","url":"https://github.com/o/r/releases/download/v1/a.zip","sha256":"{}","size":1,"file":"{file}"}}]}}"#, "a".repeat(64));
+            super::super::manifest::parse("demo", &json).unwrap()
+        };
+        store.enable(&manifest("a.exe"));
+        assert!(!store.enabled(&manifest("b.exe")));
+    }
+
+    #[test]
+    fn cambiar_un_programa_pide_permiso_sin_borrar_ajustes() {
+        let store = Store::open(None);
+        let program = |hash: &str| format!(r#"{{"name":"t","url":"https://github.com/o/r/releases/download/v1/a.exe","sha256":"{}","size":1,"file":"a.exe"}}"#, hash.repeat(64));
+        let manifest = |programs: &str| {
+            let json = format!(r#"{{"api":4,"title":"D","commands":[{{"name":"c","title":"C"}}],"preferences":[{{"name":"k","title":"K"}}],"programs":[{programs}]}}"#);
+            super::super::manifest::parse("demo", &json).unwrap()
+        };
+        let old = manifest(&program("a"));
+        store.enable(&old);
+        store.set_preference(&old, "k", "v".into());
+        store.set_program_path("demo", "t", Some(Path::new(r"C:\t.exe")));
+        assert!(store.enabled(&old));
+        assert!(!store.enabled(&manifest(&program("b"))));
+        assert!(store.enabled(&manifest("")));
+        assert_eq!(store.preferences(&manifest(&program("b"))).len(), 1);
+        assert_eq!(store.program_path("demo", "t"), Some(r"C:\t.exe".into()));
+        store.set_program_path("demo", "t", None);
+        assert_eq!(store.program_path("demo", "t"), None);
+    }
 
     #[test]
     fn recuerda_de_donde_vino_y_lo_olvida_todo() {
