@@ -26,8 +26,8 @@ you do, and Zasbar shows the domains it will be able to reach.
 }
 ```
 
-- `api` is the API version: 4. Older extensions keep working; detail views, forms and typed
-  preferences need 2, icons and translations need 3, programs, secrets and memory need 4.
+- `api` is the API version: 5. Older extensions keep working; detail views, forms and typed
+  preferences need 2, icons and translations need 3, programs, secrets and memory need 4, a program inside a folder of its zip needs 5.
 - `icon`: optional, see [Icons](#icons). A command can have its own.
 - `commands`: 1 to 20. `name` is the function to call: letters, digits and `_`.
 - `network`: exact domain names. No wildcards, ports, IP addresses or `localhost`.
@@ -181,8 +181,9 @@ on, checks it and runs it, so there is nothing to install by hand.
 ```
 
 - Up to 3. `url` must be a `.exe` or `.zip` in the GitHub releases of a project, up to 100 MB.
-- `sha256` and `size` are those of that download. `file` is the `.exe` to run; in a `.zip` it has
-  to be at its root.
+- `sha256` and `size` are those of that download. `file` is the `.exe` to run; in a `.zip` it can be
+  inside folders (`bin/gh.exe`, with `/` and `api` 5). Only that file is extracted, so it has to work
+  on its own, without DLLs or other files next to it.
 - Changing `url` or `sha256` turns the extension off until the user approves it again.
 - **A program runs with the user's permissions.** The `network` limit does not apply to it, and the
   approval dialog says so.

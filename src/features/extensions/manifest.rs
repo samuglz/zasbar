@@ -16,7 +16,7 @@ use std::{
 
 /// Versión de la API más nueva que este Zasbar entiende; la 2 trae los tipos de campo y las vistas
 /// la 3, los iconos y las traducciones, y la 4, los programas y los secretos.
-pub const API: u64 = 4;
+pub const API: u64 = 5;
 
 const FILE: &str = "zasbar.json";
 const MAX_FILE: u64 = 64 * 1024;
@@ -134,7 +134,7 @@ fn read(id: &str, root: &Value) -> Option<Manifest> {
         .map(|p| preference(p, api))
         .collect::<Option<_>>()?;
     let programs = programs::parse(&root["programs"])?;
-    if api < 4 && !programs.is_empty() {
+    if (api < 4 && !programs.is_empty()) || (api < 5 && programs.iter().any(|p| p.file.contains('/'))) {
         return None;
     }
     Some(Manifest {
@@ -231,6 +231,13 @@ mod tests {
         "network":["api.github.com"],"preferences":[{"name":"token","title":"Token","type":"password"}]}"#;
 
     #[test]
+    fn una_ruta_dentro_del_zip_pide_la_api_5() {
+        let json = |api: u8| format!(r#"{{"api":{api},"title":"D","commands":[{{"name":"c","title":"C"}}],"programs":[{{"name":"t","url":"https://github.com/o/r/releases/download/v1/a.zip","sha256":"{}","size":1,"file":"bin/t.exe"}}]}}"#, "a".repeat(64));
+        assert!(parse("demo", &json(4)).is_err());
+        assert!(parse("demo", &json(5)).is_ok());
+    }
+
+    #[test]
     fn el_titulo_no_tiene_saltos_de_linea() {
         let json = r#"{"api":1,"title":"a\n\n\tb","commands":[{"name":"c","title":"C"}]}"#;
         assert_eq!(parse("demo", json).unwrap().title, "a   b");
@@ -266,7 +273,7 @@ mod tests {
 
     #[test]
     fn rechaza_lo_que_no_vale() {
-        assert!(matches!(parse("github", &OK.replace("\"api\":1", "\"api\":5")), Err(Invalid::Api)));
+        assert!(matches!(parse("github", &OK.replace("\"api\":1", "\"api\":6")), Err(Invalid::Api)));
         let programs = r#""programs":[{"name":"t","url":"https://github.com/o/r/releases/download/v1/a.exe","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","size":1,"file":"a.exe"}],"network""#;
         let with = OK.replace("\"network\"", programs);
         assert_eq!(parse("github", &with.replace("\"api\":1", "\"api\":4")).unwrap().programs[0].name, "t");

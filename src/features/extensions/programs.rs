@@ -20,7 +20,7 @@ pub struct Program {
     pub url: String,
     pub sha256: String,
     pub size: u64,
-    /// El `.exe` que se usa.
+    /// El `.exe` que se usa; en un zip, con sus carpetas (`bin/gh.exe`).
     pub file: String,
 }
 
@@ -51,7 +51,9 @@ pub fn parse(value: &Value) -> Option<Vec<Program>> {
         let named = !program.name.is_empty() && program.name.len() <= 40 && program.name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
         let hashed = program.sha256.len() == 64 && program.sha256.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
         // Con `-` delante, `tar` la tomaría por una opción.
-        let exe = safe_name(&program.file) && program.file.ends_with(".exe") && !program.file.starts_with('-');
+        // En un zip puede estar en carpetas; cada parte es un nombre, así que no sale de él.
+        let inside = program.file.split('/').all(safe_name) && (program.url.ends_with(".zip") || !program.file.contains('/'));
+        let exe = inside && program.file.len() <= 200 && program.file.ends_with(".exe") && !program.file.starts_with('-');
         if !(named && hashed && exe && valid_url(&program.url)) || found.iter().any(|p| p.name == program.name) {
             return None;
         }
@@ -138,6 +140,23 @@ mod tests {
     const URL: &str = "https://github.com/o/r/releases/download/v1/a.zip";
 
     #[test]
+    fn saca_un_exe_de_una_carpeta_del_zip() {
+        let base = std::env::temp_dir().join(format!("zasbar-carpeta-{}", std::process::id()));
+        fs::create_dir_all(base.join("source/top/bin")).unwrap();
+        fs::write(base.join("source/top/bin/tool.exe"), "programa").unwrap();
+        fs::write(base.join("source/top/LICENSE"), "texto").unwrap();
+        let zip = base.join("a.zip");
+        let exe = shell::system(r"System32\tar.exe");
+        let args = ["-a", "-cf", zip.to_str().unwrap(), "-C", base.join("source").to_str().unwrap(), "top"].map(String::from);
+        assert_eq!(process::run(Path::new(&exe), &args, &[], b"", Duration::from_secs(20)).unwrap().code, 0);
+        let program = Program { name: "t".into(), url: URL.into(), sha256: hash::sha256(&zip).unwrap(), size: fs::metadata(&zip).unwrap().len(), file: "top/bin/tool.exe".into() };
+        let path = ensure(&program, &base.join("p"), &|_, target, _| fs::copy(&zip, target).is_ok()).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "programa");
+        assert!(!path.parent().unwrap().parent().unwrap().join("LICENSE").exists());
+        fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
     fn dos_programas_del_mismo_zip() {
         let base = std::env::temp_dir().join(format!("zasbar-pareja-{}", std::process::id()));
         fs::create_dir_all(&base).unwrap();
@@ -157,6 +176,9 @@ mod tests {
         let good = json!({"name": "bw", "url": URL, "sha256": "a".repeat(64), "size": 5, "file": "bw.exe"});
         assert_eq!(parse(&json!([good])).unwrap()[0].file, "bw.exe");
         assert_eq!(parse(&Value::Null), Some(vec![]));
+        let mut nested = good.clone();
+        nested["file"] = "gh_2/bin/gh.exe".into();
+        assert!(parse(&json!([nested])).is_some());
         let with = |key: &str, value: Value| {
             let mut p = good.clone();
             p[key] = value;
@@ -172,6 +194,12 @@ mod tests {
             with("file", "x.bat".into()),
             with("file", r"a\b.exe".into()),
             with("file", "-C.exe".into()),
+            with("file", "../x.exe".into()),
+            with("file", "a/../x.exe".into()),
+            with("file", "/x.exe".into()),
+            with("file", "a//x.exe".into()),
+            with("file", "C:/x.exe".into()),
+            json!([{"name": "bw", "url": "https://github.com/o/r/releases/download/v1/a.exe", "sha256": "a".repeat(64), "size": 5, "file": "bin/bw.exe"}]),
             with("sha256", "ab".into()),
             with("size", 0.into()),
             with("size", (MAX_SIZE + 1).into()),
