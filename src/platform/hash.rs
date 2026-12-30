@@ -1,7 +1,22 @@
-//! SHA-256 de un archivo, con la criptografía de Windows.
+//! SHA-256 y azar, con la criptografía de Windows.
 
 use std::{fs::File, io::Read, path::Path};
-use windows::Win32::Security::Cryptography::{BCryptCreateHash, BCryptDestroyHash, BCryptFinishHash, BCryptHashData, BCRYPT_HASH_HANDLE, BCRYPT_SHA256_ALG_HANDLE};
+use windows::Win32::Security::Cryptography::{
+    BCryptCreateHash, BCryptDestroyHash, BCryptFinishHash, BCryptGenRandom, BCryptHash, BCryptHashData, BCRYPT_HASH_HANDLE, BCRYPT_SHA256_ALG_HANDLE, BCRYPT_USE_SYSTEM_PREFERRED_RNG,
+};
+
+pub fn digest(data: &[u8]) -> Option<[u8; 32]> {
+    let mut digest = [0u8; 32];
+    unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, data, &mut digest).ok().ok()? };
+    Some(digest)
+}
+
+/// Azar válido para secretos.
+pub fn random<const N: usize>() -> Option<[u8; N]> {
+    let mut bytes = [0u8; N];
+    unsafe { BCryptGenRandom(None, &mut bytes, BCRYPT_USE_SYSTEM_PREFERRED_RNG).ok().ok()? };
+    Some(bytes)
+}
 
 /// En hexadecimal y minúsculas; `None` si no se puede leer.
 pub fn sha256(path: &Path) -> Option<String> {
@@ -28,6 +43,12 @@ pub fn sha256(path: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn huella_de_bytes_y_azar() {
+        assert_eq!(digest(b"abc").unwrap()[..4], [0xba, 0x78, 0x16, 0xbf]);
+        assert_ne!(random::<32>().unwrap(), random::<32>().unwrap());
+    }
 
     #[test]
     fn la_huella_de_abc() {
