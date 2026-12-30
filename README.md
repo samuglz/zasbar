@@ -30,6 +30,12 @@ reach the web domains you approve. A command can show lists, Markdown pages and 
 with its own icon and translations. See [docs/extensions.md](docs/extensions.md) and the
 [GitHub example](examples/extensions/github).
 
+The **Extension Store** command installs, updates and removes extensions published in
+[zasbar-extensions](https://github.com/samuglz/zasbar-extensions), where each version is reviewed
+before it is listed. What you install is exactly the reviewed commit, and you approve its domains
+before it runs. Zasbar connects to GitHub when you open the store and, if the update check is on
+and you installed something from it, once a day; an extension withdrawn from the store is turned off.
+
 ## Updates
 
 Once a day Zasbar asks GitHub whether there is a newer version and, if so, shows it in the lower

@@ -905,3 +905,6 @@ msgstr "Retirada de la tienda"
 
 msgid "Store"
 msgstr "Tienda"
+
+msgid "An extension was removed from the store and turned off"
+msgstr "Una extensión se ha retirado de la tienda y se ha desactivado"

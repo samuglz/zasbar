@@ -143,6 +143,16 @@ impl Extensions {
         self.store.installed_from(id).is_some() && self.catalog.lock().unwrap().as_ref().is_some_and(|c| c.removed.iter().any(|r| r == id))
     }
 
+    /// Las que hay instaladas desde la tienda.
+    pub fn from_store(&self) -> Vec<String> {
+        let ids: Vec<String> = self.found.lock().unwrap().iter().map(|f| f.id.clone()).collect();
+        ids.into_iter().filter(|id| self.store.installed_from(id).is_some()).collect()
+    }
+
+    pub fn withdrawn(&self) -> Vec<String> {
+        self.from_store().into_iter().filter(|id| self.removed(id)).collect()
+    }
+
     /// Lo publicado, si es distinto de lo que se instaló desde la tienda.
     pub fn update_for(&self, id: &str) -> Option<Listing> {
         let installed = self.store.installed_from(id)?;

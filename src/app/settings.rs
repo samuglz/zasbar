@@ -247,11 +247,14 @@ fn show_extensions(ui: &Ui, services: &Services) {
                         row
                     })
                     .collect();
+                let removed = services.extensions.removed(&m.id);
                 ExtensionEntry {
+                    removed,
+                    update: services.extensions.update_for(&m.id).is_some(),
                     icon: m.icon.as_ref().map(|i| picture(ui, &extensions::picture(&found.dir, i))).unwrap_or_default(),
                     enabled: store.enabled(&m),
                     domains: domains(&m).into(),
-                    problem: SharedString::default(),
+                    problem: if removed { tr("Removed from the store").into() } else { SharedString::default() },
                     preferences: ModelRc::new(VecModel::from(preferences)),
                     id: found.id.into(),
                     title: m.title.into(),
@@ -283,6 +286,34 @@ fn domains(m: &Manifest) -> String {
 /// El manifiesto de la extensión con ese id, si se puede usar.
 fn manifest_of(services: &Services, id: &str) -> Option<Manifest> {
     services.extensions.all().into_iter().find(|f| f.id == id)?.translated()
+}
+
+/// Lo que va a poder hacer, antes de activarla.
+pub fn ask_approval(ui: &Ui, services: &Services, id: &str) {
+    let Some(manifest) = manifest_of(services, id) else { return };
+    let dialog = ui.global::<Dialog>();
+    dialog.set_title(tr("Turn on {}?").replace("{}", &manifest.title).into());
+    let forgets = services.extensions.store().would_forget(&manifest);
+    let mut message = domains(&manifest).to_string();
+    if forgets {
+        message = format!("{message}\n\n{}", tr("It asks for new domains: its saved settings will be erased."));
+    }
+    dialog.set_message(message.into());
+    dialog.set_action(tr("Turn on").into());
+    dialog.set_danger(forgets);
+    dialog.set_key("extension".into());
+    dialog.set_close_window(false);
+    dialog.set_choice(0);
+    dialog.set_open(true);
+    *view().approving.borrow_mut() = Some(manifest);
+}
+
+pub fn uninstall_extension(ui: &Ui, services: &Services) {
+    let shown = view().approving.borrow_mut().take();
+    if let Some(manifest) = shown {
+        services.extensions.uninstall(&manifest.id);
+    }
+    load(ui, services);
 }
 
 /// Se ha confirmado el diálogo: se aprueba lo que se enseñó, no lo que haya ahora en la carpeta.
@@ -549,20 +580,15 @@ pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
             s.extensions.store().disable(&id);
             return load(&ui, &s);
         }
-        let dialog = ui.global::<Dialog>();
-        dialog.set_title(tr("Turn on {}?").replace("{}", &manifest.title).into());
-        let forgets = s.extensions.store().would_forget(&manifest);
-        let mut message = domains(&manifest).to_string();
-        if forgets {
-            message = format!("{message}\n\n{}", tr("It asks for new domains: its saved settings will be erased."));
-        }
-        dialog.set_message(message.into());
-        dialog.set_action(tr("Turn on").into());
-        dialog.set_danger(forgets);
-        dialog.set_key("extension".into());
-        dialog.set_close_window(false);
-        dialog.set_choice(0);
-        dialog.set_open(true);
+        ask_approval(&ui, &s, &id);
+    });
+
+    // Las retiradas ya no salen en la tienda: se quitan desde aquí.
+    let (weak, s) = (ui.as_weak(), services.clone());
+    state.on_uninstall_extension(move |id| {
+        let (Some(ui), Some(manifest)) = (weak.upgrade(), manifest_of(&s, &id)) else { return };
+        let title = tr("Uninstall it? Its settings and passwords are erased.").into();
+        ui.global::<Dialog>().invoke_ask(title, SharedString::default(), tr("Uninstall").into(), true, "uninstall-extension".into());
         *view().approving.borrow_mut() = Some(manifest);
     });
 

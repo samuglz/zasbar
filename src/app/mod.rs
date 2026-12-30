@@ -4,7 +4,7 @@ use crate::features::actions::{MenuAction, OPEN};
 use crate::features::marks::Marks;
 use crate::features::system::Action;
 use crate::{
-    features::{self, extensions::{markdown::Block as Markdown, Extensions}, Content, Link, i18n::tr, update, apps::Apps, clipboard::Clipboard, emoji::Emojis, files::Files, grid, launcher::Launcher, layouts::{Layouts, Spot}, settings::Settings, todo::Todo, usage::Usage, Feature, Item, Notice, Outcome, PICTURE},
+    features::{self, extensions::{catalog, markdown::Block as Markdown, shop::Shop, Extensions}, Content, Link, i18n::tr, update, apps::Apps, clipboard::Clipboard, emoji::Emojis, files::Files, grid, launcher::Launcher, layouts::{Layouts, Spot}, settings::Settings, todo::Todo, usage::Usage, Feature, Item, Notice, Outcome, PICTURE},
     platform::{arrange::Snapshot, autostart, hook, icons, instance, keyboard, screen::{self, Screen}, shell, toast, window},
 };
 use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
@@ -100,16 +100,27 @@ fn check_now(ui: &Ui) {
 }
 
 /// Pregunta al arrancar y una vez al día; si falla (sin red), vuelve a probar en un rato.
-fn watch_updates(ui: slint::Weak<Ui>, settings: Arc<Settings>) {
+fn watch_updates(ui: slint::Weak<Ui>, settings: Arc<Settings>, extensions: Arc<Extensions>) {
     std::thread::spawn(move || {
         let mut next = std::time::Instant::now();
+        // Las retiradas de las que ya se ha avisado.
+        let mut told = Vec::new();
         loop {
             if !settings.get().check_updates {
                 // Al volver a activarlo, se pregunta enseguida.
                 next = std::time::Instant::now();
             } else if std::time::Instant::now() >= next {
                 let found = update::check(VERSION);
-                next = std::time::Instant::now() + Duration::from_secs(if found.is_some() { 24 * 60 * 60 } else { 10 * 60 });
+                // La tienda solo se consulta si hay algo instalado desde ella.
+                extensions.rescan();
+                if !extensions.from_store().is_empty() && extensions.refresh(&(Arc::new(catalog::fetch) as _)) {
+                    extensions.notify();
+                    let new: Vec<String> = extensions.withdrawn().into_iter().filter(|id| !told.contains(id)).collect();
+                    if !new.is_empty() {
+                        told.extend(new);
+                        let _ = ui.upgrade_in_event_loop(|ui| notify(&ui, Notice { glyph: '\u{E783}', text: tr("An extension was removed from the store and turned off") }));
+                    }
+                }                next = std::time::Instant::now() + Duration::from_secs(if found.is_some() { 24 * 60 * 60 } else { 10 * 60 });
                 if let Some(version) = found {
                     let _ = ui.upgrade_in_event_loop(move |ui| ui.set_update(version.unwrap_or_default().into()));
                 }
@@ -227,7 +238,8 @@ fn show_page(ui: &Ui, feature: &dyn Feature) {
         Content::Detail { blocks, status, failed } => {
             form::drop_it();
             state.set_form(false);
-            let enter = feature.actions(&page.id).first().map(|a| a.label.to_string()).unwrap_or_default();
+            // Enter solo hace algo si la primera entrada es la principal.
+            let enter = feature.actions(&page.id).first().filter(|a| a.key == OPEN).map(|a| a.label.to_string()).unwrap_or_default();
             state.set_enter(enter.into());
             let blocks: Vec<Block> = blocks.into_iter().map(block).collect();
             state.set_blocks(ModelRc::new(VecModel::from(blocks)));
@@ -385,7 +397,7 @@ fn apply(ui: &Ui, outcome: Outcome) {
     let mut typed = None;
     let paste = match outcome {
         Outcome::Stay => return,
-        Outcome::Approve(_) => return,
+        Outcome::Approve(id) => return ask_approval(ui, &id),
         Outcome::Switch(next) => return show(ui, next),
         Outcome::Confirm(action) => return ask(ui, action, false),
         Outcome::Tile => return tiler::open(ui),
@@ -433,6 +445,14 @@ fn apply(ui: &Ui, outcome: Outcome) {
             Some(text) => window::type_into(previous, &text),
             None => window::paste_into(previous),
         });
+    }
+}
+
+fn ask_approval(ui: &Ui, id: &str) {
+    let services = view().settings.borrow().clone();
+    if let Some(services) = services {
+        settings::ask_approval(ui, &services, id);
+        ui.invoke_focus_keys();
     }
 }
 
@@ -819,12 +839,21 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let hidden = Arc::new(Marks::load("ocultos.txt"));
     *view().layouts.borrow_mut() = Arc::new(Layouts::load());
     let extensions = Extensions::load();
+    let watched = extensions.clone();
     let weak = ui.as_weak();
     extensions.on_change(Arc::new(move || {
-        let _ = weak.upgrade_in_event_loop(|ui| refresh(&ui));
+        let _ = weak.upgrade_in_event_loop(|ui| {
+            refresh(&ui);
+            // La tienda acaba de instalar una: se pide permiso como desde Configuración.
+            if let Some(id) = current().and_then(|f| f.approval()).filter(|_| ui.window().is_visible()) {
+                ask_approval(&ui, &id);
+            }
+        });
     }));
+    let shop = Arc::new(Shop::new(extensions.clone(), Arc::new(catalog::fetch)));
     let launcher: Arc<dyn Feature> = Arc::new(Launcher {
         extensions: extensions.clone(),
+        shop: shop.clone(),
         usage: usage.clone(),
         favorites: favorites.clone(),
         hidden: hidden.clone(),
@@ -862,6 +891,16 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
     tray.show()?;
 
+    let (weak, feature) = (ui.as_weak(), shop.clone());
+    ui.global::<SettingsState>().on_open_store(move |id| {
+        let Some(ui) = weak.upgrade() else { return };
+        ui.global::<SettingsState>().set_open(false);
+        show(&ui, feature.clone());
+        if !id.is_empty() {
+            let outcome = feature.run(&id);
+            apply(&ui, outcome);
+        }
+    });
     let services = settings::Services {
         settings: config.clone(),
         clipboard: history.clone(),
@@ -941,6 +980,14 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             let services = view().settings.borrow().clone();
             if let Some(services) = services {
                 settings::approve_extension(&ui, &services);
+                refresh(&ui);
+            }
+            return;
+        }
+        if name == "uninstall-extension" {
+            let services = view().settings.borrow().clone();
+            if let Some(services) = services {
+                settings::uninstall_extension(&ui, &services);
             }
             return;
         }
@@ -1017,7 +1064,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         let _ = weak.upgrade_in_event_loop(move |ui| act(&ui, target));
     }));
 
-    watch_updates(ui.as_weak(), config.clone());
+    watch_updates(ui.as_weak(), config.clone(), watched);
 
     let weak = ui.as_weak();
     std::thread::spawn(move || loop {

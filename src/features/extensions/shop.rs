@@ -8,7 +8,7 @@ use crate::features::{
     actions::{self, action, MenuAction},
     i18n::{self, tr},
     matching::Query,
-    Content, Feature, Hint, Item, Link, Outcome, Page, PICTURE,
+    Content, Feature, Hint, Item, Link, Outcome, Page,
 };
 use std::{
     collections::HashMap,
@@ -419,6 +419,7 @@ mod tests {
         assert_eq!(extensions.commands().len(), 1);
         *published.lock().unwrap() = index('b', &["demo"]);
         assert!(extensions.refresh(&shop.state.fetch));
+        assert_eq!(extensions.withdrawn(), ["demo"]);
         assert!(extensions.removed("demo") && extensions.commands().is_empty() && extensions.open(">ext:demo:c").is_none());
 
         shop.act("demo", "uninstall");

@@ -3,7 +3,7 @@ use super::{
     apps::Apps, layouts::Layouts, calculator::Calculator, clipboard::Clipboard, emoji::Emojis, files::Files, i18n::tr, matching::Query, settings::Settings, system::Action, todo::Todo, Feature, Hint, Item, Outcome,
 };
 use super::tiler;
-use super::extensions::{CommandRow, Extensions, PREFIX as EXTENSION};
+use super::extensions::{shop::Shop, CommandRow, Extensions, PREFIX as EXTENSION};
 use crate::platform::shell;
 use std::{path::Path, sync::Arc};
 
@@ -41,6 +41,9 @@ const MAX_PLACES: usize = 6;
 const SAVED: &str = ">propia:";
 const SAVE_LAYOUT: &str = "Save Window Layout";
 const SAVE_LAYOUT_ID: &str = ">guardar-disposicion";
+const SHOP: &str = "Extension Store";
+const SHOP_ID: &str = ">tienda";
+const SHOP_GLYPH: char = '\u{E719}';
 const UPDATES: &str = "Check for Updates";
 const UPDATES_ID: &str = ">actualizaciones";
 const UPDATES_GLYPH: char = '\u{E72C}';
@@ -63,6 +66,7 @@ pub struct Launcher {
     pub hidden: Arc<Marks>,
     pub layouts: Arc<Layouts>,
     pub extensions: Arc<Extensions>,
+    pub shop: Arc<Shop>,
 }
 
 impl Feature for Launcher {
@@ -96,6 +100,9 @@ impl Feature for Launcher {
             }
         }
         // Solo al escribir: sin nada quitaría el sitio a las apps.
+        if finds_shop(query) {
+            head.push(command(SHOP_ID.into(), tr(SHOP), SHOP_GLYPH));
+        }
         if query.trim().chars().count() >= 2 && matches_command(query, UPDATES) {
             head.push(command(UPDATES_ID.into(), tr(UPDATES), UPDATES_GLYPH));
         }
@@ -234,6 +241,7 @@ impl Feature for Launcher {
             "uninstall" => done(shell::open_uri("ms-settings:appsfeatures")),
             "configure" => Outcome::Configure(match id {
                 UPDATES_ID => 0,
+                SHOP_ID => 10,
                 COMMAND => 3,
                 EMOJIS_ID => 4,
                 TODO_ID => 7,
@@ -269,6 +277,8 @@ impl Feature for Launcher {
             Outcome::Window(format!("@{name}"))
         } else if id == SAVE_LAYOUT_ID {
             Outcome::SaveLayout
+        } else if id == SHOP_ID {
+            Outcome::Switch(self.shop.clone())
         } else if id == UPDATES_ID {
             Outcome::CheckUpdates
         } else if id == WINDOWS_ID {
@@ -332,6 +342,7 @@ fn known_command(id: &str) -> Option<(&'static str, char)> {
         WINDOWS_ID => Some((WINDOWS, '\u{E7F4}')),
         SAVE_LAYOUT_ID => Some((SAVE_LAYOUT, PLACE_GLYPH)),
         UPDATES_ID => Some((UPDATES, UPDATES_GLYPH)),
+        SHOP_ID => Some((SHOP, SHOP_GLYPH)),
         _ if id.starts_with(PLACE) => window_command(id).map(|c| (c.name, PLACE_GLYPH)),
         _ => {
             let action = Action::ALL.get(id.strip_prefix(SYSTEM)?.parse::<usize>().ok()?)?;
@@ -414,6 +425,12 @@ fn matches_command(query: &str, name: &'static str) -> bool {
     query.score(tr(name), false).or_else(|| query.score(name, false)).is_some()
 }
 
+/// En cualquier idioma se la encuentra por "store" y por "tienda".
+fn finds_shop(query: &str) -> bool {
+    let typed = query.trim().to_lowercase();
+    typed.chars().count() >= 3 && (matches_command(query, SHOP) || "tienda".starts_with(&typed))
+}
+
 fn starts_command(query: &str, name: &'static str) -> bool {
     let query = query.trim().to_lowercase();
     query.len() >= 2 && [tr(name), name].iter().any(|n| n.to_lowercase().starts_with(&query))
@@ -459,6 +476,7 @@ mod tests {
     fn reconoce_comandos_favoritos_y_ejecutables() {
         assert_eq!(favorite(COMMAND.into(), String::new()).unwrap().glyph, Some('\u{E77F}'));
         assert_eq!(known_command(">sistema2").unwrap().0, "Shut Down");
+        assert!(finds_shop("store") && finds_shop("Tien") && !finds_shop("st") && !finds_shop("notepad"));
         assert_eq!(known_command(UPDATES_ID).unwrap().0, "Check for Updates");
         assert!(favorite(r"*Z:\no\existe.txt".into(), "existe.txt".into()).is_none());
         assert!(favorite(">ext:no:existe".into(), "x".into()).is_none());
