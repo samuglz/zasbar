@@ -1031,3 +1031,6 @@ msgstr "Usar la app de la extensión"
 
 msgid "Save"
 msgstr "Guardar"
+
+msgid "Renewing the session with {}…"
+msgstr "Renovando la sesión de {}…"

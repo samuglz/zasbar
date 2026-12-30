@@ -253,6 +253,10 @@ pub trait Feature: Send + Sync {
     fn finished(&self) -> bool {
         false
     }
+    /// La utilidad que sustituye a esta en cuanto puede, sin pulsar nada.
+    fn ready(&self) -> Option<std::sync::Arc<dyn Feature>> {
+        None
+    }
     fn link(&self, _url: &str) -> Link {
         Link::Ignore
     }

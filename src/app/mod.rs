@@ -181,6 +181,10 @@ fn refresh(ui: &Ui) {
     if feature.finished() {
         return hide(ui);
     }
+    // Escondida no: aparecería sola.
+    if let Some(next) = ui.window().is_visible().then(|| feature.ready()).flatten() {
+        return show(ui, next);
+    }
     let items = feature.search(&ui.get_query());
     show_page(ui, &*feature);
     ui.set_grid(feature.grid());
