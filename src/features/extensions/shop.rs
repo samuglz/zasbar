@@ -139,11 +139,13 @@ impl Feature for Shop {
         } else {
             tr("It will be able to connect to {}").replace("{}", &listing.network.join(", "))
         };
+        let programs: Vec<String> = listing.programs.iter().map(|(name, url, size)| format!("{name} · {} MB · {url}", size.div_ceil(1024 * 1024))).collect();
         let markdown = format!(
-            "{}\n\n{} · {}\n\n{network}\n\n{}{}{}",
+            "{}\n\n{} · {}\n\n{network}\n\n{}{}{}{}",
             card.description,
             listing.author,
             listing.version,
+            list(tr("It will download and run:"), &programs),
             list(tr("It asks for"), &listing.passwords),
             list(tr("Commands"), &card.commands),
             view.readmes.get(&id).map_or("", String::as_str),

@@ -140,6 +140,7 @@ fn card(dir: &Path, m: &Manifest, files: &[(String, u64)]) -> Value {
         ("author".into(), json!(m.author)),
         ("network".into(), json!(m.network)),
         ("passwords".into(), json!(passwords)),
+        ("programs".into(), m.programs.iter().map(|p| json!({"name": p.name, "url": p.url, "size": p.size})).collect()),
         ("icon".into(), json!(m.icon.as_ref().map(|i| json!({"light": i.light, "dark": i.dark})))),
         ("files".into(), json!(files.iter().map(|(path, size)| json!({"path": path, "size": size})).collect::<Vec<_>>())),
     ]);
@@ -171,6 +172,17 @@ mod tests {
         assert_eq!((card["id"].as_str(), card["es"]["commands"][0].as_str()), (Some("github"), Some("Buscar repositorios de GitHub")));
         assert_eq!(card["passwords"][0], "Personal access token");
         assert!(card["files"].as_array().unwrap().iter().any(|f| f["path"] == "lang/es.json"));
+    }
+
+    #[test]
+    fn la_ficha_dice_que_programas_descarga() {
+        let dir = good("programas");
+        let program = format!(r#""api":4,"programs":[{{"name":"t","url":"https://github.com/o/r/releases/download/v1/a.zip","sha256":"{}","size":7,"file":"t.exe"}}]"#, "a".repeat(64));
+        fs::write(dir.join("zasbar.json"), MANIFEST.replace(r#""api":3"#, &program)).unwrap();
+        let (report, ok) = run(&dir);
+        assert!(ok, "{report}");
+        assert_eq!(report["card"]["programs"], json!([{"name": "t", "url": "https://github.com/o/r/releases/download/v1/a.zip", "size": 7}]));
+        fs::remove_dir_all(dir.parent().unwrap()).unwrap();
     }
 
     #[test]

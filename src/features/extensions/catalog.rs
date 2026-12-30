@@ -3,6 +3,7 @@
 use super::{
     check::{safe_name, MAX_FILES, MAX_TOTAL},
     manifest::{valid_id, Icon, MAX_TEXT},
+    programs::valid_url,
 };
 use crate::{features::i18n, platform::http};
 use serde_json::Value;
@@ -35,6 +36,8 @@ pub struct Listing {
     pub commit: String,
     pub network: Vec<String>,
     pub passwords: Vec<String>,
+    /// Lo que descargará: nombre, dirección y bytes.
+    pub programs: Vec<(String, String, u64)>,
     pub texts: BTreeMap<String, Card>,
     pub icon: Option<Icon>,
     pub files: Vec<(String, u64)>,
@@ -114,7 +117,14 @@ fn listing(value: &Value) -> Option<Listing> {
             Some(Icon { light: file(&icon["light"])?, dark: file(&icon["dark"])? })
         }
     };
+    let programs = value["programs"].as_array().map(Vec::as_slice).unwrap_or_default();
+    let programs = programs
+        .iter()
+        .take(MAX_ITEMS)
+        .map(|p| Some((text(&p["name"]), p["url"].as_str().filter(|u| valid_url(u))?.to_string(), p["size"].as_u64()?)))
+        .collect::<Option<_>>()?;
     Some(Listing {
+        programs,
         id: id.into(),
         api: value["api"].as_u64()?,
         version: text(&value["version"]),
@@ -150,6 +160,11 @@ pub(crate) mod tests {
         assert_eq!((c.extensions[0].id.as_str(), c.removed[0].as_str()), ("demo", "gone"));
         assert_eq!(c.extensions[0].card("es").title, "Prueba");
         assert_eq!(c.extensions[0].card("fr").title, "Demo");
+        let mut with = listing("demo");
+        with["programs"] = json!([{"name": "t", "url": "https://github.com/o/r/releases/download/v1/a.zip", "size": 7}]);
+        assert_eq!(Catalog::parse(&text(vec![with.clone()], &[])).unwrap().extensions[0].programs[0].2, 7);
+        with["programs"][0]["url"] = "https://evil.com/a.zip".into();
+        assert!(Catalog::parse(&text(vec![with], &[])).unwrap().extensions.is_empty());
         assert_eq!(c.extensions[0].path("index.js"), format!("{REPOSITORY}/{}/extensions/demo/index.js", "a".repeat(40)));
     }
 
