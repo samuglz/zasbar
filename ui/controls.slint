@@ -48,12 +48,18 @@ export component ConfirmButton inherits Button {
 }
 
 export component SettingRow inherits HorizontalLayout {
+    in property <image> icon;
     in property <string> title;
     in property <string> note;
 
     height: Theme.row-height + 6px;
     spacing: 12px;
 
+    if root.icon.width > 0: VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 0;
+        Image { source: root.icon; width: 24px; height: 24px; image-fit: contain; }
+    }
     VerticalLayout {
         alignment: center;
         horizontal-stretch: 1;

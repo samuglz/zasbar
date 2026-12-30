@@ -3,7 +3,7 @@ use super::{
     apps::Apps, layouts::Layouts, calculator::Calculator, clipboard::Clipboard, emoji::Emojis, files::Files, i18n::tr, matching::Query, settings::Settings, system::Action, todo::Todo, Feature, Hint, Item, Outcome,
 };
 use super::tiler;
-use super::extensions::{Extensions, PREFIX as EXTENSION};
+use super::extensions::{CommandRow, Extensions, PREFIX as EXTENSION};
 use crate::platform::shell;
 use std::{path::Path, sync::Arc};
 
@@ -102,9 +102,9 @@ impl Feature for Launcher {
         let typed = Query::new(query);
         // Solo al escribir: sin nada quitarían el sitio a las apps.
         let commands = if query.trim().is_empty() { Vec::new() } else { self.extensions.commands() };
-        for (id, title, extension) in commands {
-            if typed.score(&title, false).or_else(|| typed.score(&extension, false)).is_some() {
-                head.push(extension_row(id, &title, extension));
+        for row in commands {
+            if typed.score(&row.title, false).or_else(|| typed.score(&row.extension, false)).is_some() {
+                head.push(extension_row(row));
             }
         }
         for (n, action) in Action::ALL.into_iter().enumerate() {
@@ -293,8 +293,7 @@ impl Feature for Launcher {
 impl Launcher {
     /// La fila de un comando de extensión, si sigue instalada y activada.
     fn extension_favorite(&self, id: &str) -> Option<Item> {
-        let (id, title, extension) = self.extensions.commands().into_iter().find(|c| c.0 == id)?;
-        Some(extension_row(id, &title, extension))
+        self.extensions.commands().into_iter().find(|c| c.id == id).map(extension_row)
     }
 
     /// El nombre de un resultado a partir de su id.
@@ -391,8 +390,8 @@ fn web_url(id: &str) -> Option<String> {
     Some(format!("{address}{encoded}"))
 }
 
-fn extension_row(id: String, title: &str, extension: String) -> Item {
-    Item { detail: extension, ..command(id, title, EXTENSION_GLYPH) }
+fn extension_row(row: CommandRow) -> Item {
+    Item { detail: row.extension, icon: row.picture, ..command(row.id, &row.title, EXTENSION_GLYPH) }
 }
 
 fn command(id: String, title: &str, glyph: char) -> Item {

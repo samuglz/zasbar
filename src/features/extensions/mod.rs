@@ -12,13 +12,13 @@ pub mod protocol;
 pub mod session;
 pub mod store;
 
-use crate::features::{data_file, Feature};
+use crate::features::{data_file, Feature, PICTURE};
 use feature::ExtensionFeature;
 use manifest::{Found, Manifest};
 use protocol::Init;
 use session::Session;
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 use store::Store;
@@ -27,6 +27,19 @@ use store::Store;
 pub const PREFIX: &str = ">ext:";
 
 type Changed = Arc<dyn Fn() + Send + Sync>;
+
+/// Un comando tal como sale en el buscador.
+pub struct CommandRow {
+    pub id: String,
+    pub title: String,
+    pub extension: String,
+    pub picture: Option<String>,
+}
+
+/// El icono de `Item.icon`: la ruta para el tema claro y la del oscuro.
+pub fn picture(dir: &Path, icon: &manifest::Icon) -> String {
+    format!("{PICTURE}{}|{}", dir.join(&icon.light).display(), dir.join(&icon.dark).display())
+}
 
 /// Las extensiones instaladas y lo que se sabe de cada una.
 pub struct Extensions {
@@ -71,14 +84,21 @@ impl Extensions {
         *self.changed.lock().unwrap() = Some(f);
     }
 
-    /// Los comandos de las activadas: id de la fila, título del comando y de la extensión.
-    pub fn commands(&self) -> Vec<(String, String, String)> {
+    /// Los comandos de las activadas.
+    pub fn commands(&self) -> Vec<CommandRow> {
         let found = self.found.lock().unwrap();
         found
             .iter()
-            .filter_map(|f| f.manifest.as_ref().ok())
-            .filter(|m| self.store.enabled(m))
-            .flat_map(|m| m.commands.iter().map(|c| (format!("{PREFIX}{}:{}", m.id, c.name), c.title.clone(), m.title.clone())))
+            .filter_map(|f| Some((f, f.manifest.as_ref().ok()?)))
+            .filter(|(_, m)| self.store.enabled(m))
+            .flat_map(|(f, m)| {
+                m.commands.iter().map(move |c| CommandRow {
+                    id: format!("{PREFIX}{}:{}", m.id, c.name),
+                    title: c.title.clone(),
+                    extension: m.title.clone(),
+                    picture: c.icon.as_ref().or(m.icon.as_ref()).map(|i| picture(&f.dir, i)),
+                })
+            })
             .collect()
     }
 
@@ -89,8 +109,9 @@ impl Extensions {
         let changed = self.changed.lock().unwrap().clone().unwrap_or_else(|| Arc::new(|| {}));
         let network = init.network.clone();
         let session = Session::start(&std::env::current_exe().ok()?, &dir, init, changed)?;
-        let title = manifest.commands.iter().find(|c| c.name == command)?.title.clone();
-        Some(Arc::new(ExtensionFeature::new(title, command, network, session)))
+        let found = manifest.commands.iter().find(|c| c.name == command)?;
+        let picture = found.icon.as_ref().or(manifest.icon.as_ref()).map(|i| picture(&dir, i));
+        Some(Arc::new(ExtensionFeature::new(found.title.clone(), command, network, picture, session)))
     }
 
     fn command(&self, id: &str) -> Option<(Manifest, PathBuf, String)> {
@@ -110,14 +131,20 @@ mod tests {
     fn solo_las_aprobadas_y_presentes_tienen_comandos() {
         let base = std::env::temp_dir().join(format!("zasbar-extensiones-{}", std::process::id()));
         let root = base.join("extensions");
-        let json = r#"{"api":1,"title":"GitHub","commands":[{"name":"searchRepos","title":"Buscar"}],"network":["api.github.com"]}"#;
+        let json = r#"{"api":3,"icon":"a.svg","title":"GitHub","commands":[{"name":"searchRepos","title":"Buscar"}],"network":["api.github.com"]}"#;
         std::fs::create_dir_all(root.join("github")).unwrap();
         std::fs::write(root.join("github").join("zasbar.json"), json).unwrap();
         let extensions = Extensions::with(Some(root.clone()), Store::open(Some(base.join("extensions.json"))));
         assert!(extensions.commands().is_empty()); // instalada pero sin aprobar
         assert!(extensions.open(">ext:github:searchRepos").is_none());
         extensions.store().enable(&manifest::parse("github", json).unwrap());
-        assert_eq!(extensions.commands()[0].0, ">ext:github:searchRepos");
+        assert_eq!(extensions.commands()[0].id, ">ext:github:searchRepos");
+        // Sin el archivo del icono no hay imagen; con él, la de cada tema.
+        assert_eq!(extensions.commands()[0].picture, None);
+        std::fs::write(root.join("github").join("a.svg"), "<svg/>").unwrap();
+        extensions.rescan();
+        let picture = extensions.commands()[0].picture.clone().unwrap();
+        assert!(picture.starts_with('*') && picture.contains('|') && picture.ends_with("a.svg"));
         std::fs::remove_dir_all(root.join("github")).unwrap();
         extensions.rescan();
         assert!(extensions.commands().is_empty());

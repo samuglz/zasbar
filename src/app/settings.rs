@@ -3,11 +3,11 @@
 use super::{
     hide_on_focus_loss, hwnd,
     hotkeys::Target,
-    form, view, Dialog, ExtensionEntry, ExtensionPreference, SettingsState, Shortcut, Theme, Tray, Ui, SavedEntry, WindowCommand, APP_NAME,
+    form, picture, view, Dialog, ExtensionEntry, ExtensionPreference, SettingsState, Shortcut, Theme, Tray, Ui, SavedEntry, WindowCommand, APP_NAME,
 };
 use crate::{
     features::{
-        clipboard::Clipboard, extensions::{fields::Kind, manifest::{Invalid, Manifest}, Extensions}, files::Files, i18n::{self, tr}, launcher::saved_id, layouts, settings::{pixels, Settings, Values, GRIDS}, tiler::{COMMANDS, GAPS}, system::Action, todo::Todo, usage::Usage, marks::Marks,
+        clipboard::Clipboard, extensions::{self, fields::Kind, manifest::{Invalid, Manifest}, Extensions}, files::Files, i18n::{self, tr}, launcher::saved_id, layouts, settings::{pixels, Settings, Values, GRIDS}, tiler::{COMMANDS, GAPS}, system::Action, todo::Todo, usage::Usage, marks::Marks,
     },
     platform::{appearance, autostart, dialog, keyboard::{self, Chord}, locale, shell},
 };
@@ -248,6 +248,7 @@ fn show_extensions(ui: &Ui, services: &Services) {
                     })
                     .collect();
                 ExtensionEntry {
+                    icon: m.icon.as_ref().map(|i| picture(ui, &extensions::picture(&found.dir, i))).unwrap_or_default(),
                     enabled: store.enabled(&m),
                     domains: domains(&m).into(),
                     problem: SharedString::default(),

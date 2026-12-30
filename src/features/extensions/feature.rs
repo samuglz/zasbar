@@ -27,13 +27,15 @@ pub struct ExtensionFeature {
     command: String,
     /// Los dominios aprobados: abrir cualquier otra web se pregunta.
     network: Vec<String>,
+    /// El icono del comando, para sus filas.
+    picture: Option<String>,
     session: Session,
     asked: Mutex<Option<String>>,
 }
 
 impl ExtensionFeature {
-    pub fn new(title: String, command: String, network: Vec<String>, session: Session) -> Self {
-        Self { title, command, network, session, asked: Mutex::new(None) }
+    pub fn new(title: String, command: String, network: Vec<String>, picture: Option<String>, session: Session) -> Self {
+        Self { title, command, network, picture, session, asked: Mutex::new(None) }
     }
 
     fn entry(&self, id: &str) -> Option<Entry> {
@@ -143,7 +145,7 @@ impl Feature for ExtensionFeature {
         }
         match top {
             Some(View { id, body: Body::List(entries), .. }) if !now.busy => {
-                entries.into_iter().enumerate().map(|(n, e)| row(format!("{id}:{n}"), e.title, e.detail, GLYPH)).collect()
+                entries.into_iter().enumerate().map(|(n, e)| Item { icon: self.picture.clone(), ..row(format!("{id}:{n}"), e.title, e.detail, GLYPH) }).collect()
             }
             _ => vec![row("loading".into(), tr("Loading…").into(), String::new(), '\u{E895}')],
         }

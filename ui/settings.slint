@@ -39,6 +39,7 @@ export struct ExtensionEntry {
     // Por qué no se puede usar; vacío si se puede.
     problem: string,
     preferences: [ExtensionPreference],
+    icon: image,
 }
 
 export global SettingsState {
@@ -252,6 +253,7 @@ export component SettingsPage inherits Rectangle {
                         }
                         for entry in SettingsState.extensions: VerticalLayout {
                             if SettingsState.extension == "": SettingRow {
+                                icon: entry.icon;
                                 title: entry.title;
                                 note: entry.problem != "" ? entry.problem : entry.description;
                                 if entry.problem == "": HorizontalLayout {
