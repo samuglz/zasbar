@@ -758,3 +758,6 @@ msgstr "Ajustes de {}"
 
 msgid "Open {}?"
 msgstr "¿Abrir {}?"
+
+msgid "It asks for new domains: its saved settings will be erased."
+msgstr "Pide dominios nuevos: se borrarán sus ajustes guardados."

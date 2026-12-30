@@ -496,9 +496,14 @@ pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
         }
         let dialog = ui.global::<Dialog>();
         dialog.set_title(tr("Turn on {}?").replace("{}", &manifest.title).into());
-        dialog.set_message(domains(&manifest).into());
+        let forgets = s.extensions.store().would_forget(&manifest);
+        let mut message = domains(&manifest).to_string();
+        if forgets {
+            message = format!("{message}\n\n{}", tr("It asks for new domains: its saved settings will be erased."));
+        }
+        dialog.set_message(message.into());
         dialog.set_action(tr("Turn on").into());
-        dialog.set_danger(false);
+        dialog.set_danger(forgets);
         dialog.set_key("extension".into());
         dialog.set_close_window(false);
         dialog.set_choice(0);

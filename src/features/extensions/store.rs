@@ -43,6 +43,13 @@ impl Store {
         });
     }
 
+    /// Si activarla ahora borraría ajustes guardados.
+    pub fn would_forget(&self, m: &Manifest) -> bool {
+        let values = self.values.lock().unwrap();
+        let entry = values.get(&m.id).and_then(Value::as_object);
+        entry.is_some_and(|e| e.get("preferences").and_then(Value::as_object).is_some_and(|p| !p.is_empty()) && moved(e, m))
+    }
+
     pub fn disable(&self, id: &str) {
         self.update(id, |entry| {
             entry.remove("network");
@@ -102,11 +109,15 @@ impl Store {
 /// Los ajustes se dieron para unos dominios (`domains`, que sobrevive a desactivar): si la
 /// extensión pide alguno más, se borran todos y hay que volver a escribirlos.
 fn forget_if_moved(entry: &mut Map<String, Value>, m: &Manifest) {
-    let known = entry.get("domains").or_else(|| entry.get("network")).and_then(Value::as_array);
-    if m.network.iter().any(|domain| !known.is_some_and(|k| k.iter().any(|v| v.as_str() == Some(domain.as_str())))) {
+    if moved(entry, m) {
         entry.remove("preferences");
     }
     entry.insert("domains".into(), json!(m.network));
+}
+
+fn moved(entry: &Map<String, Value>, m: &Manifest) -> bool {
+    let known = entry.get("domains").or_else(|| entry.get("network")).and_then(Value::as_array);
+    m.network.iter().any(|domain| !known.is_some_and(|k| k.iter().any(|v| v.as_str() == Some(domain.as_str()))))
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -147,7 +158,9 @@ mod tests {
         again.enable(&m);
         assert_eq!(again.preferences(&m)["token"], "secreto-123"); // los mismos dominios, tampoco
         again.disable("github");
+        assert!(again.would_forget(&more) && !again.would_forget(&m));
         again.enable(&more);
+        assert!(!again.would_forget(&more)); // ya no queda nada que borrar
         assert!(again.preferences(&more).is_empty()); // un dominio nuevo no hereda la contraseña
         // Guardada sin activar: tampoco pasa a un dominio que no se veía al escribirla.
         again.disable("github");
