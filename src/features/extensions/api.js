@@ -10,8 +10,58 @@ export const copy = text => ({ type: "copy", text: String(text) });
 export const action = (title, run, options = {}) =>
     ({ type: "run", title: String(title), run, confirm: options.confirm, danger: Boolean(options.danger) });
 
-// Las funciones de las acciones de la última lista: fuera del proceso solo viaja su número.
-let handlers = [];
+export const detail = ({ title, markdown, actions } = {}) =>
+    ({ type: "detail", title: title && String(title), markdown: String(markdown ?? ""), actions });
+export const form = ({ title, fields, submit, submitTitle } = {}) =>
+    ({ type: "form", title: title && String(title), fields: fields ?? [], submit, submitTitle });
+const field = type => (name, title, options = {}) => ({ ...options, type, name, title });
+const choice = type => (name, title, choices, options = {}) => ({ ...options, type, name, title, options: choices });
+export const text = field("text");
+export const textarea = field("textarea");
+export const password = field("password");
+export const toggle = field("toggle");
+export const date = field("date");
+export const select = choice("select");
+export const multiselect = choice("multiselect");
+
+// Las vistas abiertas, con sus funciones: fuera del proceso solo viajan datos y números.
+// `producer` es quien la hizo y se vuelve a llamar para refrescarla.
+const MAX_VIEWS = 8;
+let stack = [];
+let lastId = 0;
+
+const isView = value => value !== null && typeof value === "object" && ["list", "detail", "form"].includes(value.type);
+
+// La entrada de la pila y lo que se manda de ella.
+function open_view(result, producer, id = ++lastId) {
+    const entry = { id, producer, kind: result && result.type, handlers: [], submit: result && result.submit };
+    const json = JSON.stringify(result, (key, value) =>
+        value && value.type === "run" && typeof value.run === "function"
+            ? { ...value, id: entry.handlers.push(value.run) - 1, run: undefined }
+            : value);
+    const view = JSON.parse(json ?? "null");
+    if (view && typeof view === "object") view.id = id;
+    return [entry, view];
+}
+
+const reply = view => JSON.stringify({ depth: stack.length, view });
+
+// Lo que había por encima de esa vista se da por cerrado.
+function top_is(id) {
+    const at = stack.findIndex(entry => entry.id === id);
+    if (at < 0) throw new Error("That view is no longer available");
+    stack.length = at + 1;
+    return stack[at];
+}
+
+// Vuelve a pedir la de arriba, con el mismo número. Un formulario no se toca.
+async function refresh() {
+    const top = stack[stack.length - 1];
+    if (!top || !top.producer || top.kind === "form") return reply(null);
+    const [entry, view] = open_view(await top.producer(), top.producer, top.id);
+    stack[stack.length - 1] = entry;
+    return reply(view);
+}
 
 globalThis.fetch = async (url, options = {}) => {
     const headers = Object.entries(options.headers || {}).map(([name, value]) => [name, String(value)]);
@@ -27,16 +77,33 @@ globalThis.fetch = async (url, options = {}) => {
 
 export async function run(extension, command, query) {
     if (typeof extension[command] !== "function") throw new Error("Missing command: " + command);
-    const result = await extension[command](query);
-    handlers = [];
-    return JSON.stringify(result, (key, value) =>
-        value && value.type === "run" && typeof value.run === "function"
-            ? { ...value, id: handlers.push(value.run) - 1, run: undefined }
-            : value);
+    const producer = () => extension[command](query);
+    const [entry, view] = open_view(await producer(), producer);
+    stack = [entry];
+    return reply(view);
 }
 
-export async function act(id) {
-    if (!handlers[id]) throw new Error("That action is no longer available");
-    await handlers[id]();
-    return "";
+export async function act(view, id) {
+    const handler = top_is(view).handlers[id];
+    if (!handler) throw new Error("That action is no longer available");
+    const result = await handler();
+    if (!isView(result)) return refresh();
+    if (stack.length >= MAX_VIEWS) throw new Error("Too many views open");
+    const [entry, data] = open_view(result, handler);
+    stack.push(entry);
+    return reply(data);
+}
+
+export async function submit(view, values) {
+    const top = top_is(view);
+    if (typeof top.submit !== "function") throw new Error("That form is no longer available");
+    const result = await top.submit(JSON.parse(values));
+    if (!isView(result)) {
+        stack.pop();
+        return refresh();
+    }
+    // Lo que devuelve un envío no tiene `producer`: refrescarlo sería enviar otra vez.
+    const [entry, data] = open_view(result, null);
+    stack[stack.length - 1] = entry;
+    return reply(data);
 }

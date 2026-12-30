@@ -1,8 +1,8 @@
 //! La lista de un comando de extensión.
 
 use super::{
-    engine::{Action, Entry, Failure},
-    session::{Session, State},
+    engine::{Action, Body, Entry, Failure, View},
+    session::Session,
 };
 use crate::{
     features::{
@@ -36,8 +36,9 @@ impl ExtensionFeature {
     /// El resultado con ese id, si la lista sigue siendo la misma.
     fn entry(&self, id: &str) -> Option<Entry> {
         let (seq, n) = id.split_once(':')?;
-        match self.session.state() {
-            State::Ready(current, entries) if seq.parse() == Ok(current) => entries.into_iter().nth(n.parse().ok()?),
+        let top = self.session.snapshot().stack.pop()?;
+        match top.body {
+            Body::List(entries) if seq.parse() == Ok(top.id) => entries.into_iter().nth(n.parse().ok()?),
             _ => None,
         }
     }
@@ -68,10 +69,20 @@ impl Feature for ExtensionFeature {
                 *asked = Some(query.into());
             }
         }
-        match self.session.state() {
-            State::Loading => vec![row("loading".into(), tr("Loading…").into(), String::new(), '\u{E895}')],
-            State::Failed(failure) => vec![row("error".into(), describe(&failure), String::new(), '\u{E783}')],
-            State::Ready(seq, entries) => entries.into_iter().enumerate().map(|(n, e)| row(format!("{seq}:{n}"), e.title, e.detail, GLYPH)).collect(),
+        let mut now = self.session.snapshot();
+        let top = now.stack.pop();
+        // Un detalle o un formulario se pintan en su página, no como filas.
+        if top.as_ref().is_some_and(|v| !matches!(v.body, Body::List(_))) {
+            return Vec::new();
+        }
+        if let Some(failure) = now.error {
+            return vec![row("error".into(), describe(&failure), String::new(), '\u{E783}')];
+        }
+        match top {
+            Some(View { id, body: Body::List(entries), .. }) if !now.busy => {
+                entries.into_iter().enumerate().map(|(n, e)| row(format!("{id}:{n}"), e.title, e.detail, GLYPH)).collect()
+            }
+            _ => vec![row("loading".into(), tr("Loading…").into(), String::new(), '\u{E895}')],
         }
     }
 
@@ -118,9 +129,8 @@ impl ExtensionFeature {
             Action::Open(_) => Outcome::Stay,
             Action::Copy(text) => actions::copy(&text),
             Action::Run { id: action, .. } => {
-                let list = id.split_once(':').and_then(|(seq, _)| seq.parse().ok()).unwrap_or_default();
-                let query = self.asked.lock().unwrap().clone().unwrap_or_default();
-                self.session.act(&self.command, &query, list, action);
+                let view = id.split_once(':').and_then(|(view, _)| view.parse().ok()).unwrap_or_default();
+                self.session.act(&self.command, view, action);
                 Outcome::Refresh { clear: false }
             }
         }
