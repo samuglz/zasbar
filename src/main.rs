@@ -10,7 +10,14 @@ mod platform;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args_os().skip(1);
-    if args.next().is_some_and(|a| a == "--extension") {
+    let first = args.next();
+    if first.as_ref().is_some_and(|a| a == "--check") {
+        // Para la tienda: solo se ve si la salida se recoge, porque Zasbar no tiene consola.
+        let (report, ok) = features::extensions::check::run(args.next().as_deref().unwrap_or_default().as_ref());
+        println!("{report:#}");
+        std::process::exit(if ok { 0 } else { 1 });
+    }
+    if first.is_some_and(|a| a == "--extension") {
         // El proceso de una extensión: ni interfaz ni instancia única.
         if let Some(dir) = args.next() {
             features::extensions::host::run(std::path::Path::new(&dir));

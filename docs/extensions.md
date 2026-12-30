@@ -163,6 +163,19 @@ with Ctrl+Enter or the button; Zasbar checks the required fields first.
 `fetch` only reaches HTTPS on the domains in `network`, including every redirect. It does not
 keep cookies. You cannot set the `Host`, `Cookie` or `Content-Length` headers.
 
+## Checking before publishing
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Zasbar\zasbar.exe" --check .\my-extension | Out-String
+```
+
+It prints a JSON report with `errors`, `warnings` and, when there are no errors, the `card` of the
+extension, and exits with code 1 otherwise. To be publishable an extension also needs:
+
+- A `README.md`, an icon and a `version` like `1.0.0`.
+- At most 30 files and 3 MB. The only subfolder is `lang/`, and names use letters, digits, `.`,
+  `_` and `-`.
+
 ## This is not Node
 
 There is no `require`, `process`, file system, timers or way to run programs. npm packages work

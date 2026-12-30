@@ -1,5 +1,6 @@
 //! Extensiones de terceros: JavaScript en un proceso aparte, con permisos declarados.
 
+pub mod check;
 pub mod engine;
 pub mod feature;
 pub mod fetch;
