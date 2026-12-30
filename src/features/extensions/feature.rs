@@ -1,14 +1,17 @@
 //! La lista de un comando de extensión.
 
+use serde_json::{Map, Value};
 use super::{
-    engine::{Action, Entry, Failure},
-    session::{Session, State},
+    engine::{Action, Body, Entry, Failure, View},
+    fields, markdown,
+    protocol,
+    session::{Session, Snapshot},
 };
 use crate::{
     features::{
         actions::{self, action, MenuAction},
         i18n::tr,
-        Feature, Hint, Item, Outcome,
+        Content, Feature, Hint, Item, Link, Outcome, Page,
     },
     platform::shell,
 };
@@ -33,16 +36,47 @@ impl ExtensionFeature {
         Self { title, command, network, session, asked: Mutex::new(None) }
     }
 
-    /// El resultado con ese id, si la lista sigue siendo la misma.
     fn entry(&self, id: &str) -> Option<Entry> {
-        let (seq, n) = id.split_once(':')?;
-        match self.session.state() {
-            State::Ready(current, entries) if seq.parse() == Ok(current) => entries.into_iter().nth(n.parse().ok()?),
-            _ => None,
-        }
+        entry_of(self.session.snapshot(), id)
     }
 }
 
+/// El resultado con ese id, si la vista de arriba sigue siendo la misma. El de un detalle son
+/// sus acciones.
+fn entry_of(mut now: Snapshot, id: &str) -> Option<Entry> {
+    let (view, n) = id.split_once(':')?;
+    let top = now.stack.pop().filter(|top| view.parse() == Ok(top.id))?;
+    match top.body {
+        Body::List(entries) => entries.into_iter().nth(n.parse().ok()?),
+        Body::Detail { actions, .. } => Some(Entry { title: top.title, detail: String::new(), actions }),
+        Body::Form { .. } => None,
+    }
+}
+
+fn page_of(mut now: Snapshot, command: &str) -> Option<Page> {
+    let depth = now.stack.len();
+    let top = now.stack.pop()?;
+    let status = match &now.error {
+        Some(failure) => describe(failure),
+        None if now.busy => tr("Loading…").into(),
+        None => String::new(),
+    };
+    let content = match top.body {
+        Body::List(_) if depth == 1 => return None,
+        Body::List(_) => Content::List,
+        Body::Detail { markdown, .. } => {
+            let (blocks, truncated) = markdown::blocks(&markdown);
+            let status = if status.is_empty() && truncated { tr("The text was too long and has been cut").into() } else { status };
+            Content::Detail { blocks, status, failed: now.error.is_some() }
+        }
+        Body::Form { fields, submit } => {
+            let submit = if submit.is_empty() { tr("Submit").into() } else { submit };
+            Content::Form { fields, submit, busy: now.busy, status, failed: now.error.is_some() }
+        }
+    };
+    let title = if top.title.is_empty() { command.to_string() } else { top.title };
+    Some(Page { id: format!("{}:0", top.id), key: top.id, title, content })
+}
 impl Feature for ExtensionFeature {
     fn placeholder(&self) -> &'static str {
         tr("Search…")
@@ -60,6 +94,35 @@ impl Feature for ExtensionFeature {
         self.session.stop();
     }
 
+    fn page(&self) -> Option<Page> {
+        page_of(self.session.snapshot(), &self.title)
+    }
+
+    fn back(&self) -> bool {
+        self.session.back()
+    }
+
+    fn submit(&self, values: Map<String, Value>) -> Outcome {
+        if let Some(View { id, body: Body::Form { fields, .. }, .. }) = self.session.snapshot().stack.pop() {
+            self.session.submit(&self.command, id, fields::filled(&fields, &values));
+        }
+        Outcome::Stay
+    }
+
+    fn finished(&self) -> bool {
+        self.session.snapshot().done
+    }
+
+    fn link(&self, url: &str) -> Link {
+        if !protocol::is_web(url) {
+            return Link::Ignore;
+        }
+        match outside(url, &self.network) {
+            Some(host) => Link::Ask(tr("Open {}?").replace("{}", &host)),
+            None => Link::Open,
+        }
+    }
+
     fn search(&self, query: &str) -> Vec<Item> {
         {
             let mut asked = self.asked.lock().unwrap();
@@ -68,10 +131,21 @@ impl Feature for ExtensionFeature {
                 *asked = Some(query.into());
             }
         }
-        match self.session.state() {
-            State::Loading => vec![row("loading".into(), tr("Loading…").into(), String::new(), '\u{E895}')],
-            State::Failed(failure) => vec![row("error".into(), describe(&failure), String::new(), '\u{E783}')],
-            State::Ready(seq, entries) => entries.into_iter().enumerate().map(|(n, e)| row(format!("{seq}:{n}"), e.title, e.detail, GLYPH)).collect(),
+        let mut now = self.session.snapshot();
+        let top = now.stack.pop();
+        // Un detalle o un formulario se pintan en su página, no como filas.
+        // El error de una vista se enseña en ella.
+        if top.as_ref().is_some_and(|v| !matches!(v.body, Body::List(_))) {
+            return Vec::new();
+        }
+        if let Some(failure) = now.error {
+            return vec![row("error".into(), describe(&failure), String::new(), '\u{E783}')];
+        }
+        match top {
+            Some(View { id, body: Body::List(entries), .. }) if !now.busy => {
+                entries.into_iter().enumerate().map(|(n, e)| row(format!("{id}:{n}"), e.title, e.detail, GLYPH)).collect()
+            }
+            _ => vec![row("loading".into(), tr("Loading…").into(), String::new(), '\u{E895}')],
         }
     }
 
@@ -118,9 +192,8 @@ impl ExtensionFeature {
             Action::Open(_) => Outcome::Stay,
             Action::Copy(text) => actions::copy(&text),
             Action::Run { id: action, .. } => {
-                let list = id.split_once(':').and_then(|(seq, _)| seq.parse().ok()).unwrap_or_default();
-                let query = self.asked.lock().unwrap().clone().unwrap_or_default();
-                self.session.act(&self.command, &query, list, action);
+                let view = id.split_once(':').and_then(|(view, _)| view.parse().ok()).unwrap_or_default();
+                self.session.act(&self.command, view, action);
                 Outcome::Refresh { clear: false }
             }
         }
@@ -152,7 +225,13 @@ fn row(id: String, title: String, detail: String, glyph: char) -> Item {
 
 #[cfg(test)]
 mod tests {
-    use super::outside;
+    use super::*;
+    use crate::features::extensions::markdown::Block;
+
+    fn snapshot(bodies: Vec<Body>) -> Snapshot {
+        let stack = bodies.into_iter().enumerate().map(|(n, body)| View { id: n as u32 + 1, title: String::new(), body }).collect();
+        Snapshot { stack, ..Snapshot::default() }
+    }
 
     #[test]
     fn solo_abre_sin_preguntar_las_webs_aprobadas() {
@@ -168,5 +247,21 @@ mod tests {
         ] {
             assert_eq!(outside(url, &network).as_deref(), Some(host), "{url}");
         }
+    }
+
+    #[test]
+    fn la_pagina_es_el_detalle_o_una_lista_apilada() {
+        let list = || Body::List(Vec::new());
+        assert!(page_of(snapshot(vec![list()]), "T").is_none());
+        assert!(matches!(page_of(snapshot(vec![list(), list()]), "T"), Some(Page { content: Content::List, .. })));
+        let detail = || Body::Detail { markdown: "# Hola".into(), actions: vec![Action::Copy("x".into())] };
+        let page = page_of(snapshot(vec![list(), detail()]), "Comando").unwrap();
+        assert_eq!((page.id.as_str(), page.title.as_str()), ("2:0", "Comando"));
+        assert!(matches!(page.content, Content::Detail { blocks, failed: false, .. } if blocks == [Block::Heading(1, "Hola".into())]));
+        let entry = entry_of(snapshot(vec![list(), detail()]), "2:0").unwrap();
+        assert_eq!(entry.actions, [Action::Copy("x".into())]);
+        assert!(entry_of(snapshot(vec![detail()]), "9:0").is_none());
+        let form = page_of(snapshot(vec![Body::Form { fields: Vec::new(), submit: "Crear".into() }]), "T").unwrap();
+        assert!(matches!(form.content, Content::Form { submit, busy: false, .. } if submit == "Crear"));
     }
 }

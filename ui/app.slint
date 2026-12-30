@@ -2,6 +2,8 @@ import { Theme } from "theme.slint";
 import { SearchBox } from "search_box.slint";
 import { ResultRow, Row } from "result_row.slint";
 import { CalcCard } from "calc_card.slint";
+import { DetailPage, Page } from "detail.slint";
+import { FormPage } from "form.slint";
 import { SettingsPage, SettingsState, WindowCommand, SavedEntry } from "settings.slint";
 import { EmojiGrid, GridLine } from "emoji_grid.slint";
 import { WelcomePage } from "welcome.slint";
@@ -16,7 +18,7 @@ import "fonts/Inter-Medium.ttf";
 import "fonts/Inter-SemiBold.ttf";
 
 export { Tray } from "tray.slint";
-export { Actions, Dialog, SettingsState, Theme, TileCell, Tiler, WindowCommand, SavedEntry }
+export { Actions, Dialog, Page, SettingsState, Theme, TileCell, Tiler, WindowCommand, SavedEntry }
 
 export component Ui inherits Window {
     title: "Zasbar";
@@ -33,7 +35,7 @@ export component Ui inherits Window {
     width: window-width;
     // En modo compacto y sin nada escrito solo queda la barra.
     in property <bool> compact;
-    property <bool> collapsed: compact && search.text == "" && !SettingsState.open && !SettingsState.welcome && !Dialog.open;
+    property <bool> collapsed: compact && search.text == "" && !SettingsState.open && !SettingsState.welcome && !Dialog.open && !Page.locked;
     out property <length> full-height: 56px + 8 * Theme.row-height + 2 * Theme.gap + 34px + 2px;
     property <length> body-height: full-height - 56px - 34px - 2px;
     height: collapsed && !Tiler.open ? 56px : window-height;
@@ -99,7 +101,7 @@ export component Ui inherits Window {
 
     property <bool> menu-open: Actions.open;
     changed menu-open => {
-        if (!self.menu-open && !SettingsState.open) { search.focus-input(); }
+        if (!self.menu-open && !SettingsState.open) { if (Page.locked) { if (!Page.form) { keys.focus(); } } else { search.focus-input(); } }
     }
 
     // Al volver de la configuración, el cursor regresa al buscador.
@@ -109,6 +111,17 @@ export component Ui inherits Window {
     }
 
     public function focus-keys() { keys.focus(); }
+
+    // Con la caja bloqueada el teclado lo lleva la ventana; al volver, otra vez el buscador.
+    // Al pasar de un formulario a su resultado, los campos desaparecen con el foco.
+    property <bool> in-form: Page.form;
+    changed in-form => { if (!self.in-form && Page.locked) { keys.focus(); } }
+
+    property <bool> locked: Page.locked;
+    changed locked => {
+        // En un formulario el foco lo toma su primer campo.
+        if (self.locked) { if (!Page.form) { keys.focus(); } } else if (!SettingsState.open) { search.focus-input(); }
+    }
 
     // Al pulsar Empezar, el teclado pasa al buscador.
     property <bool> welcoming: SettingsState.welcome;
@@ -120,6 +133,7 @@ export component Ui inherits Window {
         Dialog.open = false;
         if (!yes) {
             if (Dialog.close-window) { root.dismiss(); }
+            else if (Page.form) { Page.refocus += 1; }
         } else if (Dialog.key == "usage") {
             SettingsState.clear-usage();
         } else if (Dialog.key == "clipboard") {
@@ -230,6 +244,17 @@ export component Ui inherits Window {
                 // Lo demás es para su buscador.
                 return reject;
             }
+            if (Page.locked) {
+                if (e.text == Key.Escape) { Page.back(); return accept; }
+                if (Page.detail) {
+                    if (e.text == Key.DownArrow) { detail.scroll(40px); }
+                    if (e.text == Key.UpArrow) { detail.scroll(-40px); }
+                    if (e.text == Key.PageDown) { detail.scroll(detail.height - 40px); }
+                    if (e.text == Key.PageUp) { detail.scroll(40px - detail.height); }
+                    if (e.text == Key.Return) { root.launch(0); }
+                    if (e.text == Key.DownArrow || e.text == Key.UpArrow || e.text == Key.PageDown || e.text == Key.PageUp || e.text == Key.Return) { return accept; }
+                }
+            }
             if (root.grid) {
                 if (e.modifiers.control && e.text == "p") { root.open-filters(); return accept; }
                 if (e.text == Key.LeftArrow) { root.move-in-grid(0); return accept; }
@@ -248,7 +273,8 @@ export component Ui inherits Window {
             HorizontalLayout {
                 search := SearchBox {
                     horizontal-stretch: 1;
-                    enabled: !SettingsState.open && !SettingsState.welcome;
+                    enabled: !SettingsState.open && !SettingsState.welcome && !Page.locked;
+                    title: Page.locked ? Page.title : "";
                     placeholder: root.placeholder;
                     edited => { root.selected = 0; root.edited(); root.reveal(); }
                     accepted => { if (!root.collapsed) { root.launch(root.selected); } }
@@ -275,9 +301,16 @@ export component Ui inherits Window {
                 activated(n) => { root.launch(n); }
                 menu(n) => { root.selected = n; root.open-menu(n); }
             }
+            detail := DetailPage {
+                visible: Page.detail;
+                height: Page.detail ? root.body-height : 0px;
+            }
+            if Page.form: FormPage {
+                height: root.body-height;
+            }
             list := Flickable {
-                visible: !root.grid && !root.collapsed;
-                height: root.grid || root.collapsed ? 0px : root.body-height;
+                visible: !root.grid && !root.collapsed && !Page.detail && !Page.form;
+                height: root.grid || root.collapsed || Page.detail || Page.form ? 0px : root.body-height;
                 content-height: max(self.height, rows-box.preferred-height);
                 rows-box := VerticalLayout {
                     padding: Theme.gap;
@@ -356,11 +389,13 @@ export component Ui inherits Window {
                 }
                 KeyHints {
                     highlight-first: true;
-                    hints: !root.grid && root.selected < root.rows.length && root.rows[root.selected].expression != ""
+                    hints: Page.form ? [{ label: Page.enter, keys: ["Ctrl", "↵"] }, { label: @tr("Back"), keys: ["Esc"] }]
+                        : Page.detail ? (Page.enter == "" ? [{ label: @tr("Back"), keys: ["Esc"] }] : [{ label: Page.enter, keys: ["↵"] }, { label: @tr("Back"), keys: ["Esc"] }])
+                        : !root.grid && root.selected < root.rows.length && root.rows[root.selected].expression != ""
                         ? [{ label: @tr("Copy result"), keys: ["↵"] }, { label: @tr("Close"), keys: ["Esc"] }]
                         : root.hints;
                 }
-                if root.grid || root.rows.length > 0: HorizontalLayout {
+                if !Page.form && (root.grid || root.rows.length > 0 || Page.detail): HorizontalLayout {
                     padding-left: 10px;
                     spacing: 10px;
                     // Sin esto se queda con el hueco sobrante y aparta los recordatorios del borde.

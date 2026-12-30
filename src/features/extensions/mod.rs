@@ -3,8 +3,10 @@
 pub mod engine;
 pub mod feature;
 pub mod fetch;
+pub mod fields;
 pub mod host;
 pub mod manifest;
+pub mod markdown;
 pub mod protocol;
 pub mod session;
 pub mod store;

@@ -4,6 +4,8 @@ export component SearchBox inherits Rectangle {
     in property <string> placeholder;
     in property <bool> enabled: true;
     in-out property <string> text <=> input.text;
+    // Si no está vacío se enseña en lugar de lo escrito.
+    in property <string> title;
     callback edited();
     callback accepted();
     public function focus-input() { input.focus(); }
@@ -11,7 +13,17 @@ export component SearchBox inherits Rectangle {
     height: 56px;
     forward-focus: input;
 
-    if input.text == "": Text {
+    if root.title != "": Text {
+        x: 18px;
+        width: parent.width - 36px;
+        height: 100%;
+        text: root.title;
+        color: Theme.text;
+        font-size: 18px;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+    if root.title == "" && input.text == "": Text {
         x: 18px;
         height: 100%;
         text: root.placeholder;
@@ -20,6 +32,7 @@ export component SearchBox inherits Rectangle {
         vertical-alignment: center;
     }
     input := TextInput {
+        visible: root.title == "";
         x: 18px;
         width: parent.width - 36px;
         height: 100%;

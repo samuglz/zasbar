@@ -1,0 +1,309 @@
+import { Theme } from "theme.slint";
+import { Button, Select } from "controls.slint";
+import { Switch } from "switch.slint";
+
+export struct Check {
+    title: string,
+    checked: bool,
+}
+
+// `kind`: 0 texto, 1 texto largo, 2 contraseña, 3 interruptor, 4 fecha, 5 lista, 6 varios.
+export struct FormField {
+    title: string,
+    help: string,
+    required: bool,
+    invalid: bool,
+    kind: int,
+    // Lo escrito, o la fecha elegida.
+    text: string,
+    on: bool,
+    options: [string],
+    chosen: int,
+    checks: [Check],
+    // El calendario: los días del mes, con "" en los huecos del principio.
+    month: string,
+    days: [string],
+    cursor: int,
+    placeholder: string,
+}
+
+component Box inherits Rectangle {
+    in property <bool> focused;
+    in property <bool> invalid;
+    border-radius: 6px;
+    background: Theme.hover;
+    border-width: self.focused || self.invalid ? 1px : 0px;
+    border-color: self.invalid ? Theme.danger : Theme.accent;
+}
+
+component CheckRow inherits Rectangle {
+    in property <string> title;
+    in property <bool> checked;
+    callback toggled();
+
+    height: 24px;
+    border-radius: 6px;
+    border-width: focus.has-focus ? 1px : 0px;
+    border-color: Theme.accent;
+    forward-focus: focus;
+    accessible-role: checkbox;
+    accessible-label: title;
+    accessible-checkable: true;
+    accessible-checked: checked;
+    accessible-action-default => { root.toggled(); }
+
+    Rectangle {
+        x: 4px;
+        width: 16px;
+        height: 16px;
+        border-radius: 4px;
+        border-width: 1px;
+        border-color: root.checked ? Theme.accent : Theme.muted;
+        background: root.checked ? Theme.accent : transparent;
+        if root.checked: Text {
+            text: "✓";
+            color: white;
+            font-size: 12px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    Text {
+        x: 28px;
+        width: parent.width - 32px;
+        height: 100%;
+        text: root.title;
+        color: Theme.text;
+        font-size: 13px;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+    focus := FocusScope {
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) { root.toggled(); return accept; }
+            reject
+        }
+    }
+    TouchArea { clicked => { root.toggled(); } }
+}
+
+export component FieldInput inherits VerticalLayout {
+    in property <FormField> field;
+    in property <bool> locked;
+    in property <bool> first;
+    // En los ajustes una contraseña se borra del campo al guardarla.
+    in property <bool> clear-secret;
+    callback accepted(string);
+    in property <bool> last;
+    in property <int> refocus;
+    callback used();
+    callback typed(string);
+    callback switched();
+    callback chosen(int);
+    callback checked(int);
+    // Mueve el cursor del calendario tantos días y meses.
+    callback calendar(int, int);
+    callback day-picked(int);
+    callback cleared();
+    property <bool> picking;
+    spacing: 4px;
+    alignment: start;
+
+    Text {
+        text: root.field.title + (root.field.required ? " *" : "");
+        color: root.field.invalid ? Theme.danger-text : Theme.text;
+        font-size: 13px;
+        font-weight: 600;
+    }
+    if root.field.kind == 0 || root.field.kind == 2: Box {
+        height: 30px;
+        focused: line.has-focus;
+        invalid: root.field.invalid;
+        forward-focus: line;
+        line := TextInput {
+            x: 10px;
+            width: parent.width - 20px;
+            height: 100%;
+            text: root.field.text;
+            color: Theme.text;
+            font-size: 13px;
+            selection-background-color: Theme.accent;
+            selection-foreground-color: white;
+            vertical-alignment: center;
+            single-line: true;
+            read-only: root.locked;
+            input-type: root.field.kind == 2 ? InputType.password : InputType.text;
+            accessible-label: root.field.title;
+            edited => { root.typed(self.text); }
+            accepted => {
+                root.accepted(self.text);
+                if (root.clear-secret && root.field.kind == 2) { self.text = ""; }
+            }
+            init => { if (root.first) { self.focus(); } }
+            changed has-focus => { if (self.has-focus) { root.used(); } }
+            property <int> again: root.refocus;
+            changed again => { if (root.last) { self.focus(); } }
+        }
+        if line.text == "": Text {
+            x: 10px;
+            height: 100%;
+            text: root.field.placeholder;
+            color: Theme.muted;
+            font-size: 13px;
+            vertical-alignment: center;
+        }
+    }
+    if root.field.kind == 1: Box {
+        height: max(80px, area.preferred-height + 16px);
+        focused: area.has-focus;
+        invalid: root.field.invalid;
+        forward-focus: area;
+        area := TextInput {
+            x: 10px;
+            y: 8px;
+            width: parent.width - 20px;
+            height: parent.height - 16px;
+            text: root.field.text;
+            color: Theme.text;
+            font-size: 13px;
+            selection-background-color: Theme.accent;
+            selection-foreground-color: white;
+            single-line: false;
+            wrap: word-wrap;
+            read-only: root.locked;
+            accessible-label: root.field.title;
+            edited => { root.typed(self.text); }
+            init => { if (root.first) { self.focus(); } }
+            changed has-focus => { if (self.has-focus) { root.used(); } }
+            property <int> again: root.refocus;
+            changed again => { if (root.last) { self.focus(); } }
+        }
+    }
+    if root.field.kind == 3: HorizontalLayout {
+        alignment: start;
+        Switch {
+            label: root.field.title;
+            on: root.field.on;
+            toggled => { if (!root.locked) { root.switched(); } }
+        }
+    }
+    if root.field.kind == 4: VerticalLayout {
+        spacing: 4px;
+        HorizontalLayout {
+            alignment: start;
+            spacing: 6px;
+            date-button := Button {
+                text: root.field.text == "" ? @tr("Choose a date") : root.field.text;
+                clicked => {
+                    if (!root.locked) {
+                        root.picking = !root.picking;
+                        root.calendar(0, 0);
+                    }
+                }
+            }
+            if !root.field.required && root.field.text != "": Button {
+                text: @tr("Clear");
+                clicked => { if (!root.locked) { root.picking = false; date-button.focus(); root.cleared(); } }
+            }
+        }
+        if root.picking: HorizontalLayout {
+            alignment: start;
+            Rectangle {
+                width: 7 * 32px + 12px;
+                height: month.preferred-height;
+                border-radius: 8px;
+                border-width: keys.has-focus ? 1px : 0px;
+                border-color: Theme.accent;
+                forward-focus: keys;
+                keys := FocusScope {
+                    init => { self.focus(); }
+                    key-pressed(e) => {
+                        if (e.text == Key.LeftArrow) { root.calendar(-1, 0); return accept; }
+                        if (e.text == Key.RightArrow) { root.calendar(1, 0); return accept; }
+                        if (e.text == Key.UpArrow) { root.calendar(-7, 0); return accept; }
+                        if (e.text == Key.DownArrow) { root.calendar(7, 0); return accept; }
+                        if (e.text == Key.PageUp) { root.calendar(0, -1); return accept; }
+                        if (e.text == Key.PageDown) { root.calendar(0, 1); return accept; }
+                        if (e.text == Key.Return && !e.modifiers.control) { root.picking = false; date-button.focus(); root.day-picked(root.field.cursor); return accept; }
+                        if (e.text == Key.Escape) { root.picking = false; date-button.focus(); return accept; }
+                        reject
+                    }
+                }
+                month := VerticalLayout {
+                    padding: 6px;
+                    spacing: 4px;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Button { text: "‹"; clicked => { root.calendar(0, -1); } }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: root.field.month;
+                            color: Theme.text;
+                            font-size: 13px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        Button { text: "›"; clicked => { root.calendar(0, 1); } }
+                    }
+                    Rectangle {
+                        height: 20px + ceil(root.field.days.length / 7) * 26px;
+                        for name[n] in [@tr("Mo"), @tr("Tu"), @tr("We"), @tr("Th"), @tr("Fr"), @tr("Sa"), @tr("Su")]: Text {
+                            x: n * 32px;
+                            y: 0px;
+                            width: 32px;
+                            height: 20px;
+                            text: name;
+                            color: Theme.muted;
+                            font-size: 11px;
+                            horizontal-alignment: center;
+                        }
+                        for day[n] in root.field.days: Rectangle {
+                            x: mod(n, 7) * 32px;
+                            y: 20px + floor(n / 7) * 26px;
+                            width: 30px;
+                            height: 24px;
+                            border-radius: 6px;
+                            background: day != "" && day.to-float() == root.field.cursor ? Theme.accent : touch.has-hover && day != "" ? Theme.hover : transparent;
+                            accessible-role: button;
+                            accessible-label: day;
+                            accessible-action-default => { touch.clicked(); }
+                            Text {
+                                text: day;
+                                color: day != "" && day.to-float() == root.field.cursor ? white : Theme.text;
+                                font-size: 12px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            touch := TouchArea {
+                                clicked => { if (day != "") { root.picking = false; date-button.focus(); root.day-picked(day.to-float()); } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if root.field.kind == 5: HorizontalLayout {
+        alignment: start;
+        Select {
+            options: root.field.options;
+            current: root.field.chosen;
+            placeholder: @tr("Choose an option");
+            chosen(n) => { if (!root.locked) { root.chosen(n); } }
+        }
+    }
+    if root.field.kind == 6: VerticalLayout {
+        spacing: 2px;
+        for check[n] in root.field.checks: CheckRow {
+            title: check.title;
+            checked: check.checked;
+            toggled => { if (!root.locked) { root.checked(n); } }
+        }
+    }
+    if root.field.help != "": Text {
+        text: root.field.help;
+        color: Theme.muted;
+        font-size: 12px;
+        wrap: word-wrap;
+    }
+}

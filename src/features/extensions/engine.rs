@@ -2,8 +2,10 @@
 
 use super::{
     fetch::{fetch, Refused, Request, Transport},
+    fields::Field,
     protocol,
 };
+use serde_json::Value;
 use rquickjs::{CatchResultExt, CaughtError, Context, Ctx, Exception, Function, Module, Object, Persistent, Promise, Runtime};
 use std::{
     cell::RefCell,
@@ -42,6 +44,29 @@ pub enum Failure {
     Timeout,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub enum Body {
+    List(Vec<Entry>),
+    Detail { markdown: String, actions: Vec<Action> },
+    /// `submit` es el texto del botón; vacío, el de siempre.
+    Form { fields: Vec<Field>, submit: String },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct View {
+    /// Lo pone la extensión; con él se piden sus acciones y se envía.
+    pub id: u32,
+    pub title: String,
+    pub body: Body,
+}
+
+/// Cuántas vistas quedan abiertas y la de arriba; sin ella, la que hubiera no cambia.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reply {
+    pub depth: usize,
+    pub view: Option<View>,
+}
+
 #[derive(Default)]
 struct Clock {
     deadline: Option<Instant>,
@@ -54,8 +79,7 @@ type Rejection = Rc<RefCell<Option<(String, Failure)>>>;
 pub struct Engine {
     // Lo guardado del motor va antes que él: se suelta primero.
     extension: Persistent<Object<'static>>,
-    run: Persistent<Function<'static>>,
-    act: Persistent<Function<'static>>,
+    api: Persistent<Object<'static>>,
     context: Context,
     _runtime: Runtime,
     clock: Arc<Mutex<Clock>>,
@@ -64,11 +88,11 @@ pub struct Engine {
 }
 
 impl Engine {
-    pub fn load(source: &str, network: Vec<String>, preferences: BTreeMap<String, String>, send: Box<Transport<'static>>) -> Result<Engine, Failure> {
+    pub fn load(source: &str, network: Vec<String>, preferences: BTreeMap<String, Value>, send: Box<Transport<'static>>) -> Result<Engine, Failure> {
         Self::with_limit(source, network, preferences, send, LIMIT)
     }
 
-    fn with_limit(source: &str, network: Vec<String>, preferences: BTreeMap<String, String>, send: Box<Transport<'static>>, limit: Duration) -> Result<Engine, Failure> {
+    fn with_limit(source: &str, network: Vec<String>, preferences: BTreeMap<String, Value>, send: Box<Transport<'static>>, limit: Duration) -> Result<Engine, Failure> {
         let failed = |e: rquickjs::Error| Failure::Script(e.to_string());
         let runtime = Runtime::new().map_err(failed)?;
         runtime.set_memory_limit(MEMORY);
@@ -104,11 +128,9 @@ impl Engine {
             ready.finish::<()>()?;
             let (extension, ready) = Module::declare(ctx.clone(), "extension", source)?.eval()?;
             ready.finish::<()>()?;
-            let run: Function = api.get("run")?;
-            let act: Function = api.get("act")?;
-            Ok::<_, rquickjs::Error>((Persistent::save(&ctx, extension.namespace()?), Persistent::save(&ctx, run), Persistent::save(&ctx, act)))
+            Ok::<_, rquickjs::Error>((Persistent::save(&ctx, extension.namespace()?), Persistent::save(&ctx, api.namespace()?)))
         });
-        let (extension, run, act) = match loaded {
+        let (extension, api) = match loaded {
             Ok(loaded) => loaded,
             Err(e) if clock.lock().unwrap().expired => {
                 let _ = e;
@@ -116,26 +138,43 @@ impl Engine {
             }
             Err(e) => return Err(Failure::Script(context.with(|ctx| message(&ctx, e)))),
         };
-        Ok(Engine { extension, run, act, context, _runtime: runtime, clock, rejection, limit })
+        Ok(Engine { extension, api, context, _runtime: runtime, clock, rejection, limit })
     }
 
-    pub fn search(&mut self, command: &str, query: &str) -> Result<Vec<Entry>, Failure> {
-        let json = self.call(|engine, ctx| {
+    /// Abre un comando: lo que hubiera abierto se olvida.
+    pub fn search(&mut self, command: &str, query: &str) -> Result<Reply, Failure> {
+        let reply = self.reply(|engine, ctx| {
             let extension = engine.extension.clone().restore(ctx)?;
-            engine.run.clone().restore(ctx)?.call::<_, Promise>((extension, command, query))?.finish()
+            engine.function(ctx, "run")?.call::<_, Promise>((extension, command, query))?.finish()
         })?;
+        // Un comando tiene que enseñar algo.
+        if reply.view.is_none() {
+            return Err(not_a_view());
+        }
+        Ok(reply)
+    }
+
+    /// Ejecuta la acción `id` de la vista `view`.
+    pub fn act(&mut self, view: u32, id: u32) -> Result<Reply, Failure> {
+        self.reply(|engine, ctx| engine.function(ctx, "act")?.call::<_, Promise>((view, id))?.finish())
+    }
+
+    pub fn submit(&mut self, view: u32, values: &serde_json::Map<String, Value>) -> Result<Reply, Failure> {
+        let values = serde_json::json!(values).to_string();
+        self.reply(|engine, ctx| engine.function(ctx, "submit")?.call::<_, Promise>((view, values))?.finish())
+    }
+
+    fn function<'js>(&self, ctx: &Ctx<'js>, name: &str) -> rquickjs::Result<Function<'js>> {
+        self.api.clone().restore(ctx)?.get(name)
+    }
+
+    fn reply(&self, run: impl for<'js> FnOnce(&Self, &Ctx<'js>) -> rquickjs::Result<String>) -> Result<Reply, Failure> {
+        let json = self.call(run)?;
         serde_json::from_str(&json)
             .ok()
-            .and_then(|value| protocol::entries(&value))
-            .ok_or_else(|| Failure::Script("The command did not return a list".into()))
+            .and_then(|value| protocol::reply(&value))
+            .ok_or_else(not_a_view)
     }
-
-    /// Ejecuta la acción con ese número de la última lista.
-    pub fn act(&mut self, id: u32) -> Result<(), Failure> {
-        self.call(|engine, ctx| engine.act.clone().restore(ctx)?.call::<_, Promise>((id,))?.finish())?;
-        Ok(())
-    }
-
     /// Una llamada a la extensión, con su plazo, y su error ya clasificado.
     fn call(&self, run: impl for<'js> FnOnce(&Self, &Ctx<'js>) -> rquickjs::Result<String>) -> Result<String, Failure> {
         *self.clock.lock().unwrap() = Clock { deadline: Some(Instant::now() + self.limit), expired: false };
@@ -158,6 +197,10 @@ impl Engine {
     }
 }
 
+fn not_a_view() -> Failure {
+    Failure::Script("The command did not return a list, a detail or a form".into())
+}
+
 fn message(ctx: &Ctx<'_>, error: rquickjs::Error) -> String {
     let text = Err::<(), _>(error).catch(ctx).map_or_else(|e| e.to_string(), |_| String::new());
     text.lines().next().unwrap_or_default().chars().take(200).collect()
@@ -176,21 +219,93 @@ fn describe(reason: Refused) -> (String, Failure) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::extensions::protocol::{decode_answer, encode_answer, Answer};
-    use crate::platform::http::Reply;
+    use crate::features::extensions::{fields, protocol::{decode_answer, encode_answer, Answer}};
+    use crate::platform::http::Reply as Response;
 
     fn engine(source: &str) -> Result<Engine, Failure> {
-        let preferences = [("token".to_string(), "tk".to_string())].into();
+        let preferences = [("token".to_string(), "tk".into())].into();
         let send = Box::new(|_: &crate::features::extensions::fetch::Request, _: &str, _: &str| {
-            Some(Reply { status: 200, location: None, body: br#"{"n":7}"#.to_vec() })
+            Some(Response { status: 200, location: None, body: br#"{"n":7}"#.to_vec() })
         });
         Engine::with_limit(source, vec!["api.github.com".into()], preferences, send, Duration::from_secs(1))
     }
 
     fn run(source: &str) -> Result<Vec<Entry>, Failure> {
-        engine(&format!("import {{ list, open, copy, preferences }} from \"zasbar\";\n{source}"))?.search("c", "café")
+        engine(&format!("import {{ list, open, copy, preferences }} from \"zasbar\";\n{source}"))?.search("c", "café").map(entries)
     }
 
+    /// La vista de arriba como lista.
+    fn entries(reply: Reply) -> Vec<Entry> {
+        match reply.view.map(|v| v.body) {
+            Some(Body::List(entries)) => entries,
+            other => panic!("no es una lista: {other:?}"),
+        }
+    }
+
+    const VIEWS: &str = r#"import { list, detail, form, action, text, toggle } from "zasbar";
+        let made = [], reads = 0;
+        export function c() {
+            reads++;
+            return list([{ title: "lecturas " + reads + " " + made.join(), actions: [
+                action("Ver", () => detail({ title: "D", markdown: "uno", actions: [action("Más", () => detail({ markdown: "dos" })), action("Nada", () => {})] })),
+                action("Nuevo", () => form({ title: "F", submitTitle: "Crear", fields: [text("t", "T", { required: true }), toggle("b", "B")],
+                    submit: v => { if (v.t === "mal") throw new Error("no vale"); made.push(v.t); } })),
+                action("Nada", () => {})] }]);
+        }
+        export function solo() { return form({ title: "S", fields: [], submit: () => {} }); }"#;
+
+    fn id(reply: &Reply) -> u32 {
+        reply.view.as_ref().unwrap().id
+    }
+
+    fn values(t: &str) -> serde_json::Map<String, Value> {
+        [("t".to_string(), Value::from(t))].into_iter().collect()
+    }
+
+    #[test]
+    fn una_accion_apila_un_detalle_y_una_vista_antigua_descarta_las_de_encima() {
+        let mut engine = engine(VIEWS).unwrap();
+        let root = engine.search("c", "").unwrap();
+        let first = engine.act(id(&root), 0).unwrap();
+        assert_eq!((first.depth, first.view.as_ref().unwrap().title.as_str()), (2, "D"));
+        assert!(matches!(&first.view.as_ref().unwrap().body, Body::Detail { markdown, actions } if markdown == "uno" && actions.len() == 2));
+        assert_eq!(engine.act(id(&first), 0).unwrap().depth, 3);
+        // Sin resultado: se vuelve a pedir la de esa profundidad, con el mismo número.
+        let again = engine.act(id(&first), 1).unwrap();
+        assert_eq!((again.depth, id(&again)), (2, id(&first)));
+        let again = engine.act(id(&root), 2).unwrap();
+        assert_eq!((again.depth, id(&again)), (1, id(&root)));
+        assert!(entries(again)[0].title.starts_with("lecturas 2"));
+        assert!(engine.act(id(&first), 1).is_err());
+    }
+
+    #[test]
+    fn enviar_quita_el_formulario_y_refresca() {
+        let mut engine = engine(VIEWS).unwrap();
+        let root = engine.search("c", "").unwrap();
+        let form = engine.act(id(&root), 1).unwrap();
+        assert!(matches!(&form.view.as_ref().unwrap().body, Body::Form { fields, submit } if fields.len() == 2 && submit == "Crear"));
+        assert!(engine.submit(id(&form), &values("mal")).is_err());
+        let after = engine.submit(id(&form), &values("hola")).unwrap();
+        assert_eq!((after.depth, id(&after)), (1, id(&root)));
+        assert!(entries(after)[0].title.ends_with("hola"));
+        assert!(engine.submit(id(&form), &values("otra")).is_err());
+        let alone = engine.search("solo", "").unwrap();
+        assert_eq!(engine.submit(id(&alone), &Default::default()).unwrap(), Reply { depth: 0, view: None });
+    }
+
+    #[test]
+    fn no_mas_de_8_vistas() {
+        let mut engine = engine(r#"import { detail, action } from "zasbar";
+            const more = () => detail({ markdown: "m", actions: [action("Más", more)] });
+            export const c = more;"#).unwrap();
+        let mut top = engine.search("c", "").unwrap();
+        for _ in 0..7 {
+            top = engine.act(id(&top), 0).unwrap();
+        }
+        assert_eq!(top.depth, 8);
+        assert!(engine.act(id(&top), 0).is_err());
+    }
     #[test]
     fn devuelve_la_lista() {
         let got = run(r#"export async function c(q) {
@@ -247,14 +362,15 @@ mod tests {
                     action("Falla", () => fetch("https://example.com/"))] }]);
             }"#)
         .unwrap();
-        let got = engine.search("c", "").unwrap();
+        let reply = engine.search("c", "").unwrap();
+        let view = id(&reply);
+        let got = entries(reply.clone());
         assert_eq!(got[0].actions[0], Action::Run { id: 0, title: "Cerrar".into(), confirm: Some("¿Seguro?".into()), danger: true });
         assert_eq!(got[0].actions[1], Action::Run { id: 1, title: "Falla".into(), confirm: None, danger: false });
-        engine.act(0).unwrap();
-        assert_eq!(engine.search("c", "").unwrap()[0].title, "cerradas 1");
-        assert_eq!(engine.act(1), Err(Failure::Permission("example.com".into())));
-        assert!(engine.act(99).is_err());
-        let answer = Answer { seq: 1, result: Ok(got) };
+        assert_eq!(entries(engine.act(view, 0).unwrap())[0].title, "cerradas 1");
+        assert_eq!(engine.act(view, 1), Err(Failure::Permission("example.com".into())));
+        assert!(engine.act(view, 99).is_err());
+        let answer = Answer { seq: 1, result: Ok(reply) };
         assert_eq!(decode_answer(&encode_answer(&answer)), Some(answer));
     }
 
@@ -263,37 +379,63 @@ mod tests {
         let source = include_str!("../../../examples/extensions/github/index.js");
         let load = |token: &str| {
             let send = Box::new(|_: &crate::features::extensions::fetch::Request, _: &str, path: &str| {
-                let body: &[u8] = if path.starts_with("/search/repositories") {
+                let body: &[u8] = if path == "/repos/a/b/readme" {
+                    b"# a/b"
+                } else if path == "/repos/a/b/issues" {
+                    br#"{"number":7,"html_url":"https://github.com/a/b/issues/7"}"#
+                } else if path.starts_with("/search/repositories") {
                     br#"{"items":[{"full_name":"a/b","stargazers_count":3,"html_url":"https://github.com/a/b"}]}"#
                 } else {
                     br#"{"items":[{"title":"Fix it","number":4,"repository_url":"https://api.github.com/repos/a/b","html_url":"https://github.com/a/b/pull/4"}]}"#
                 };
-                Some(Reply { status: 200, location: None, body: body.to_vec() })
+                Some(Response { status: 200, location: None, body: body.to_vec() })
             });
-            let preferences = [("token".to_string(), token.to_string())].into_iter().filter(|p| !p.1.is_empty()).collect();
+            let preferences = [("token".to_string(), token.to_string())].into_iter().filter(|p| !p.1.is_empty()).map(|(k, v)| (k, v.into())).collect();
             Engine::load(source, vec!["api.github.com".into()], preferences, send).unwrap()
         };
         let mut anonymous = load("");
-        assert!(anonymous.search("searchRepos", "").unwrap()[0].actions.is_empty());
-        let repo = &anonymous.search("searchRepos", "a").unwrap()[0];
+        assert!(entries(anonymous.search("searchRepos", "").unwrap())[0].actions.is_empty());
+        let repo = &entries(anonymous.search("searchRepos", "a").unwrap())[0];
         assert_eq!((repo.title.as_str(), repo.detail.as_str()), ("a/b", "★ 3"));
         assert_eq!(repo.actions[0], Action::Open("https://github.com/a/b".into()));
         assert!(matches!(anonymous.search("myPullRequests", ""), Err(Failure::Script(m)) if m.starts_with("Add your token")));
-        let pr = &load("t").search("myPullRequests", "").unwrap()[0];
+        let pr = &entries(load("t").search("myPullRequests", "").unwrap())[0];
         assert_eq!((pr.title.as_str(), pr.detail.as_str()), ("Fix it", "a/b #4"));
+
+        // Ver el README abre un detalle y crear una incidencia es un formulario.
+        let mut engine = load("t");
+        let found = engine.search("searchRepos", "a").unwrap();
+        let readme = engine.act(found.view.as_ref().unwrap().id, 0).unwrap().view.unwrap();
+        assert!(matches!(readme.body, Body::Detail { markdown, .. } if markdown == "# a/b"));
+        let empty = engine.search("createIssue", "").unwrap().view.unwrap();
+        assert!(matches!(&empty.body, Body::Form { fields, .. } if fields.len() == 3));
+        let values = serde_json::json!({"repo": "a/b", "title": "T"});
+        let created = engine.submit(empty.id, values.as_object().unwrap()).unwrap().view.unwrap();
+        assert!(matches!(created.body, Body::Detail { markdown, .. } if markdown.contains("#7")));
     }
 
     #[test]
     fn ida_y_vuelta_del_protocolo() {
         let entry = Entry { title: "café\nx".into(), detail: "ñ".into(), actions: vec![Action::Copy("a\nb".into()), Action::Open("https://a.b".into())] };
-        let answer = Answer { seq: 3, result: Ok(vec![entry]) };
-        let line = encode_answer(&answer);
-        assert!(!line.contains('\n'));
-        assert_eq!(decode_answer(&line), Some(answer));
+        let field = fields::parse(&serde_json::json!({"type": "select", "name": "s", "title": "S", "options": ["a"], "value": "a"})).unwrap();
+        for body in [
+            Body::List(vec![entry]),
+            Body::Detail { markdown: "# m".into(), actions: vec![Action::Copy("c".into())] },
+            Body::Form { fields: vec![field], submit: "Ir".into() },
+        ] {
+            let answer = Answer { seq: 3, result: Ok(Reply { depth: 2, view: Some(View { id: 7, title: "T".into(), body }) }) };
+            let line = encode_answer(&answer);
+            assert!(!line.contains('\n'));
+            assert_eq!(decode_answer(&line), Some(answer));
+        }
         let failed = Answer { seq: 4, result: Err(Failure::Permission("x.com".into())) };
         assert_eq!(decode_answer(&encode_answer(&failed)), Some(failed));
-        let bad = r#"{"seq":1,"ok":{"type":"list","items":[{"title":"t","actions":[{"type":"open","url":"file:///x"}]}]}}"#;
-        assert!(decode_answer(bad).unwrap().result.unwrap()[0].actions.is_empty());
+        let ok = |view: &str| format!(r#"{{"seq":1,"ok":{{"depth":1,"view":{view}}}}}"#);
+        let bad = ok(r#"{"id":1,"type":"detail","markdown":"m","actions":[{"type":"open","url":"file:///x"}]}"#);
+        let Ok(Reply { view: Some(View { body: Body::Detail { actions, .. }, .. }), .. }) = decode_answer(&bad).unwrap().result else { panic!() };
+        assert!(actions.is_empty());
+        assert!(decode_answer(&ok(r#"{"id":1,"type":"form","fields":[{"type":"file","name":"a","title":"A"}]}"#)).is_none());
+        assert!(decode_answer(r#"{"seq":1,"ok":{"depth":9,"view":null}}"#).is_none());
         assert!(decode_answer(&" ".repeat(9 * 1024 * 1024)).is_none());
     }
 }

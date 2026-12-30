@@ -1,9 +1,10 @@
 //! El proceso de una extensión, visto desde Zasbar: se le pregunta y avisa cuando responde.
 
 use super::{
-    engine::{Entry, Failure},
-    protocol::{decode_answer, encode_init, encode_query, Answer, Init, Query, MAX_LINE},
+    engine::{Failure, Reply, View},
+    protocol::{decode_answer, encode_init, encode_query, Answer, Init, Op, Query, MAX_LINE},
 };
+use serde_json::{Map, Value};
 use std::{
     io::{BufRead, BufReader, Read, Write},
     path::Path,
@@ -20,30 +21,65 @@ use std::{
 const PAUSE: Duration = Duration::from_millis(250);
 const LIMIT: Duration = Duration::from_secs(25);
 
+/// Lo que hay que enseñar.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub enum State {
-    #[default]
-    Loading,
-    /// La respuesta a la consulta con ese número.
-    Ready(u64, Vec<Entry>),
-    Failed(Failure),
+pub struct Snapshot {
+    /// Las vistas abiertas; la última es la que se ve. Vacía mientras no llega la primera.
+    pub stack: Vec<View>,
+    /// Hay una petición sin contestar.
+    pub busy: bool,
+    pub error: Option<Failure>,
+    /// Un envío cerró la única vista: ya no queda nada que enseñar.
+    pub done: bool,
 }
 
 #[derive(Default)]
 struct Shared {
-    /// Número de la última consulta pedida.
+    /// Número de la última petición.
     last: u64,
     /// Cuándo se envió la que aún no tiene respuesta.
     sent: Option<Instant>,
-    state: State,
+    now: Snapshot,
     /// El proceso ya no está: se queda con el error.
     dead: bool,
-    /// Número de la acción que aún no ha contestado.
+    /// Número de la acción o el envío que aún no ha contestado.
     acting: Option<u64>,
 }
 
 impl Shared {
-    /// Si la respuesta es de la última consulta.
+    /// El número de la petición nueva; `None` si no hay que mandarla.
+    fn begin(&mut self, op: &Op) -> Option<u64> {
+        // Con una en marcha no se repite una acción ni un envío.
+        if self.dead || (*op != Op::Search && self.now.busy) {
+            return None;
+        }
+        self.last += 1;
+        self.sent = None;
+        self.now.busy = true;
+        self.now.error = None;
+        self.now.done = false;
+        if *op == Op::Search {
+            self.now.stack.clear();
+        } else {
+            self.acting = Some(self.last);
+        }
+        Some(self.last)
+    }
+
+    /// Quita la vista de arriba. La respuesta que se esperaba ya no interesa.
+    fn back(&mut self) -> bool {
+        if self.now.stack.len() < 2 {
+            return false;
+        }
+        self.now.stack.pop();
+        self.last += 1;
+        self.sent = None;
+        self.now.busy = false;
+        self.now.error = None;
+        true
+    }
+
+    /// Si la respuesta es de la última petición.
     fn apply(&mut self, answer: Answer) -> bool {
         if self.acting.is_some_and(|act| answer.seq >= act) {
             self.acting = None;
@@ -52,7 +88,23 @@ impl Shared {
             return false;
         }
         self.sent = None;
-        self.state = answer.result.map_or_else(State::Failed, |entries| State::Ready(answer.seq, entries));
+        self.now.busy = false;
+        match answer.result {
+            Ok(Reply { depth, view }) => {
+                match view {
+                    Some(view) => {
+                        self.now.stack.truncate(depth.saturating_sub(1));
+                        self.now.stack.push(view);
+                    }
+                    None => self.now.stack.truncate(depth),
+                }
+                // Solo un envío puede dejar la pila vacía: una consulta siempre trae su vista.
+                self.now.done = depth == 0;
+                self.now.error = None;
+            }
+            // Las vistas se quedan: un formulario no pierde lo escrito.
+            Err(failure) => self.now.error = Some(failure),
+        }
         true
     }
 
@@ -60,12 +112,11 @@ impl Shared {
         let first = !self.dead;
         if first {
             self.dead = true;
-            self.state = State::Failed(failure);
+            self.now = Snapshot { error: Some(failure), ..Snapshot::default() };
         }
         first
     }
 }
-
 type Changed = Arc<dyn Fn() + Send + Sync>;
 
 pub struct Session {
@@ -92,34 +143,32 @@ impl Session {
     }
 
     pub fn ask(&self, command: &str, query: &str) {
-        self.send(command, query, None);
+        self.send(command, query, Op::Search);
     }
 
-    /// Ejecuta una acción de la lista `list` y vuelve a pedir la lista.
-    pub fn act(&self, command: &str, query: &str, list: u64, id: u32) {
-        self.send(command, query, Some((list, id)));
+    /// Ejecuta la acción `id` de la vista `view`.
+    pub fn act(&self, command: &str, view: u32, id: u32) {
+        self.send(command, "", Op::Act { view, id });
     }
 
-    fn send(&self, command: &str, query: &str, act: Option<(u64, u32)>) {
-        let seq = {
-            let mut shared = self.shared.lock().unwrap();
-            shared.last += 1;
-            if !shared.dead {
-                shared.state = State::Loading;
-                shared.sent = None;
-                if act.is_some() {
-                    shared.acting = Some(shared.last);
-                }
-            }
-            shared.last
-        };
-        let _ = self.queries.send(Query { seq, command: command.into(), query: query.into(), act });
+    pub fn submit(&self, command: &str, view: u32, values: Map<String, Value>) {
+        self.send(command, "", Op::Submit { view, values });
     }
 
-    pub fn state(&self) -> State {
-        self.shared.lock().unwrap().state.clone()
+    pub fn back(&self) -> bool {
+        self.shared.lock().unwrap().back()
     }
 
+    pub fn snapshot(&self) -> Snapshot {
+        self.shared.lock().unwrap().now.clone()
+    }
+
+    fn send(&self, command: &str, query: &str, op: Op) {
+        let seq = self.shared.lock().unwrap().begin(&op);
+        if let Some(seq) = seq {
+            let _ = self.queries.send(Query { seq, command: command.into(), query: query.into(), op });
+        }
+    }
     /// Cierra el proceso. Con una acción a medias no se mata: se le cierra la entrada y acaba solo.
     pub fn stop(&self) {
         let acting = {
@@ -148,7 +197,7 @@ fn write(mut input: ChildStdin, queries: mpsc::Receiver<Query>, shared: Arc<Mute
     loop {
         let ready = match queries.recv_timeout(PAUSE) {
             // Una acción no espera: la ventana puede cerrarse enseguida.
-            Ok(query) if query.act.is_some() => {
+            Ok(query) if query.op != Op::Search => {
                 waiting = None;
                 Some(query)
             }
@@ -215,20 +264,69 @@ fn stopped() -> Failure {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::features::extensions::engine::Body;
+
+    #[test]
+    fn un_envio_sin_nada_debajo_termina() {
+        let mut shared = Shared::default();
+        shared.begin(&Op::Search);
+        let form = View { id: 1, title: String::new(), body: Body::Form { fields: Vec::new(), submit: String::new() } };
+        shared.apply(Answer { seq: 1, result: Ok(Reply { depth: 1, view: Some(form) }) });
+        assert!(!shared.now.done);
+        let seq = shared.begin(&Op::Submit { view: 1, values: Map::new() }).unwrap();
+        shared.apply(Answer { seq, result: Ok(Reply { depth: 0, view: None }) });
+        assert!(shared.now.done && shared.now.stack.is_empty());
+    }
+
+    fn view(id: u32) -> View {
+        View { id, title: String::new(), body: Body::List(Vec::new()) }
+    }
+
+    fn answer(seq: u64, depth: usize, top: Option<u32>) -> Answer {
+        Answer { seq, result: Ok(Reply { depth, view: top.map(view) }) }
+    }
+
+    fn ids(shared: &Shared) -> Vec<u32> {
+        shared.now.stack.iter().map(|v| v.id).collect()
+    }
+
+    const ACT: Op = Op::Act { view: 1, id: 0 };
 
     #[test]
     fn solo_vale_la_ultima_respuesta() {
-        let mut shared = Shared { last: 2, ..Shared::default() };
-        let answer = |seq| Answer { seq, result: Ok(Vec::new()) };
-        assert!(!shared.apply(answer(1)));
-        assert_eq!(shared.state, State::Loading);
-        assert!(shared.apply(answer(2)));
-        assert_eq!(shared.state, State::Ready(2, Vec::new()));
-        // Una acción pendiente lo sigue estando hasta que llega su respuesta o una posterior.
-        shared = Shared { last: 4, acting: Some(3), ..Shared::default() };
-        shared.apply(answer(2));
-        assert_eq!(shared.acting, Some(3));
-        shared.apply(answer(3));
-        assert_eq!(shared.acting, None);
+        let mut shared = Shared::default();
+        shared.begin(&Op::Search);
+        shared.begin(&Op::Search);
+        assert!(!shared.apply(answer(1, 1, Some(9))));
+        assert!(shared.apply(answer(2, 1, Some(1))) && !shared.now.busy);
+        assert_eq!(ids(&shared), [1]);
+    }
+
+    #[test]
+    fn respuesta_tras_volver_atras_se_ignora() {
+        let mut shared = Shared::default();
+        shared.begin(&Op::Search);
+        shared.apply(answer(1, 1, Some(1)));
+        shared.begin(&ACT);
+        shared.apply(answer(2, 2, Some(2)));
+        shared.begin(&ACT);
+        assert!(shared.back() && !shared.back());
+        assert!(!shared.apply(answer(3, 3, Some(3))));
+        assert_eq!((ids(&shared), shared.acting), (vec![1], None));
+    }
+
+    #[test]
+    fn un_error_conserva_la_pila_y_no_envia_dos_veces() {
+        let mut shared = Shared::default();
+        shared.begin(&Op::Search);
+        shared.apply(answer(1, 1, Some(1)));
+        let submit = Op::Submit { view: 1, values: Map::new() };
+        assert_eq!(shared.begin(&submit), Some(2));
+        assert_eq!(shared.begin(&submit), None);
+        shared.apply(Answer { seq: 2, result: Err(Failure::Network) });
+        assert_eq!((ids(&shared), shared.now.error.clone(), shared.begin(&submit)), (vec![1], Some(Failure::Network), Some(3)));
+        // Sin vista nueva: se queda con las de abajo.
+        shared.apply(answer(3, 0, None));
+        assert!(ids(&shared).is_empty());
     }
 }

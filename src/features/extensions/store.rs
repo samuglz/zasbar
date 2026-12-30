@@ -1,7 +1,10 @@
 //! Qué extensiones ha aprobado el usuario y sus ajustes (`extensions.json`). Se guarda fuera
 //! de la carpeta de la extensión, para que actualizarla no lo borre.
 
-use super::manifest::Manifest;
+use super::{
+    fields::{self, Kind},
+    manifest::Manifest,
+};
 use crate::{
     features::{data_file, read_data, write_data},
     platform::secret,
@@ -56,40 +59,43 @@ impl Store {
         });
     }
 
-    /// Un valor vacío borra el ajuste.
-    pub fn set_preference(&self, m: &Manifest, name: &str, value: &str) {
+    /// Un valor vacío (o que no encaja en el campo) borra el ajuste. La contraseña se cifra.
+    pub fn set_preference(&self, m: &Manifest, name: &str, value: Value) {
         let Some(preference) = m.preferences.iter().find(|p| p.name == name) else { return };
-        let stored = match value {
-            "" => None,
-            value if preference.secret => match secret::protect(value.as_bytes()) {
-                Some(cipher) => Some(hex(&cipher)),
+        let stored = match fields::clean(&preference.kind, &value) {
+            Value::Null => None,
+            Value::String(value) if preference.kind == Kind::Password => match secret::protect(value.as_bytes()) {
+                Some(cipher) => Some(Value::from(hex(&cipher))),
                 // Sin poder cifrarlo, no se guarda.
                 None => return,
             },
-            value => Some(value.to_string()),
+            value => Some(value),
         };
         self.update(&m.id, |entry| {
             forget_if_moved(entry, m);
             let preferences = entry.entry("preferences").or_insert_with(|| json!({}));
             if let Some(preferences) = preferences.as_object_mut() {
                 match stored {
-                    Some(stored) => preferences.insert(name.into(), stored.into()),
+                    Some(stored) => preferences.insert(name.into(), stored),
                     None => preferences.remove(name),
                 };
             }
         });
     }
 
-    /// Los que tienen valor, ya descifrados.
-    pub fn preferences(&self, m: &Manifest) -> BTreeMap<String, String> {
+    /// Los que tienen valor, guardado o de partida, ya descifrados.
+    pub fn preferences(&self, m: &Manifest) -> BTreeMap<String, Value> {
         let values = self.values.lock().unwrap();
         let stored = values.get(&m.id).map(|e| &e["preferences"]);
         m.preferences
             .iter()
             .filter_map(|p| {
-                let value = stored?.get(&p.name)?.as_str()?;
-                let value = if p.secret { String::from_utf8(secret::unprotect(&unhex(value)?)?).ok()? } else { value.into() };
-                Some((p.name.clone(), value))
+                let value = match stored.and_then(|s| s.get(&p.name)) {
+                    Some(value) if p.kind == Kind::Password => Value::from(String::from_utf8(secret::unprotect(&unhex(value.as_str()?)?)?).ok()?),
+                    Some(value) => fields::clean(&p.kind, value),
+                    None => p.value.clone(),
+                };
+                (!value.is_null()).then(|| (p.name.clone(), value))
             })
             .collect()
     }
@@ -136,6 +142,21 @@ mod tests {
     use crate::features::extensions::manifest;
 
     #[test]
+    fn guarda_cada_tipo_de_ajuste() {
+        let m = manifest::parse("x", r#"{"api":2,"title":"X","commands":[{"name":"c","title":"C"}],"preferences":[
+            {"name":"on","title":"On","type":"toggle"},
+            {"name":"many","title":"M","type":"multiselect","options":["a","b"]},
+            {"name":"order","title":"O","type":"select","options":["a","b"],"value":"b"}]}"#).unwrap();
+        let store = Store::open(None);
+        assert_eq!(store.preferences(&m)["order"], "b");
+        store.set_preference(&m, "on", true.into());
+        store.set_preference(&m, "many", serde_json::json!(["b", "z"]));
+        store.set_preference(&m, "order", "z".into());
+        let got = store.preferences(&m);
+        assert_eq!((&got["on"], &got["many"], &got["order"]), (&true.into(), &serde_json::json!(["b"]), &"b".into()));
+    }
+
+    #[test]
     fn guarda_aprobacion_y_ajustes_cifrados() {
         let m = manifest::parse("github", r#"{"api":1,"title":"G","commands":[{"name":"c","title":"C"}],
             "network":["api.github.com"],"preferences":[{"name":"token","title":"Token","type":"password"}]}"#).unwrap();
@@ -144,7 +165,7 @@ mod tests {
         let store = Store::open(Some(file.clone()));
         assert!(!store.enabled(&m));
         store.enable(&m);
-        store.set_preference(&m, "token", "secreto-123");
+        store.set_preference(&m, "token", "secreto-123".into());
         assert!(!std::fs::read_to_string(&file).unwrap().contains("secreto-123"));
         let again = Store::open(Some(file.clone()));
         assert!(again.enabled(&m));
@@ -166,7 +187,7 @@ mod tests {
         again.disable("github");
         again.enable(&m);
         again.disable("github");
-        again.set_preference(&m, "token", "otro");
+        again.set_preference(&m, "token", "otro".into());
         again.enable(&more);
         assert!(again.preferences(&more).is_empty());        std::fs::remove_file(&file).unwrap();
     }

@@ -13,7 +13,7 @@ you do, and Zasbar shows the domains it will be able to reach.
 
 ```json
 {
-  "api": 1,
+  "api": 2,
   "title": "GitHub",
   "description": "Search repositories",
   "version": "1.0.0",
@@ -24,20 +24,21 @@ you do, and Zasbar shows the domains it will be able to reach.
 }
 ```
 
-- `api` is the API version. This is version 1.
+- `api` is the API version: 2. Version 1 extensions keep working; detail views, forms and typed
+  preferences need 2.
 - `commands`: 1 to 20. `name` is the function to call: letters, digits and `_`.
 - `network`: exact domain names. No wildcards, ports, IP addresses or `localhost`.
   Changing this list turns the extension off until the user approves it again. Adding a domain also
   erases the saved preferences, so a token never reaches a domain the user did not give it to.
   `open` asks the user first unless the address is `https` on one of these domains, so list the
   sites you link to.
-- `preferences`: optional settings the user fills in. `"type": "password"` hides the value and
-  stores it encrypted for the Windows user.
+- `preferences`: optional settings the user fills in. They take the same types and properties as
+  form fields (see below). `password` hides the value and stores it encrypted for the Windows user.
 
 ## `index.js`
 
 One file, an ES module. Each command is an exported function that receives what the user typed
-and returns a list. It is called when the command opens (with `""`) and after the user stops
+and returns a view, usually a list. It is called when the command opens (with `""`) and after the user stops
 typing.
 
 ```js
@@ -62,6 +63,8 @@ export async function searchRepos(query) {
 | `open(url)` | Action: open an `http` or `https` page in the browser |
 | `copy(text)` | Action: copy text |
 | `action(title, fn, { confirm, danger })` | Action: run your code, see below |
+| `detail({ title, markdown, actions })` | A view with a Markdown text |
+| `form({ title, fields, submit, submitTitle })` | A view with fields to fill in |
 | `preferences` | The values the user typed, by name. Missing ones are `undefined` |
 | `fetch(url, { method, headers, body })` | Returns `status`, `ok`, `text()` and `json()` |
 
@@ -80,6 +83,55 @@ When the function returns, Zasbar asks the command for its list again and the wi
 `confirm` is a question shown before running; `danger` paints the button red. Use both for
 anything that cannot be undone. If the user closes the window while it runs, it still finishes,
 within the time limit. The function cannot open pages or copy text: use `open` and `copy`.
+
+### Views
+
+A command returns a view: `list`, `detail` or `form`. An action or a form submit can return one too,
+and Zasbar opens it on top; Esc goes back. Up to 8 views can be open.
+
+- When an action returns a view, that action is called again to refresh it (for example after
+  another action runs on it). An action that opens a view must not change anything.
+- When an action returns nothing, the view it was run from is refreshed.
+- When `submit` returns nothing, the form closes and the view below is refreshed; if there is
+  none, the window closes. When it throws,
+  the form stays with what the user typed and shows the message.
+
+### Detail
+
+Headings, paragraphs, lists, bold, italic, strikethrough, links, inline code, code blocks and
+tables. Images and HTML are removed. The text is cut at 100 KB. Links follow the same rule as
+`open`. Tables with more than 6 columns are shown as one block per row.
+
+```js
+return detail({ title: "README", markdown, actions: [open(url)] });
+```
+
+### Forms and fields
+
+```js
+return form({
+  title: "Create Issue",
+  submitTitle: "Create issue",
+  fields: [
+    text("title", "Title", { required: true }),
+    select("label", "Label", ["bug", { value: "enhancement", title: "Feature" }]),
+    date("due", "Due date", { help: "Optional" }),
+  ],
+  submit: async values => { /* values.title, values.label, values.due */ },
+});
+```
+
+| Field | Value |
+|-------|-------|
+| `text`, `textarea`, `password` | string |
+| `toggle` | boolean |
+| `date` | `"YYYY-MM-DD"` |
+| `select(name, title, options)` | the chosen value |
+| `multiselect(name, title, options)` | array of values |
+
+The last argument of each is `{ required, help, value }`; `value` is the initial one. Empty fields
+are not sent. A form has at most 20 fields, and a list of options at most 200. The user sends it
+with Ctrl+Enter or the button; Zasbar checks the required fields first.
 
 `fetch` only reaches HTTPS on the domains in `network`, including every redirect. It does not
 keep cookies. You cannot set the `Host`, `Cookie` or `Content-Length` headers.

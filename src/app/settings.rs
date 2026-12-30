@@ -3,15 +3,16 @@
 use super::{
     hide_on_focus_loss, hwnd,
     hotkeys::Target,
-    view, Dialog, ExtensionEntry, ExtensionPreference, SettingsState, Shortcut, Theme, Tray, Ui, SavedEntry, WindowCommand, APP_NAME,
+    form, view, Dialog, ExtensionEntry, ExtensionPreference, SettingsState, Shortcut, Theme, Tray, Ui, SavedEntry, WindowCommand, APP_NAME,
 };
 use crate::{
     features::{
-        clipboard::Clipboard, extensions::{manifest::{Invalid, Manifest}, Extensions}, files::Files, i18n::{self, tr}, launcher::saved_id, layouts, settings::{pixels, Settings, Values, GRIDS}, tiler::{COMMANDS, GAPS}, system::Action, todo::Todo, usage::Usage, marks::Marks,
+        clipboard::Clipboard, extensions::{fields::Kind, manifest::{Invalid, Manifest}, Extensions}, files::Files, i18n::{self, tr}, launcher::saved_id, layouts, settings::{pixels, Settings, Values, GRIDS}, tiler::{COMMANDS, GAPS}, system::Action, todo::Todo, usage::Usage, marks::Marks,
     },
     platform::{appearance, autostart, dialog, keyboard::{self, Chord}, locale, shell},
 };
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use crate::features::extensions::fields::Field;
+use slint::{Model, ComponentHandle, ModelRc, SharedString, VecModel};
 use std::{path::PathBuf, sync::Arc};
 
 /// Lo que la configuración puede cambiar.
@@ -172,9 +173,61 @@ fn load(ui: &Ui, services: &Services) {
     show_extensions(ui, services);
 }
 
+fn preference(state: &form::State, field: &Field, saved: bool) -> ExtensionPreference {
+    let mut row = state.row(false);
+    let kind = &field.kind;
+    row.placeholder = match kind {
+        Kind::Password if saved => tr("Saved").into(),
+        Kind::Text | Kind::Password => tr("Type it and press Enter").into(),
+        _ => SharedString::default(),
+    };
+    // En los ajustes no se marca lo obligatorio con asterisco: se guarda según se cambia.
+    row.required = field.required && *kind == Kind::Date;
+    ExtensionPreference { name: field.name.as_str().into(), saved, field: row }
+}
+
+/// Aplica un cambio a un ajuste, lo guarda y repinta su fila.
+fn edit_preference(ui: &Ui, services: &Services, manifest: &Manifest, name: &str, op: i32, (a, b): (i32, i32), text: String) {
+    let Some(field) = manifest.preferences.iter().find(|p| p.name == name) else { return };
+    let secret = field.kind == Kind::Password;
+    // Un Enter sin nada en una contraseña no borra la guardada: para eso está el botón.
+    if secret && op == 0 && text.is_empty() {
+        return;
+    }
+    let view = view();
+    let mut preferences = view.preferences.borrow_mut();
+    let Some(state) = preferences.get_mut(&(manifest.id.clone(), name.to_string())) else { return };
+    state.edit(match op {
+        0 => form::Edit::Text(text),
+        1 => form::Edit::Switch,
+        2 => form::Edit::Choose(a as usize),
+        3 => form::Edit::Check(a as usize),
+        4 => form::Edit::Move(a, b),
+        5 => form::Edit::Day(a as u32),
+        // 6 quita la fecha y 7, un texto.
+        _ => form::Edit::Clear,
+    });
+    let store = services.extensions.store();
+    if op != 4 {
+        store.set_preference(manifest, name, state.value().clone());
+    }
+    let saved = store.preferences(manifest).contains_key(name);
+    if secret {
+        state.edit(form::Edit::Clear);
+    }
+    let row = preference(state, field, saved);
+    drop(preferences);
+    let entries = ui.global::<SettingsState>().get_extensions();
+    let Some(entry) = entries.iter().find(|e| e.id == manifest.id.as_str()) else { return };
+    if let Some(n) = entry.preferences.iter().position(|p| p.name == name) {
+        entry.preferences.set_row_data(n, row);
+    }
+}
+
 fn show_extensions(ui: &Ui, services: &Services) {
     services.extensions.rescan();
     let store = services.extensions.store();
+    view().preferences.borrow_mut().clear();
     let entries: Vec<ExtensionEntry> = services
         .extensions
         .all()
@@ -185,12 +238,13 @@ fn show_extensions(ui: &Ui, services: &Services) {
                 let preferences: Vec<ExtensionPreference> = m
                     .preferences
                     .iter()
-                    .map(|p| ExtensionPreference {
-                        name: p.name.as_str().into(),
-                        title: p.title.as_str().into(),
-                        secret: p.secret,
-                        saved: saved.contains_key(&p.name),
-                        value: saved.get(&p.name).filter(|_| !p.secret).map(String::as_str).unwrap_or_default().into(),
+                    .map(|p| {
+                        let secret = p.kind == Kind::Password;
+                        let value = saved.get(&p.name).filter(|_| !secret).cloned().unwrap_or_default();
+                        let state = form::State::new(p.clone(), value);
+                        let row = preference(&state, p, saved.contains_key(&p.name));
+                        view().preferences.borrow_mut().insert((m.id.clone(), p.name.clone()), state);
+                        row
                     })
                     .collect();
                 ExtensionEntry {
@@ -512,14 +566,10 @@ pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
     });
 
     let (weak, s) = (ui.as_weak(), services.clone());
-    state.on_set_preference(move |id, name, value| {
+    state.on_edit_preference(move |id, name, op, a, b, text| {
         let (Some(ui), Some(manifest)) = (weak.upgrade(), manifest_of(&s, &id)) else { return };
-        s.extensions.store().set_preference(&manifest, &name, &value);
-        // El campo que tenía el foco se vuelve a crear.
-        ui.invoke_focus_keys();
-        load(&ui, &s);
+        edit_preference(&ui, &s, &manifest, &name, op, (a, b), text.into());
     });
-
     let s = services.clone();
     state.on_open_extensions(move || {
         if let Some(folder) = s.extensions.folder() {

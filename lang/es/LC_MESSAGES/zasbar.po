@@ -761,3 +761,87 @@ msgstr "¿Abrir {}?"
 
 msgid "It asks for new domains: its saved settings will be erased."
 msgstr "Pide dominios nuevos: se borrarán sus ajustes guardados."
+
+msgid "The text was too long and has been cut"
+msgstr "El texto era demasiado largo y se ha recortado"
+
+msgid "April"
+msgstr "Abril"
+
+msgid "Th"
+msgstr "Ju"
+
+msgid "Choose a date"
+msgstr "Elegir fecha"
+
+msgid "We"
+msgstr "Mi"
+
+msgid "June"
+msgstr "Junio"
+
+msgid "March"
+msgstr "Marzo"
+
+msgid "Mo"
+msgstr "Lu"
+
+msgid "Fr"
+msgstr "Vi"
+
+msgid "Submit"
+msgstr "Enviar"
+
+msgid "January"
+msgstr "Enero"
+
+msgid "Fill in the required fields"
+msgstr "Rellena los campos obligatorios"
+
+msgid "Tu"
+msgstr "Ma"
+
+msgid "May"
+msgstr "Mayo"
+
+msgid "Discard"
+msgstr "Descartar"
+
+msgid "December"
+msgstr "Diciembre"
+
+msgid "September"
+msgstr "Septiembre"
+
+msgid "November"
+msgstr "Noviembre"
+
+msgid "Su"
+msgstr "Do"
+
+msgid "Sending…"
+msgstr "Enviando…"
+
+msgid "February"
+msgstr "Febrero"
+
+msgid "July"
+msgstr "Julio"
+
+msgid "Sa"
+msgstr "Sá"
+
+msgid "Discard what you wrote?"
+msgstr "¿Descartar lo escrito?"
+
+msgid "Clear"
+msgstr "Quitar"
+
+msgid "October"
+msgstr "Octubre"
+
+msgid "August"
+msgstr "Agosto"
+
+msgid "Choose an option"
+msgstr "Elige una opción"
