@@ -1,0 +1,227 @@
+//! El Markdown de un detalle, troceado en bloques. El texto con marcas en línea lo pinta Slint,
+//! que no entiende títulos, código, tablas ni HTML: eso se separa o se quita aquí.
+const MAX_BYTES: usize = 100 * 1024;
+const MAX_BLOCKS: usize = 300;
+const MAX_ROWS: usize = 100;
+/// Con más columnas la tabla no se lee: cada fila pasa a ser una ficha.
+const MAX_COLUMNS: usize = 6;
+const MIN_WIDTH: f32 = 0.08;
+
+#[derive(Debug, PartialEq)]
+pub enum Block {
+    Heading(u8, String),
+    /// Párrafos y listas.
+    Text(String),
+    Code(String),
+    /// `widths` son las fracciones del ancho de cada columna.
+    Table { head: Vec<String>, rows: Vec<Vec<String>>, widths: Vec<f32> },
+}
+
+/// Los bloques y si se ha recortado algo.
+pub fn blocks(source: &str) -> (Vec<Block>, bool) {
+    let mut end = source.len().min(MAX_BYTES);
+    while !source.is_char_boundary(end) {
+        end -= 1;
+    }
+    let mut truncated = end < source.len();
+    let lines: Vec<&str> = source[..end].lines().collect();
+    let mut found = Vec::new();
+    let mut paragraph: Vec<&str> = Vec::new();
+    let mut n = 0;
+    while n < lines.len() {
+        // Una cita se lee como texto normal.
+        let line = lines[n].trim_start().trim_start_matches('>').trim();
+        let next = lines.get(n + 1).map(|l| l.trim()).unwrap_or_default();
+        n += 1;
+        if let Some(fence) = ["```", "~~~"].into_iter().find(|f| line.starts_with(f)) {
+            flush(&mut found, &mut paragraph);
+            let close = lines[n..].iter().position(|l| l.trim_start().starts_with(fence)).unwrap_or(lines.len() - n);
+            found.push(Block::Code(lines[n..n + close].join("\n")));
+            n += close + 1;
+        } else if let Some((level, title)) = heading(line) {
+            flush(&mut found, &mut paragraph);
+            found.push(Block::Heading(level, clean(title)));
+        } else if line.contains('|') && is_separator(next) {
+            flush(&mut found, &mut paragraph);
+            let head = cells(line);
+            let mut rows = Vec::new();
+            n += 1;
+            while let Some(row) = lines.get(n).filter(|l| l.contains('|')) {
+                rows.push(cells(row.trim()));
+                n += 1;
+            }
+            truncated |= rows.len() > MAX_ROWS;
+            rows.truncate(MAX_ROWS);
+            table(&mut found, head, rows);
+        } else if !paragraph.is_empty() && !line.is_empty() && (line.chars().all(|c| c == '=') || line.chars().all(|c| c == '-')) {
+            let title = paragraph.pop().unwrap_or_default();
+            flush(&mut found, &mut paragraph);
+            found.push(Block::Heading(if line.starts_with('=') { 1 } else { 2 }, clean(title)));
+        } else if line.is_empty() || is_rule(line) {
+            flush(&mut found, &mut paragraph);
+        } else {
+            // Con su sangría: es lo que anida las listas.
+            paragraph.push(if lines[n - 1].trim_start().starts_with('>') { line } else { lines[n - 1].trim_end() });
+        }
+    }
+    flush(&mut found, &mut paragraph);
+    truncated |= found.len() > MAX_BLOCKS;
+    found.truncate(MAX_BLOCKS);
+    (found, truncated)
+}
+
+fn flush(found: &mut Vec<Block>, paragraph: &mut Vec<&str>) {
+    let text = clean(&paragraph.join("\n"));
+    paragraph.clear();
+    if !text.is_empty() {
+        found.push(Block::Text(text));
+    }
+}
+
+fn heading(line: &str) -> Option<(u8, &str)> {
+    let level = line.bytes().take_while(|b| *b == b'#').count();
+    let title = line[level..].strip_prefix(' ')?;
+    (1..=6).contains(&level).then(|| (level as u8, title.trim().trim_end_matches('#').trim_end()))
+}
+
+fn is_rule(line: &str) -> bool {
+    let marks: String = line.chars().filter(|c| !c.is_whitespace()).collect();
+    marks.len() >= 3 && ['-', '*', '_'].iter().any(|m| marks.chars().all(|c| c == *m))
+}
+
+fn is_separator(line: &str) -> bool {
+    line.contains('-') && line.contains('|') && line.chars().all(|c| "|-: ".contains(c))
+}
+
+fn cells(line: &str) -> Vec<String> {
+    let line = line.strip_prefix('|').unwrap_or(line);
+    let line = if line.ends_with("\\|") { line } else { line.strip_suffix('|').unwrap_or(line) };
+    line.replace("\\|", "\u{1}").split('|').map(|c| clean(&c.replace('\u{1}', "|"))).collect()
+}
+
+fn table(found: &mut Vec<Block>, head: Vec<String>, mut rows: Vec<Vec<String>>) {
+    for row in &mut rows {
+        row.resize(head.len(), String::new());
+    }
+    if head.len() > MAX_COLUMNS {
+        for row in rows {
+            let lines: Vec<String> = head.iter().zip(row).map(|(h, v)| format!("- **{h}:** {v}")).collect();
+            found.push(Block::Text(lines.join("\n")));
+        }
+        return;
+    }
+    // Según lo más largo de cada columna, sin que ninguna desaparezca ni se coma las demás.
+    let weights: Vec<f32> = (0..head.len())
+        .map(|n| rows.iter().map(|r| &r[n]).chain([&head[n]]).map(|c| c.chars().count()).max().unwrap_or(0).clamp(4, 40) as f32)
+        .collect();
+    let (total, free) = (weights.iter().sum::<f32>(), 1.0 - MIN_WIDTH * head.len() as f32);
+    let widths = weights.iter().map(|w| MIN_WIDTH + free * w / total).collect();
+    found.push(Block::Table { head, rows, widths });
+}
+
+/// Sin HTML ni imágenes; lo que va entre comillas invertidas no se toca.
+fn clean(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        if c == '`' {
+            if let Some(close) = rest[1..].find('`') {
+                out.push_str(&rest[..close + 2]);
+                rest = &rest[close + 2..];
+                continue;
+            }
+        } else if rest.starts_with("<!--") {
+            rest = rest.find("-->").map_or("", |end| &rest[end + 3..]);
+            continue;
+        } else if c == '<' && rest[1..].starts_with(|c: char| c.is_ascii_alphabetic() || c == '/' || c == '!') {
+            if let Some(end) = rest.find('>') {
+                if rest.starts_with("<http") {
+                    out.push_str(&rest[..end + 1]);
+                }
+                rest = &rest[end + 1..];
+                continue;
+            }
+        } else if rest.starts_with("![") {
+            if let Some(after) = after_link(&rest[1..]) {
+                rest = after;
+                continue;
+            }
+        } else if rest.starts_with("[![") {
+            // Una insignia: una imagen que además es enlace.
+            if let Some(after) = after_link(&rest[2..]).and_then(|r| r.strip_prefix(']')).and_then(after_target) {
+                rest = after;
+                continue;
+            }
+        }
+        out.push(c);
+        rest = &rest[c.len_utf8()..];
+    }
+    out.lines().filter(|l| !l.trim().is_empty()).collect::<Vec<_>>().join("\n").trim().to_string()
+}
+
+/// Lo que queda tras `[texto](destino)`.
+fn after_link(text: &str) -> Option<&str> {
+    let close = text.strip_prefix('[')?.find(']')?;
+    after_target(&text[close + 2..])
+}
+
+fn after_target(text: &str) -> Option<&str> {
+    let text = text.strip_prefix('(')?;
+    Some(&text[text.find(')')? + 1..])
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn all(source: &str) -> Vec<Block> {
+        blocks(source).0
+    }
+
+    fn text(s: &str) -> Block {
+        Block::Text(s.into())
+    }
+
+    #[test]
+    fn titulos_parrafos_y_codigo() {
+        let got = all("# Uno #\nDos\n===\n\n- a\n- b\n\n```js\n# no | es\n\n<b>\n```\n> cita\n---\nfin");
+        assert_eq!(got, [Block::Heading(1, "Uno".into()), Block::Heading(1, "Dos".into()), text("- a\n- b"), Block::Code("# no | es\n\n<b>".into()), Block::Heading(2, "cita".into()), text("fin")]);
+    }
+
+    #[test]
+    fn codigo_sin_cerrar_llega_al_final() {
+        assert_eq!(all("~~~\n# a\n|b|\n|-|"), [Block::Code("# a\n|b|\n|-|".into())]);
+    }
+
+    #[test]
+    fn quita_html_e_imagenes() {
+        assert_eq!(all("[![badge](a.png)](https://x.y) ![logo](l.png)"), []);
+        assert_eq!(all("<!-- no\nse ve -->\n<p align=\"center\">x</p>\n<img\n  src=\"a\">"), [text("x")]);
+        assert_eq!(all("a < b y `<div>` en <https://a.b/c>"), [text("a < b y `<div>` en <https://a.b/c>")]);
+        assert_eq!(all("ver [aquí](https://a.b) ya"), [text("ver [aquí](https://a.b) ya")]);
+    }
+
+    #[test]
+    fn tabla_con_barra_escapada_y_celdas_de_menos() {
+        let got = all("| A | Descripción larga de la columna |\n|:--|---:|\n| x \\| y |\n| 1 | 2 | 3 |\n\nfin");
+        let Block::Table { head, rows, widths } = &got[0] else { panic!("{got:?}") };
+        assert_eq!(head, &["A", "Descripción larga de la columna"]);
+        assert_eq!(rows, &[vec!["x | y".to_string(), String::new()], vec!["1".to_string(), "2".to_string()]]);
+        assert!(widths[0] < widths[1] && widths[0] >= 0.08 && (widths.iter().sum::<f32>() - 1.0).abs() < 0.001);
+        assert_eq!(got[1], text("fin"));
+    }
+
+    #[test]
+    fn mas_de_6_columnas_son_fichas() {
+        let got = all("|a|b|c|d|e|f|g|\n|-|-|-|-|-|-|-|\n|1|2|3|4|5|6|7|");
+        assert_eq!(got, [text("- **a:** 1\n- **b:** 2\n- **c:** 3\n- **d:** 4\n- **e:** 5\n- **f:** 6\n- **g:** 7")]);
+    }
+
+    #[test]
+    fn recorta_a_100_kb_sin_partir_un_caracter() {
+        let (got, truncated) = blocks(&"ñ".repeat(60_000));
+        assert!(truncated && matches!(&got[0], Block::Text(t) if t.len() <= 100 * 1024));
+        let (got, truncated) = blocks(&"x\n\n".repeat(400));
+        assert!(truncated && got.len() == 300);
+        assert!(!blocks("x").1);
+    }
+}
