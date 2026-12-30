@@ -113,6 +113,10 @@ export component Ui inherits Window {
     public function focus-keys() { keys.focus(); }
 
     // Con la caja bloqueada el teclado lo lleva la ventana; al volver, otra vez el buscador.
+    // Al pasar de un formulario a su resultado, los campos desaparecen con el foco.
+    property <bool> in-form: Page.form;
+    changed in-form => { if (!self.in-form && Page.locked) { keys.focus(); } }
+
     property <bool> locked: Page.locked;
     changed locked => {
         // En un formulario el foco lo toma su primer campo.

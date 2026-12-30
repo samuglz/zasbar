@@ -61,7 +61,7 @@ pub fn blocks(source: &str) -> (Vec<Block>, bool) {
             flush(&mut found, &mut paragraph);
         } else {
             // Con su sangría: es lo que anida las listas.
-            paragraph.push(if lines[n - 1].trim_start().starts_with('>') { line } else { lines[n - 1].trim_end() });
+            paragraph.push(if lines[n - 1].trim_start().starts_with('>') { line } else { lines[n - 1] });
         }
     }
     flush(&mut found, &mut paragraph);
@@ -71,11 +71,35 @@ pub fn blocks(source: &str) -> (Vec<Block>, bool) {
 }
 
 fn flush(found: &mut Vec<Block>, paragraph: &mut Vec<&str>) {
-    let text = clean(&paragraph.join("\n"));
+    let text = clean(&join(paragraph));
     paragraph.clear();
     if !text.is_empty() {
         found.push(Block::Text(text));
     }
+}
+
+/// Un salto de línea suelto es un espacio; se conserva ante un elemento de lista y si la línea
+/// acaba en dos espacios o en `\`.
+fn join(lines: &[&str]) -> String {
+    let mut text = String::new();
+    let mut hard = false;
+    for line in lines {
+        let start = line.trim_start();
+        let number = start.trim_start_matches(|c: char| c.is_ascii_digit());
+        let item = ["- ", "* ", "+ "].iter().any(|m| start.starts_with(m)) || (number.len() < start.len() && number.starts_with(". "));
+        let body = if text.is_empty() || item || hard {
+            if !text.is_empty() {
+                text.push('\n');
+            }
+            line.trim_end()
+        } else {
+            text.push(' ');
+            line.trim()
+        };
+        hard = line.ends_with("  ") || body.ends_with('\\');
+        text.push_str(body.strip_suffix('\\').unwrap_or(body));
+    }
+    text
 }
 
 fn heading(line: &str) -> Option<(u8, &str)> {
@@ -185,6 +209,12 @@ mod tests {
     fn titulos_parrafos_y_codigo() {
         let got = all("# Uno #\nDos\n===\n\n- a\n- b\n\n```js\n# no | es\n\n<b>\n```\n> cita\n---\nfin");
         assert_eq!(got, [Block::Heading(1, "Uno".into()), Block::Heading(1, "Dos".into()), text("- a\n- b"), Block::Code("# no | es\n\n<b>".into()), Block::Heading(2, "cita".into()), text("fin")]);
+    }
+
+    #[test]
+    fn un_salto_suelto_es_un_espacio() {
+        let got = all("uno\ndos  \ntres\\\ncuatro\n\n- a\n  sigue\n- b\n12. c");
+        assert_eq!(got, [text("uno dos\ntres\ncuatro"), text("- a sigue\n- b\n12. c")]);
     }
 
     #[test]
