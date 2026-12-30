@@ -107,7 +107,35 @@ pub fn reveal(path: &Path) -> bool {
         .is_ok()
 }
 
-/// Una página del sistema, como `ms-settings:…`.
+/// Una página del sistema, como `ms-settings:…`, o una web.
 pub fn open_uri(uri: &str) -> bool {
+    // Explorer corta a partir de 260 caracteres (una dirección de inicio de sesión los pasa).
+    // Solo webs: con otra cosa, ShellExecute podría ejecutar un archivo.
+    if uri.len() >= 260 && (uri.starts_with("https://") || uri.starts_with("http://")) {
+        let url = HSTRING::from(uri);
+        let result = unsafe {
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            ShellExecuteW(None, w!("open"), &url, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL)
+        };
+        return result.0 as usize > 32;
+    }
     explorer().raw_arg(format!("\"{uri}\"")).spawn().is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufRead, BufReader, Write};
+
+    #[test]
+    #[ignore = "abre una pestaña en el navegador"]
+    fn una_direccion_larga_llega_entera() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let path = format!("/?a={}&fin=1", "x".repeat(400));
+        assert!(super::open_uri(&format!("http://{}{path}", listener.local_addr().unwrap())));
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut line = String::new();
+        BufReader::new(&stream).read_line(&mut line).unwrap();
+        let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK");
+        assert_eq!(line, format!("GET {path} HTTP/1.1\r\n"));
+    }
 }
