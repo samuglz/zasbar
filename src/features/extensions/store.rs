@@ -53,6 +53,25 @@ impl Store {
         entry.is_some_and(|e| e.get("preferences").and_then(Value::as_object).is_some_and(|p| !p.is_empty()) && moved(e, m))
     }
 
+    /// El commit de la tienda del que vino; una copia a mano no tiene.
+    pub fn installed_from(&self, id: &str) -> Option<String> {
+        let values = self.values.lock().unwrap();
+        values.get(id).and_then(|e| e["commit"].as_str()).map(Into::into)
+    }
+
+    pub fn set_installed_from(&self, id: &str, commit: &str) {
+        self.update(id, |entry| {
+            entry.insert("commit".into(), json!(commit));
+        });
+    }
+
+    /// Al desinstalar: aprobación y ajustes, contraseñas incluidas.
+    pub fn forget(&self, id: &str) {
+        let mut values = self.values.lock().unwrap();
+        values.remove(id);
+        self.save(&values);
+    }
+
     pub fn disable(&self, id: &str) {
         self.update(id, |entry| {
             entry.remove("network");
@@ -106,6 +125,10 @@ impl Store {
         if let Some(entry) = entry.as_object_mut() {
             change(entry);
         }
+        self.save(&values);
+    }
+
+    fn save(&self, values: &Map<String, Value>) {
         if let Some(file) = &self.file {
             write_data(file, &Value::Object(values.clone()).to_string());
         }
@@ -140,6 +163,20 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
     use crate::features::extensions::manifest;
+
+    #[test]
+    fn recuerda_de_donde_vino_y_lo_olvida_todo() {
+        let store = Store::open(None);
+        let m = super::super::manifest::parse("demo", r#"{"api":1,"title":"D","commands":[{"name":"c","title":"C"}],"preferences":[{"name":"t","title":"T"}]}"#).unwrap();
+        store.enable(&m);
+        store.set_preference(&m, "t", "x".into());
+        assert_eq!(store.installed_from("demo"), None);
+        store.set_installed_from("demo", "abc");
+        store.disable("demo");
+        assert_eq!(store.installed_from("demo").as_deref(), Some("abc"));
+        store.forget("demo");
+        assert_eq!((store.installed_from("demo"), store.preferences(&m).len(), store.enabled(&m)), (None, 0, false));
+    }
 
     #[test]
     fn guarda_cada_tipo_de_ajuste() {

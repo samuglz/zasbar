@@ -1,11 +1,13 @@
 //! Extensiones de terceros: JavaScript en un proceso aparte, con permisos declarados.
 
+pub mod catalog;
 pub mod check;
 pub mod engine;
 pub mod feature;
 pub mod fetch;
 pub mod fields;
 pub mod host;
+pub mod install;
 pub mod manifest;
 pub mod markdown;
 pub mod picture;

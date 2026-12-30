@@ -9,8 +9,8 @@ use crate::features::i18n;
 use serde_json::{json, Map, Value};
 use std::{fs, path::Path};
 
-const MAX_FILES: usize = 30;
-const MAX_TOTAL: u64 = 3 * 1024 * 1024;
+pub(super) const MAX_FILES: usize = 30;
+pub(super) const MAX_TOTAL: u64 = 3 * 1024 * 1024;
 const MAX_CODE: u64 = 2 * 1024 * 1024;
 const MAX_LINE: usize = 500;
 
