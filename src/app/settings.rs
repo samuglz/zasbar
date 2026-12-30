@@ -319,7 +319,10 @@ fn programs_notice(m: &Manifest) -> String {
 }
 
 fn domains(m: &Manifest) -> String {
-    if m.network.is_empty() {
+    if m.network.is_empty() && !m.programs.is_empty() {
+        // Lo que haga el programa no lo limita nadie: se dice solo del código.
+        tr("Its code will not connect to the internet.").into()
+    } else if m.network.is_empty() {
         tr("It will not connect to the internet.").into()
     } else {
         tr("It will be able to connect to {}").replace("{}", &m.network.join(", "))

@@ -134,7 +134,9 @@ impl Feature for Shop {
             let items: String = items.iter().map(|i| format!("- {i}\n")).collect();
             if items.is_empty() { items } else { format!("## {title}\n\n{items}\n") }
         };
-        let network = if listing.network.is_empty() {
+        let network = if listing.network.is_empty() && !listing.programs.is_empty() {
+            tr("Its code will not connect to the internet.").to_string()
+        } else if listing.network.is_empty() {
             tr("It will not connect to the internet.").to_string()
         } else {
             tr("It will be able to connect to {}").replace("{}", &listing.network.join(", "))

@@ -950,3 +950,6 @@ msgstr "Descargará y ejecutará:"
 
 msgid "Programs run with your permissions: the domain limit does not apply to them."
 msgstr "Los programas corren con tus permisos: el límite de dominios no se les aplica."
+
+msgid "Its code will not connect to the internet."
+msgstr "Su código no se conectará a internet."
