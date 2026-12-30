@@ -348,6 +348,7 @@ pub fn open(ui: &Ui, services: &Services) {
     load(ui, services);
     state.set_tab(0);
     state.set_renaming(-1);
+    state.set_extension(SharedString::default());
     state.set_open(true);
     super::center(ui);
 }

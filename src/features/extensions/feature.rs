@@ -12,9 +12,11 @@ use crate::{
     },
     platform::shell,
 };
-use std::sync::Mutex;
+use std::{borrow::Cow, sync::Mutex};
 
 const GLYPH: char = '\u{EA86}';
+/// Claves del menú, por posición; la primera es la de Enter.
+const KEYS: [&str; 7] = [actions::OPEN, "second", "third", "fourth", "fifth", "sixth", "seventh"];
 
 pub struct ExtensionFeature {
     /// El título del comando.
@@ -49,7 +51,7 @@ impl Feature for ExtensionFeature {
     }
 
     fn hints(&self) -> Vec<Hint> {
-        vec![(tr("Open or copy"), "↵"), (tr("Close"), "Esc")]
+        vec![(tr("Run"), "↵"), (tr("Close"), "Esc")]
     }
 
     fn closed(&self) {
@@ -72,10 +74,7 @@ impl Feature for ExtensionFeature {
     }
 
     fn run(&self, id: &str) -> Outcome {
-        match self.entry(id).and_then(|e| e.actions.into_iter().next()) {
-            Some(action) => perform(&action),
-            None => Outcome::Stay,
-        }
+        self.perform(id, 0)
     }
 
     fn actions(&self, id: &str) -> Vec<MenuAction> {
@@ -83,35 +82,43 @@ impl Feature for ExtensionFeature {
         entry
             .actions
             .iter()
+            .zip(KEYS)
             .enumerate()
-            .map(|(n, a)| {
-                let label = match a {
-                    Action::Open(_) => tr("Open in browser"),
-                    Action::Copy(_) => tr("Copy"),
-                };
-                // La primera es la de Enter.
-                if n == 0 {
-                    actions::open(label)
-                } else {
-                    action(0, "second", label, "")
+            .map(|(n, (a, key))| {
+                let entry = |label: Cow<'static, str>| action(0, key, label, if n == 0 { "↵" } else { "" });
+                match a {
+                    Action::Open(_) => entry(tr("Open in browser").into()),
+                    Action::Copy(_) => entry(tr("Copy").into()),
+                    Action::Run { title, confirm, danger, .. } => {
+                        MenuAction { confirm: confirm.clone().map(Cow::Owned), danger: *danger, ..entry(title.clone().into()) }
+                    }
                 }
             })
             .collect()
     }
 
     fn act(&self, id: &str, key: &str) -> Outcome {
-        match self.entry(id).and_then(|e| e.actions.into_iter().nth(1)) {
-            Some(action) if key == "second" => perform(&action),
-            _ => Outcome::Stay,
+        match KEYS.iter().position(|k| *k == key) {
+            Some(n) => self.perform(id, n),
+            None => Outcome::Stay,
         }
     }
 }
 
-fn perform(action: &Action) -> Outcome {
-    match action {
-        Action::Open(url) if shell::open_uri(url) => Outcome::Close,
-        Action::Open(_) => Outcome::Stay,
-        Action::Copy(text) => actions::copy(text),
+impl ExtensionFeature {
+    fn perform(&self, id: &str, n: usize) -> Outcome {
+        let Some(action) = self.entry(id).and_then(|e| e.actions.into_iter().nth(n)) else { return Outcome::Stay };
+        match action {
+            Action::Open(url) if shell::open_uri(&url) => Outcome::Close,
+            Action::Open(_) => Outcome::Stay,
+            Action::Copy(text) => actions::copy(&text),
+            Action::Run { id: action, .. } => {
+                let list = id.split_once(':').and_then(|(seq, _)| seq.parse().ok()).unwrap_or_default();
+                let query = self.asked.lock().unwrap().clone().unwrap_or_default();
+                self.session.act(&self.command, &query, list, action);
+                Outcome::Refresh { clear: false }
+            }
+        }
     }
 }
 

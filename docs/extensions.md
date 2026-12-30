@@ -38,7 +38,7 @@ and returns a list. It is called when the command opens (with `""`) and after th
 typing.
 
 ```js
-import { list, open, copy, preferences } from "zasbar";
+import { list, open, copy, action, preferences } from "zasbar";
 
 export async function searchRepos(query) {
   const res = await fetch(`https://api.github.com/search/repositories?q=${encodeURIComponent(query)}`);
@@ -58,11 +58,25 @@ export async function searchRepos(query) {
 | `list(items)` | Each item has a `title`, an optional `detail` and optional `actions` |
 | `open(url)` | Action: open an `http` or `https` page in the browser |
 | `copy(text)` | Action: copy text |
+| `action(title, fn, { confirm, danger })` | Action: run your code, see below |
 | `preferences` | The values the user typed, by name. Missing ones are `undefined` |
 | `fetch(url, { method, headers, body })` | Returns `status`, `ok`, `text()` and `json()` |
 
-Actions are data: Zasbar runs them only when the user picks them. Enter runs the first one.
-Each item can have one `open` and one `copy`.
+Actions run only when the user picks them. Enter runs the first one; the rest are in the actions
+menu (Ctrl+K or right click). Each item can have one `open`, one `copy` and up to five `action`.
+
+### Running code
+
+```js
+action("Close issue", async () => {
+  await fetch(issue.url, { method: "PATCH", headers, body: JSON.stringify({ state: "closed" }) });
+}, { confirm: "Close this issue?", danger: true })
+```
+
+When the function returns, Zasbar asks the command for its list again and the window stays open.
+`confirm` is a question shown before running; `danger` paints the button red. Use both for
+anything that cannot be undone. If the user closes the window while it runs, it still finishes,
+within the time limit. The function cannot open pages or copy text: use `open` and `copy`.
 
 `fetch` only reaches HTTPS on the domains in `network`, including every redirect. It does not
 keep cookies. You cannot set the `Host`, `Cookie` or `Content-Length` headers.

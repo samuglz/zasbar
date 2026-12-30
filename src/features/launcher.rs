@@ -200,7 +200,7 @@ impl Feature for Launcher {
         } else {
             list.push(action(3, "configure", tr("Configure"), "Ctrl Shift ,"));
         }
-        list.push(MenuAction { danger: true, confirm: Some(tr("Hide it from the results?")), ..action(4, "hide", tr("Hide from results"), "") });
+        list.push(MenuAction { danger: true, confirm: Some(tr("Hide it from the results?").into()), ..action(4, "hide", tr("Hide from results"), "") });
         if !command && file.is_none() {
             list.push(MenuAction { danger: true, ..action(4, "uninstall", tr("Uninstall…"), "") });
         }

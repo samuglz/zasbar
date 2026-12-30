@@ -381,7 +381,7 @@ fn fill_menu(ui: &Ui, query: &str) {
             let start = top;
             top += if line { 41.0 } else { 32.0 };
             let keys = a.keys.split(' ').filter(|k| !k.is_empty()).map(SharedString::from);
-            ActionRow { label: a.label.into(), keys: ModelRc::new(VecModel::from_iter(keys)), danger: a.danger, line, top: start }
+            ActionRow { label: a.label.as_ref().into(), keys: ModelRc::new(VecModel::from_iter(keys)), danger: a.danger, line, top: start }
         })
         .collect();
     let state = ui.global::<Actions>();
@@ -399,14 +399,14 @@ fn choose(ui: &Ui, key: &str) {
     let menu = view.menu.borrow();
     let id = menu.0.clone();
     let Some(action) = menu.1.iter().find(|a| a.key == key) else { return };
-    let (key, label, danger, confirm) = (action.key, action.label, action.danger, action.confirm);
+    let (key, label, danger, confirm) = (action.key, action.label.clone(), action.danger, action.confirm.clone());
     drop(menu);
     let Some(question) = confirm else { return perform(ui, &id, key) };
     *view.pending.borrow_mut() = Some((id, key));
     let dialog = ui.global::<Dialog>();
-    dialog.set_title(question.into());
+    dialog.set_title(question.as_ref().into());
     dialog.set_message(SharedString::default());
-    dialog.set_action(label.into());
+    dialog.set_action(label.as_ref().into());
     dialog.set_danger(danger);
     dialog.set_key("menu".into());
     dialog.set_close_window(false);
@@ -567,7 +567,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let weak = ui.as_weak();
     ui.on_launch(move |n| {
         let (Some(ui), Some(feature)) = (weak.upgrade(), current()) else { return };
-        if let Some(id) = selected_id(n) {
+        // Si lo que hace Enter pide confirmación, se pregunta como desde el menú.
+        if load_menu(&ui, n) && view().menu.borrow().1.first().is_some_and(|a| a.key == OPEN && a.confirm.is_some()) {
+            choose(&ui, OPEN);
+        } else if let Some(id) = selected_id(n) {
             apply(&ui, feature.run(&id));
         }
     });

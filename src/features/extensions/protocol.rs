@@ -10,6 +10,7 @@ const MAX_ENTRIES: usize = 50;
 const MAX_TEXT: usize = 200;
 const MAX_COPY: usize = 100_000;
 const MAX_URL: usize = 2000;
+const MAX_RUNS: usize = 5;
 
 /// Lo primero que recibe el proceso. Los dominios son los que aprobó el usuario, no los que
 /// ponga ahora el manifiesto.
@@ -24,6 +25,8 @@ pub struct Query {
     pub seq: u64,
     pub command: String,
     pub query: String,
+    /// Antes de buscar, ejecutar esta acción: la lista en la que estaba y su número.
+    pub act: Option<(u64, u32)>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -44,12 +47,17 @@ pub fn decode_init(line: &str) -> Option<Init> {
 }
 
 pub fn encode_query(query: &Query) -> String {
-    json!({"seq": query.seq, "command": query.command, "query": query.query}).to_string()
+    let act = query.act.map(|(list, id)| json!({"list": list, "id": id}));
+    json!({"seq": query.seq, "command": query.command, "query": query.query, "act": act}).to_string()
 }
 
 pub fn decode_query(line: &str) -> Option<Query> {
     let value: Value = serde_json::from_str(line).ok()?;
-    Some(Query { seq: value["seq"].as_u64()?, command: value["command"].as_str()?.into(), query: value["query"].as_str()?.into() })
+    let act = match &value["act"] {
+        Value::Null => None,
+        act => Some((act["list"].as_u64()?, act["id"].as_u64()?.try_into().ok()?)),
+    };
+    Some(Query { seq: value["seq"].as_u64()?, command: value["command"].as_str()?.into(), query: value["query"].as_str()?.into(), act })
 }
 
 pub fn encode_answer(answer: &Answer) -> String {
@@ -64,6 +72,9 @@ pub fn encode_answer(answer: &Answer) -> String {
                         .map(|a| match a {
                             Action::Open(url) => json!({"type": "open", "url": url}),
                             Action::Copy(text) => json!({"type": "copy", "text": text}),
+                            Action::Run { id, title, confirm, danger } => {
+                                json!({"type": "run", "id": id, "title": title, "confirm": confirm, "danger": danger})
+                            }
                         })
                         .collect();
                     json!({"title": e.title, "detail": e.detail, "actions": actions})
@@ -121,14 +132,27 @@ fn entry(value: &Value) -> Option<Entry> {
         let action = match action["type"].as_str() {
             Some("open") => action["url"].as_str().filter(|u| is_web(u)).map(|u| Action::Open(u.into())),
             Some("copy") => action["text"].as_str().map(|t| Action::Copy(cut(t, MAX_COPY))),
+            Some("run") => run_action(action),
             _ => None,
         };
-        // Una de cada tipo como mucho.
-        if let Some(action) = action.filter(|a| actions.iter().all(|b| std::mem::discriminant(a) != std::mem::discriminant(b))) {
+        // Una de abrir y una de copiar como mucho; de código, hasta MAX_RUNS.
+        if let Some(action) = action.filter(|a| {
+            let same = actions.iter().filter(|b| std::mem::discriminant(a) == std::mem::discriminant(*b)).count();
+            same < if matches!(a, Action::Run { .. }) { MAX_RUNS } else { 1 }
+        }) {
             actions.push(action);
         }
     }
     Some(Entry { title, detail, actions })
+}
+
+fn run_action(value: &Value) -> Option<Action> {
+    let title = cut(value["title"].as_str()?, MAX_TEXT);
+    if title.trim().is_empty() {
+        return None;
+    }
+    let confirm = value["confirm"].as_str().filter(|q| !q.trim().is_empty()).map(|q| cut(q, MAX_TEXT));
+    Some(Action::Run { id: value["id"].as_u64()?.try_into().ok()?, title, confirm, danger: value["danger"] == true })
 }
 
 fn cut(text: &str, max: usize) -> String {

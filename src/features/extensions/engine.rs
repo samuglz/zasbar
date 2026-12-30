@@ -23,6 +23,8 @@ const LIMIT: Duration = Duration::from_secs(20);
 pub enum Action {
     Open(String),
     Copy(String),
+    /// Código de la extensión; `id` es su número en la última lista.
+    Run { id: u32, title: String, confirm: Option<String>, danger: bool },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -53,6 +55,7 @@ pub struct Engine {
     // Lo guardado del motor va antes que él: se suelta primero.
     extension: Persistent<Object<'static>>,
     run: Persistent<Function<'static>>,
+    act: Persistent<Function<'static>>,
     context: Context,
     _runtime: Runtime,
     clock: Arc<Mutex<Clock>>,
@@ -102,9 +105,10 @@ impl Engine {
             let (extension, ready) = Module::declare(ctx.clone(), "extension", source)?.eval()?;
             ready.finish::<()>()?;
             let run: Function = api.get("run")?;
-            Ok::<_, rquickjs::Error>((Persistent::save(&ctx, extension.namespace()?), Persistent::save(&ctx, run)))
+            let act: Function = api.get("act")?;
+            Ok::<_, rquickjs::Error>((Persistent::save(&ctx, extension.namespace()?), Persistent::save(&ctx, run), Persistent::save(&ctx, act)))
         });
-        let (extension, run) = match loaded {
+        let (extension, run, act) = match loaded {
             Ok(loaded) => loaded,
             Err(e) if clock.lock().unwrap().expired => {
                 let _ = e;
@@ -112,24 +116,37 @@ impl Engine {
             }
             Err(e) => return Err(Failure::Script(context.with(|ctx| message(&ctx, e)))),
         };
-        Ok(Engine { extension, run, context, _runtime: runtime, clock, rejection, limit })
+        Ok(Engine { extension, run, act, context, _runtime: runtime, clock, rejection, limit })
     }
 
     pub fn search(&mut self, command: &str, query: &str) -> Result<Vec<Entry>, Failure> {
+        let json = self.call(|engine, ctx| {
+            let extension = engine.extension.clone().restore(ctx)?;
+            engine.run.clone().restore(ctx)?.call::<_, Promise>((extension, command, query))?.finish()
+        })?;
+        serde_json::from_str(&json)
+            .ok()
+            .and_then(|value| protocol::entries(&value))
+            .ok_or_else(|| Failure::Script("The command did not return a list".into()))
+    }
+
+    /// Ejecuta la acción con ese número de la última lista.
+    pub fn act(&mut self, id: u32) -> Result<(), Failure> {
+        self.call(|engine, ctx| engine.act.clone().restore(ctx)?.call::<_, Promise>((id,))?.finish())?;
+        Ok(())
+    }
+
+    /// Una llamada a la extensión, con su plazo, y su error ya clasificado.
+    fn call(&self, run: impl for<'js> FnOnce(&Self, &Ctx<'js>) -> rquickjs::Result<String>) -> Result<String, Failure> {
         *self.clock.lock().unwrap() = Clock { deadline: Some(Instant::now() + self.limit), expired: false };
         *self.rejection.borrow_mut() = None;
-        let json = self.context.with(|ctx| {
-            let call = || -> rquickjs::Result<String> {
-                let extension = self.extension.clone().restore(&ctx)?;
-                let run = self.run.clone().restore(&ctx)?;
-                run.call::<_, Promise>((extension, command, query))?.finish()
-            };
-            call().catch(&ctx).map_err(|e| match e {
+        let result = self.context.with(|ctx| {
+            run(self, &ctx).catch(&ctx).map_err(|e| match e {
                 CaughtError::Error(rquickjs::Error::WouldBlock) => "The command never finished".to_string(),
                 e => e.to_string(),
             })
         });
-        let json = json.map_err(|message| match self.rejection.borrow().as_ref() {
+        result.map_err(|message| match self.rejection.borrow().as_ref() {
             _ if self.clock.lock().unwrap().expired => Failure::Timeout,
             Some((refused, failure)) if message.contains(refused) => failure.clone(),
             _ => {
@@ -137,11 +154,7 @@ impl Engine {
                 // El aviso ya dice que es un error de la extensión.
                 Failure::Script(first.strip_prefix("Error: ").unwrap_or(first).chars().take(200).collect())
             }
-        })?;
-        serde_json::from_str(&json)
-            .ok()
-            .and_then(|value| protocol::entries(&value))
-            .ok_or_else(|| Failure::Script("The command did not return a list".into()))
+        })
     }
 }
 
@@ -222,6 +235,27 @@ mod tests {
     fn sin_acceso_al_sistema() {
         let got = run("export function c() { return list([{ title: [typeof process, typeof require, typeof std, typeof os, typeof __send].join() }]) }").unwrap();
         assert_eq!(got[0].title, "undefined,undefined,undefined,undefined,undefined");
+    }
+
+    #[test]
+    fn las_acciones_ejecutan_codigo() {
+        let mut engine = engine(r#"import { list, action } from "zasbar";
+            let closed = 0;
+            export function c() {
+                return list([{ title: "cerradas " + closed, actions: [
+                    action("Cerrar", async () => { await fetch("https://api.github.com/x", { method: "PATCH" }); closed++; }, { confirm: "¿Seguro?", danger: true }),
+                    action("Falla", () => fetch("https://example.com/"))] }]);
+            }"#)
+        .unwrap();
+        let got = engine.search("c", "").unwrap();
+        assert_eq!(got[0].actions[0], Action::Run { id: 0, title: "Cerrar".into(), confirm: Some("¿Seguro?".into()), danger: true });
+        assert_eq!(got[0].actions[1], Action::Run { id: 1, title: "Falla".into(), confirm: None, danger: false });
+        engine.act(0).unwrap();
+        assert_eq!(engine.search("c", "").unwrap()[0].title, "cerradas 1");
+        assert_eq!(engine.act(1), Err(Failure::Permission("example.com".into())));
+        assert!(engine.act(99).is_err());
+        let answer = Answer { seq: 1, result: Ok(got) };
+        assert_eq!(decode_answer(&encode_answer(&answer)), Some(answer));
     }
 
     #[test]

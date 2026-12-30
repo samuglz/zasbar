@@ -38,11 +38,16 @@ struct Shared {
     state: State,
     /// El proceso ya no está: se queda con el error.
     dead: bool,
+    /// Número de la acción que aún no ha contestado.
+    acting: Option<u64>,
 }
 
 impl Shared {
     /// Si la respuesta es de la última consulta.
     fn apply(&mut self, answer: Answer) -> bool {
+        if self.acting.is_some_and(|act| answer.seq >= act) {
+            self.acting = None;
+        }
         if answer.seq != self.last || self.dead {
             return false;
         }
@@ -87,24 +92,44 @@ impl Session {
     }
 
     pub fn ask(&self, command: &str, query: &str) {
+        self.send(command, query, None);
+    }
+
+    /// Ejecuta una acción de la lista `list` y vuelve a pedir la lista.
+    pub fn act(&self, command: &str, query: &str, list: u64, id: u32) {
+        self.send(command, query, Some((list, id)));
+    }
+
+    fn send(&self, command: &str, query: &str, act: Option<(u64, u32)>) {
         let seq = {
             let mut shared = self.shared.lock().unwrap();
             shared.last += 1;
             if !shared.dead {
                 shared.state = State::Loading;
                 shared.sent = None;
+                if act.is_some() {
+                    shared.acting = Some(shared.last);
+                }
             }
             shared.last
         };
-        let _ = self.queries.send(Query { seq, command: command.into(), query: query.into() });
+        let _ = self.queries.send(Query { seq, command: command.into(), query: query.into(), act });
     }
 
     pub fn state(&self) -> State {
         self.shared.lock().unwrap().state.clone()
     }
 
+    /// Cierra el proceso. Con una acción a medias no se mata: se le cierra la entrada y acaba solo.
     pub fn stop(&self) {
-        self.shared.lock().unwrap().dead = true;
+        let acting = {
+            let mut shared = self.shared.lock().unwrap();
+            shared.dead = true;
+            shared.acting.is_some()
+        };
+        if acting {
+            return;
+        }
         let mut child = self.child.lock().unwrap();
         let _ = child.kill();
         let _ = child.wait();
@@ -121,23 +146,33 @@ impl Drop for Session {
 fn write(mut input: ChildStdin, queries: mpsc::Receiver<Query>, shared: Arc<Mutex<Shared>>, child: Arc<Mutex<Child>>, changed: Changed) {
     let mut waiting: Option<Query> = None;
     loop {
-        if shared.lock().unwrap().dead {
-            return;
-        }
-        match queries.recv_timeout(PAUSE) {
-            Ok(query) => waiting = Some(query),
+        let ready = match queries.recv_timeout(PAUSE) {
+            // Una acción no espera: la ventana puede cerrarse enseguida.
+            Ok(query) if query.act.is_some() => {
+                waiting = None;
+                Some(query)
+            }
+            Ok(query) => {
+                waiting = Some(query);
+                None
+            }
             Err(RecvTimeoutError::Disconnected) => return,
             Err(RecvTimeoutError::Timeout) => {
-                if let Some(query) = waiting.take() {
-                    shared.lock().unwrap().sent = Some(Instant::now());
-                    if writeln!(input, "{}", encode_query(&query)).and_then(|_| input.flush()).is_err() {
-                        let died = shared.lock().unwrap().die(stopped());
-                        if died {
-                            changed();
-                        }
-                        return;
-                    }
+                // Al salir se suelta la entrada y el proceso termina.
+                if shared.lock().unwrap().dead {
+                    return;
                 }
+                waiting.take()
+            }
+        };
+        if let Some(query) = ready {
+            shared.lock().unwrap().sent = Some(Instant::now());
+            if writeln!(input, "{}", encode_query(&query)).and_then(|_| input.flush()).is_err() {
+                let died = shared.lock().unwrap().die(stopped());
+                if died {
+                    changed();
+                }
+                return;
             }
         }
         let late = shared.lock().unwrap().sent.is_some_and(|sent| sent.elapsed() > LIMIT);
@@ -189,5 +224,11 @@ mod tests {
         assert_eq!(shared.state, State::Loading);
         assert!(shared.apply(answer(2)));
         assert_eq!(shared.state, State::Ready(2, Vec::new()));
+        // Una acción pendiente lo sigue estando hasta que llega su respuesta o una posterior.
+        shared = Shared { last: 4, acting: Some(3), ..Shared::default() };
+        shared.apply(answer(2));
+        assert_eq!(shared.acting, Some(3));
+        shared.apply(answer(3));
+        assert_eq!(shared.acting, None);
     }
 }

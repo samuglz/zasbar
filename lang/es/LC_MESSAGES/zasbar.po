@@ -749,3 +749,9 @@ msgstr "¿Activar {}?"
 
 msgid "Turn on"
 msgstr "Activar"
+
+msgid "Run"
+msgstr "Ejecutar"
+
+msgid "Settings of {}"
+msgstr "Ajustes de {}"
