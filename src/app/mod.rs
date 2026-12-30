@@ -844,6 +844,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     extensions.on_change(Arc::new(move || {
         let _ = weak.upgrade_in_event_loop(|ui| {
             refresh(&ui);
+            let services = view().settings.borrow().clone();
+            if let Some(services) = services.filter(|_| ui.global::<SettingsState>().get_open()) {
+                settings::update_programs(&ui, &services);
+            }
             // La tienda acaba de instalar una: se pide permiso como desde Configuración.
             if let Some(id) = current().and_then(|f| f.approval()).filter(|_| ui.window().is_visible()) {
                 ask_approval(&ui, &id);

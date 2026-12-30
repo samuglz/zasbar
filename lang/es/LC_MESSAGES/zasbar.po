@@ -926,3 +926,27 @@ msgstr "Preparando la extensión…"
 
 msgid "Ready: press Enter"
 msgstr "Listo: pulsa Enter"
+
+msgid "Use the downloaded one"
+msgstr "Usar el descargado"
+
+msgid "Use my own .exe"
+msgstr "Usar mi .exe"
+
+msgid "Downloaded and checked"
+msgstr "Descargado y comprobado"
+
+msgid "Downloading…"
+msgstr "Descargando…"
+
+msgid "The download failed"
+msgstr "La descarga ha fallado"
+
+msgid "Not downloaded"
+msgstr "Sin descargar"
+
+msgid "It will download and run:"
+msgstr "Descargará y ejecutará:"
+
+msgid "Programs run with your permissions: the domain limit does not apply to them."
+msgstr "Los programas corren con tus permisos: el límite de dominios no se les aplica."
