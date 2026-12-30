@@ -140,6 +140,7 @@ fn card(dir: &Path, m: &Manifest, files: &[(String, u64)]) -> Value {
         ("author".into(), json!(m.author)),
         ("network".into(), json!(m.network)),
         ("passwords".into(), json!(passwords)),
+        ("oauth".into(), m.oauth.as_ref().map(|p| json!({"name": p.name, "hosts": p.hosts(), "clientId": p.app.as_ref().map(|a| &a.id), "scopes": p.scopes})).into()),
         ("programs".into(), m.programs.iter().map(|p| json!({"name": p.name, "url": p.url, "size": p.size})).collect()),
         ("icon".into(), json!(m.icon.as_ref().map(|i| json!({"light": i.light, "dark": i.dark})))),
         ("files".into(), json!(files.iter().map(|(path, size)| json!({"path": path, "size": size})).collect::<Vec<_>>())),
@@ -182,6 +183,17 @@ mod tests {
         let (report, ok) = run(&dir);
         assert!(ok, "{report}");
         assert_eq!(report["card"]["programs"], json!([{"name": "t", "url": "https://github.com/o/r/releases/download/v1/a.zip", "size": 7}]));
+        fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn la_ficha_dice_con_quien_inicia_sesion() {
+        let dir = good("sesion");
+        let oauth = r#""api":6,"oauth":{"name":"N","authorize":"https://a.com/a","token":"https://b.com/t","clientId":"id","clientSecret":"clave","scopes":["read"]}"#;
+        fs::write(dir.join("zasbar.json"), MANIFEST.replace(r#""api":3"#, oauth)).unwrap();
+        let (report, ok) = run(&dir);
+        assert!(ok, "{report}");
+        assert_eq!(report["card"]["oauth"], json!({"name": "N", "hosts": ["a.com", "b.com"], "clientId": "id", "scopes": ["read"]}));
         fs::remove_dir_all(dir.parent().unwrap()).unwrap();
     }
 

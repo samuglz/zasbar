@@ -1,7 +1,7 @@
 //! Lo que se ve al abrir un comando cuyos programas aún no están.
 
-use super::{Extensions, ProgramState};
-use crate::features::{i18n::tr, Feature, Hint, Item, Outcome};
+use super::{oauth, Extensions, ProgramState, SignState};
+use crate::features::{actions::MenuAction, i18n::tr, Feature, Hint, Item, Outcome};
 use std::sync::Arc;
 
 pub struct Waiting {
@@ -11,9 +11,34 @@ pub struct Waiting {
 }
 
 impl Waiting {
-    /// Qué decir del primero que falte; `None` si ya están todos.
+    fn extension(&self) -> &str {
+        self.id.strip_prefix(super::PREFIX).and_then(|id| id.split(':').next()).unwrap_or_default()
+    }
+
+    /// Qué falta; `None` si ya se puede abrir.
     fn status(&self) -> Option<String> {
-        let extension = self.id.strip_prefix(super::PREFIX)?.split(':').next()?;
+        self.programs().or_else(|| self.session())
+    }
+
+    fn session(&self) -> Option<String> {
+        let extension = self.extension();
+        let name = self.extensions.installed(extension)?.manifest.ok()?.oauth?.name;
+        let text = match self.extensions.sign_state(extension) {
+            SignState::Ready => return None,
+            SignState::NeedsApp => tr("{} needs your own app: set it in Settings → Extensions"),
+            SignState::SignedOut => tr("Press Enter to sign in to {}"),
+            SignState::SigningIn(Some((code, _))) => return Some(tr("Enter the code {code} to sign in to {} (copied)").replace("{code}", &code).replace("{}", &name)),
+            SignState::SigningIn(None) => tr("Waiting for you to sign in to {}…"),
+            SignState::Failed(oauth::Failed::Network) => tr("No connection to {}: press Enter to try again"),
+            SignState::Failed(oauth::Failed::Port) => tr("The port to sign in to {} is busy: press Enter to try again"),
+            SignState::Failed(_) => tr("Could not sign in to {}: press Enter to try again"),
+        };
+        Some(text.replace("{}", &name))
+    }
+
+    /// Qué decir del primer programa que falte.
+    fn programs(&self) -> Option<String> {
+        let extension = self.extension();
         let manifest = self.extensions.installed(extension)?.manifest.ok()?;
         manifest.programs.iter().find_map(|program| {
             let text = match self.extensions.program_state(extension, program) {
@@ -44,6 +69,26 @@ impl Feature for Waiting {
     }
 
     fn run(&self, _id: &str) -> Outcome {
-        self.extensions.open(&self.id).map_or(Outcome::Stay, Outcome::Switch)
+        let extension = self.extension();
+        if self.programs().is_none() && matches!(self.extensions.sign_state(extension), SignState::SignedOut | SignState::Failed(_)) {
+            self.extensions.sign_in(extension);
+            return Outcome::Refresh { clear: false };
+        }
+        // Abrirla reintenta las descargas que fallaran.
+        match self.extensions.open(&self.id) {
+            Some(next) if self.status().is_none() => Outcome::Switch(next),
+            _ => Outcome::Refresh { clear: false },
+        }
+    }
+
+    fn actions(&self, _id: &str) -> Vec<MenuAction> {
+        let signing = matches!(self.extensions.sign_state(self.extension()), SignState::SigningIn(_));
+        let cancel = MenuAction { key: "cancel-sign-in", label: tr("Cancel sign-in").into(), keys: "", danger: false, confirm: None, group: 0 };
+        signing.then_some(cancel).into_iter().collect()
+    }
+
+    fn act(&self, _id: &str, _key: &str) -> Outcome {
+        self.extensions.cancel_sign_in(self.extension());
+        Outcome::Refresh { clear: false }
     }
 }

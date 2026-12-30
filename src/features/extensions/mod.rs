@@ -10,12 +10,14 @@ pub mod host;
 pub mod install;
 pub mod manifest;
 pub mod memory;
+pub mod oauth;
 pub mod programs;
 pub mod markdown;
 pub mod picture;
 pub mod protocol;
 pub mod session;
 pub mod shop;
+pub mod signin;
 pub mod store;
 pub mod texts;
 pub mod waiting;
@@ -27,6 +29,8 @@ use crate::features::{data_file, i18n, write_data, Feature, PICTURE};
 use feature::ExtensionFeature;
 use manifest::{Found, Manifest};
 use programs::Program;
+use signin::{Browse, Flow, Http};
+pub use signin::SignState;
 use waiting::Waiting;
 use protocol::Init;
 use session::Session;
@@ -79,6 +83,10 @@ pub struct Extensions {
     downloads: Mutex<HashMap<(String, String), bool>>,
     /// Cómo se baja; las pruebas ponen otro.
     download: Download,
+    /// Inicios de sesión en marcha o fallidos, por extensión.
+    flows: Mutex<HashMap<String, Flow>>,
+    post: Http,
+    browse: Browse,
 }
 
 impl Extensions {
@@ -91,9 +99,13 @@ impl Extensions {
     }
 
     fn downloading_with(root: Option<PathBuf>, store: Store, download: Download) -> Arc<Self> {
+        Self::connected(root, store, download, Arc::new(signin::post), Arc::new(signin::browse))
+    }
+
+    fn connected(root: Option<PathBuf>, store: Store, download: Download, post: Http, browse: Browse) -> Arc<Self> {
         let cached = root.as_ref().and_then(|r| r.parent()).and_then(|data| std::fs::read_to_string(data.join("catalog.json")).ok());
         let catalog = Mutex::new(cached.and_then(|json| Catalog::parse(&json)));
-        let extensions = Arc::new(Self { root, found: Mutex::default(), store, changed: Mutex::default(), catalog, memory: Arc::default(), downloads: Mutex::default(), download });
+        let extensions = Arc::new(Self { root, found: Mutex::default(), store, changed: Mutex::default(), catalog, memory: Arc::default(), downloads: Mutex::default(), download, flows: Mutex::default(), post, browse });
         extensions.rescan();
         extensions
     }
@@ -193,6 +205,7 @@ impl Extensions {
     pub fn install(self: &Arc<Self>, listing: &Listing, fetch: &Fetch) -> Result<(), install::Failed> {
         let (Some(root), Some(staging)) = (&self.root, self.data("downloads")) else { return Err(install::Failed::Disk) };
         install::install(listing, root, &staging, &|path| fetch(path))?;
+        self.cancel_sign_in(&listing.id);
         self.store.set_installed_from(&listing.id, &listing.commit);
         self.memory.clear(&listing.id);
         self.rescan();
@@ -205,6 +218,7 @@ impl Extensions {
         let (Some(root), Some(staging)) = (&self.root, self.data("downloads")) else { return false };
         let removed = install::remove(id, root, &staging);
         if removed {
+            self.cancel_sign_in(id);
             self.store.forget(id);
             self.memory.clear(id);
             if let Some(dir) = self.programs_of(id) {
@@ -285,6 +299,7 @@ impl Extensions {
 
     /// La apaga y olvida lo que tenía en memoria.
     pub fn disable(&self, id: &str) {
+        self.cancel_sign_in(id);
         self.store.disable(id);
         self.memory.clear(id);
     }
@@ -305,10 +320,14 @@ impl Extensions {
                 }
             }
         }
+        let token = manifest.oauth.as_ref().and_then(|_| self.token(&manifest.id));
+        if manifest.oauth.is_some() && token.is_none() {
+            return Some(Arc::new(Waiting { extensions: self.clone(), id: id.into() }));
+        }
         let texts = self.found.lock().unwrap().iter().find(|f| f.id == manifest.id).and_then(|f| f.texts.get(i18n::code()).cloned()).unwrap_or_default();
         let language = i18n::code().to_string();
         let values = self.memory.values(&manifest.id, memory::now_ms());
-        let init = Init { network: manifest.network.clone(), preferences: self.store.preferences(&manifest), language, texts, memory: values, programs };
+        let init = Init { network: manifest.network.clone(), preferences: self.store.preferences(&manifest), language, texts, memory: values, programs, token };
         let changed = self.changed.lock().unwrap().clone().unwrap_or_else(|| Arc::new(|| {}));
         let network = init.network.clone();
         let (this, asked) = (self.clone(), manifest.clone());

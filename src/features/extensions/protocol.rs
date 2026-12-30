@@ -34,6 +34,8 @@ pub struct Init {
     pub memory: Values,
     /// Nombre de cada programa declarado → su ruta.
     pub programs: BTreeMap<String, String>,
+    /// El de acceso, si la extensión inicia sesión. El de renovación nunca sale de Zasbar.
+    pub token: Option<String>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -61,7 +63,7 @@ pub struct Answer {
 }
 
 pub fn encode_init(init: &Init) -> String {
-    json!({"network": init.network, "preferences": init.preferences, "language": init.language, "texts": init.texts, "memory": init.memory, "programs": init.programs}).to_string()
+    json!({"network": init.network, "preferences": init.preferences, "language": init.language, "texts": init.texts, "memory": init.memory, "programs": init.programs, "token": init.token}).to_string()
 }
 
 pub fn decode_init(line: &str) -> Option<Init> {
@@ -72,7 +74,8 @@ pub fn decode_init(line: &str) -> Option<Init> {
     let texts = serde_json::from_value(value["texts"].clone()).ok()?;
     let memory = serde_json::from_value(value["memory"].clone()).unwrap_or_default();
     let programs = serde_json::from_value(value["programs"].clone()).unwrap_or_default();
-    Some(Init { network, preferences, language, texts, memory, programs })
+    let token = value["token"].as_str().map(Into::into);
+    Some(Init { network, preferences, language, texts, memory, programs, token })
 }
 
 pub fn encode_query(query: &Query) -> String {
@@ -276,7 +279,7 @@ mod tests {
 
     #[test]
     fn el_arranque_va_y_vuelve() {
-        let init = Init { network: vec!["a.com".into()], preferences: Default::default(), language: "es".into(), texts: [("A".into(), "B".into())].into(), memory: [("k".into(), ("v".into(), 7))].into(), programs: [("p".into(), "c".into())].into() };
+        let init = Init { network: vec!["a.com".into()], preferences: Default::default(), language: "es".into(), texts: [("A".into(), "B".into())].into(), memory: [("k".into(), ("v".into(), 7))].into(), programs: [("p".into(), "c".into())].into(), token: Some("t".into()) };
         assert_eq!(decode_init(&encode_init(&init)), Some(init));
     }
 }

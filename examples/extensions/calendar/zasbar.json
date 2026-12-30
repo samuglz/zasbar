@@ -1,0 +1,16 @@
+{
+  "api": 6,
+  "icon": "icon.svg",
+  "title": "Google Calendar",
+  "description": "Your next events and their Meet links",
+  "version": "1.0.0",
+  "author": "Zasbar examples",
+  "commands": [{ "name": "events", "title": "Next events" }],
+  "network": ["www.googleapis.com"],
+  "oauth": {
+    "name": "Google",
+    "authorize": "https://accounts.google.com/o/oauth2/v2/auth",
+    "token": "https://oauth2.googleapis.com/token",
+    "scopes": ["https://www.googleapis.com/auth/calendar.events.readonly"]
+  }
+}

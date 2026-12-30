@@ -77,8 +77,9 @@ pub fn fetch(allowed: &[String], mut request: Request, send: &mut Transport) -> 
 }
 
 /// Dominio y ruta de una URL `https` sin usuario ni puerto.
-fn split(url: &str) -> Option<(String, String)> {
-    if url.chars().any(|c| c <= ' ' || c.is_control()) {
+pub(super) fn split(url: &str) -> Option<(String, String)> {
+    // Las comillas cerrarían las de la línea de órdenes al abrirla en el navegador.
+    if url.chars().any(|c| c <= ' ' || c == '"' || c.is_control()) {
         return None;
     }
     let scheme = url.get(..8)?;

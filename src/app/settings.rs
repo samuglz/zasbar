@@ -3,11 +3,11 @@
 use super::{
     hide_on_focus_loss, hwnd,
     hotkeys::Target,
-    form, picture, view, Dialog, ExtensionEntry, ExtensionPreference, ExtensionProgram, SettingsState, Shortcut, Theme, Tray, Ui, SavedEntry, WindowCommand, APP_NAME,
+    form, picture, view, Dialog, ExtensionEntry, ExtensionPreference, ExtensionProgram, ExtensionAccount, SettingsState, Shortcut, Theme, Tray, Ui, SavedEntry, WindowCommand, APP_NAME,
 };
 use crate::{
     features::{
-        clipboard::Clipboard, extensions::{self, fields::Kind, manifest::{Invalid, Manifest}, Extensions, ProgramState}, files::Files, i18n::{self, tr}, launcher::saved_id, layouts, settings::{pixels, Settings, Values, GRIDS}, tiler::{COMMANDS, GAPS}, system::Action, todo::Todo, usage::Usage, marks::Marks,
+        clipboard::Clipboard, extensions::{self, fields::Kind, manifest::{Invalid, Manifest}, Extensions, oauth::App, ProgramState, SignState}, files::Files, i18n::{self, tr}, launcher::saved_id, layouts, settings::{pixels, Settings, Values, GRIDS}, tiler::{COMMANDS, GAPS}, system::Action, todo::Todo, usage::Usage, marks::Marks,
     },
     platform::{appearance, autostart, dialog, keyboard::{self, Chord}, locale, shell},
 };
@@ -251,6 +251,7 @@ fn show_extensions(ui: &Ui, services: &Services) {
                 ExtensionEntry {
                     removed,
                     programs: program_rows(services, &m),
+                    account: account(services, &m),
                     update: services.extensions.update_for(&m.id).is_some(),
                     icon: m.icon.as_ref().map(|i| picture(ui, &extensions::picture(&found.dir, i))).unwrap_or_default(),
                     enabled: store.enabled(&m),
@@ -274,6 +275,36 @@ fn show_extensions(ui: &Ui, services: &Services) {
         })
         .collect();
     ui.global::<SettingsState>().set_extensions(ModelRc::new(VecModel::from(entries)));
+}
+
+fn account(services: &Services, m: &Manifest) -> ExtensionAccount {
+    let Some(provider) = &m.oauth else { return ExtensionAccount::default() };
+    let (status, action) = match services.extensions.sign_state(&m.id) {
+        SignState::Ready => (tr("Signed in").into(), tr("Sign out")),
+        SignState::NeedsApp => (tr("Set your own app first").into(), ""),
+        SignState::SignedOut => (tr("Not signed in").into(), tr("Sign in")),
+        SignState::SigningIn(Some((code, _))) => (tr("Enter the code {code} on the page that opened").replace("{code}", &code), tr("Cancel")),
+        SignState::SigningIn(None) => (tr("Waiting for the browser…").into(), tr("Cancel")),
+        SignState::Failed(_) => (tr("The sign-in failed").into(), tr("Sign in")),
+    };
+    // Sin activar no hay sesión que iniciar.
+    let action = if services.extensions.store().enabled(m) { action } else { "" };
+    let own = services.extensions.store().own_app(m);
+    ExtensionAccount {
+        name: provider.name.as_str().into(),
+        status: status.into(),
+        action: action.into(),
+        has_secret: own.as_ref().is_some_and(|a| a.secret.is_some()),
+        custom: own.is_some(),
+        client_id: own.map(|a| a.id.into()).unwrap_or_default(),
+    }
+}
+
+/// Qué cuenta usará y con qué permisos.
+fn sign_in_notice(m: &Manifest) -> String {
+    let Some(p) = &m.oauth else { return String::new() };
+    let scopes: String = p.scopes.iter().map(|s| format!("\n{s}")).collect();
+    format!("{} ({}){scopes}\n\n", tr("It will sign in to {}").replace("{}", &p.name), p.hosts().join(", "))
 }
 
 fn program_rows(services: &Services, m: &Manifest) -> ModelRc<ExtensionProgram> {
@@ -301,9 +332,10 @@ pub fn update_programs(ui: &Ui, services: &Services) {
     let entries = ui.global::<SettingsState>().get_extensions();
     for n in 0..entries.row_count() {
         let Some(mut entry) = entries.row_data(n) else { continue };
-        let found = manifest_of(services, &entry.id).filter(|m| !m.programs.is_empty());
+        let found = manifest_of(services, &entry.id).filter(|m| !m.programs.is_empty() || m.oauth.is_some());
         if let Some(manifest) = found {
             entry.programs = program_rows(services, &manifest);
+            entry.account = account(services, &manifest);
             entries.set_row_data(n, entry);
         }
     }
@@ -343,7 +375,11 @@ pub fn ask_approval(ui: &Ui, services: &Services, id: &str) {
     // Los programas delante: una lista larga de dominios no los esconde.
     let mut message = format!("{}{}", programs_notice(&manifest), domains(&manifest));
     if forgets {
-        message = format!("{message}\n\n{}", tr("It asks for new domains: its saved settings will be erased."));
+        message = format!("{message}\n\n{}", tr("It asks for something new: its saved settings and session will be erased."));
+    }
+    // Al final: la lista de permisos puede ser larga y no debe esconder lo demás.
+    if manifest.oauth.is_some() {
+        message = format!("{message}\n\n{}", sign_in_notice(&manifest).trim_end());
     }
     dialog.set_message(message.into());
     dialog.set_action(tr("Turn on").into());
@@ -656,6 +692,30 @@ pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
                 hide_on_focus_loss(&ui);
             });
         });
+    });
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    state.on_account_action(move |id| {
+        let Some(ui) = weak.upgrade() else { return };
+        match s.extensions.sign_state(&id) {
+            SignState::Ready => s.extensions.sign_out(&id),
+            SignState::SigningIn(_) => s.extensions.cancel_sign_in(&id),
+            _ => s.extensions.sign_in(&id),
+        }
+        update_programs(&ui, &s);
+    });
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    state.on_save_app(move |id, client, secret| {
+        let Some(ui) = weak.upgrade() else { return };
+        let (client, secret) = (client.trim(), secret.trim());
+        let saved = manifest_of(&s, &id).and_then(|m| s.extensions.store().own_app(&m));
+        // La clave no vuelve a la interfaz: en blanco, se conserva la del mismo ID.
+        let kept = saved.filter(|a| a.id == client).and_then(|a| a.secret);
+        let secret = (!secret.is_empty()).then(|| secret.to_string()).or(kept);
+        let app = (!client.is_empty()).then(|| App { id: client.into(), secret });
+        s.extensions.set_own_app(&id, app.as_ref());
+        update_programs(&ui, &s);
     });
 
     // Las retiradas ya no salen en la tienda: se quitan desde aquí.
