@@ -1,8 +1,9 @@
 //! La lista de un comando de extensión.
 
+use serde_json::{Map, Value};
 use super::{
     engine::{Action, Body, Entry, Failure, View},
-    markdown,
+    fields, markdown,
     protocol,
     session::{Session, Snapshot},
 };
@@ -68,7 +69,10 @@ fn page_of(mut now: Snapshot, command: &str) -> Option<Page> {
             let status = if status.is_empty() && truncated { tr("The text was too long and has been cut").into() } else { status };
             Content::Detail { blocks, status, failed: now.error.is_some() }
         }
-        Body::Form { .. } => return None,
+        Body::Form { fields, submit } => {
+            let submit = if submit.is_empty() { tr("Submit").into() } else { submit };
+            Content::Form { fields, submit, busy: now.busy, status, failed: now.error.is_some() }
+        }
     };
     let title = if top.title.is_empty() { command.to_string() } else { top.title };
     Some(Page { id: format!("{}:0", top.id), key: top.id, title, content })
@@ -96,6 +100,13 @@ impl Feature for ExtensionFeature {
 
     fn back(&self) -> bool {
         self.session.back()
+    }
+
+    fn submit(&self, values: Map<String, Value>) -> Outcome {
+        if let Some(View { id, body: Body::Form { fields, .. }, .. }) = self.session.snapshot().stack.pop() {
+            self.session.submit(&self.command, id, fields::filled(&fields, &values));
+        }
+        Outcome::Stay
     }
 
     fn link(&self, url: &str) -> Link {
@@ -246,5 +257,7 @@ mod tests {
         let entry = entry_of(snapshot(vec![list(), detail()]), "2:0").unwrap();
         assert_eq!(entry.actions, [Action::Copy("x".into())]);
         assert!(entry_of(snapshot(vec![detail()]), "9:0").is_none());
+        let form = page_of(snapshot(vec![Body::Form { fields: Vec::new(), submit: "Crear".into() }]), "T").unwrap();
+        assert!(matches!(form.content, Content::Form { submit, busy: false, .. } if submit == "Crear"));
     }
 }

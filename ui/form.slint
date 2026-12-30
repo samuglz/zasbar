@@ -1,0 +1,56 @@
+import { Theme } from "theme.slint";
+import { Button } from "controls.slint";
+import { FieldInput } from "fields.slint";
+import { Page } from "detail.slint";
+
+export component FormPage inherits Rectangle {
+    FocusScope {
+        // Antes que los campos: un texto largo se quedaría con el Enter.
+        capture-key-pressed(e) => {
+            if (e.text == Key.Return && e.modifiers.control) {
+                if (!Page.busy) { Page.submit(); }
+                return accept;
+            }
+            reject
+        }
+        list := Flickable {
+            content-height: max(self.height, box.preferred-height);
+            property <int> shown: Page.key;
+            changed shown => { self.content-y = 0px; }
+            box := VerticalLayout {
+                padding: 16px;
+                spacing: 14px;
+                alignment: start;
+                if Page.status != "": Text {
+                    text: Page.status;
+                    color: Page.failed ? Theme.danger-text : Theme.muted;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+                for field[i] in Page.fields: row := FieldInput {
+                    field: field;
+                    locked: Page.busy;
+                    first: i == 0;
+                    focused => {
+                        if (self.y < -list.content-y) { list.content-y = -self.y; }
+                        if (self.y + self.height > list.height - list.content-y) { list.content-y = min(0px, list.height - self.y - self.height - 8px); }
+                    }
+                    typed(text) => { Page.typed(i, text); }
+                    switched => { Page.switched(i); }
+                    chosen(n) => { Page.chosen(i, n); }
+                    checked(n) => { Page.checked(i, n); }
+                    calendar(days, months) => { Page.calendar(i, days, months); }
+                    day-picked(day) => { Page.day-picked(i, day); }
+                    cleared => { Page.cleared(i); }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Button {
+                        text: Page.busy ? @tr("Sending…") : Page.enter;
+                        clicked => { if (!Page.busy) { Page.submit(); } }
+                    }
+                }
+            }
+        }
+    }
+}

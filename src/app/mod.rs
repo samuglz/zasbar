@@ -19,6 +19,7 @@ use std::{
     time::Duration,
 };
 
+mod form;
 mod hotkeys;
 mod settings;
 mod tiler;
@@ -35,6 +36,7 @@ struct View {
     launching: slint::Timer,
     /// Huecos sin ventana todavía y ventanas que ya tienen sitio.
     waiting: RefCell<(Vec<Spot>, Vec<isize>)>,
+    form: RefCell<Option<form::Form>>,
     /// El enlace de un detalle que espera a que se confirme.
     link: RefCell<String>,
     /// El menú abierto: sobre qué resultado, sus acciones y cuáles quedan tras filtrar.
@@ -186,13 +188,31 @@ fn show_page(ui: &Ui, feature: &dyn Feature) {
     let Some(page) = feature.page() else {
         state.set_locked(false);
         state.set_detail(false);
+        state.set_form(false);
+        form::drop_it();
         return;
     };
     state.set_title(page.title.into());
     state.set_key(page.key as i32);
     match page.content {
-        Content::List => state.set_detail(false),
+        Content::List => {
+            state.set_detail(false);
+            state.set_form(false);
+            form::drop_it();
+        }
+        Content::Form { fields, submit, busy, status, failed } => {
+            form::show(ui, page.key, fields, busy);
+            state.set_enter(submit.into());
+            state.set_status(status.into());
+            state.set_failed(failed);
+            state.set_detail(false);
+            state.set_form(true);
+        }
         Content::Detail { blocks, status, failed } => {
+            form::drop_it();
+            state.set_form(false);
+            let enter = feature.actions(&page.id).first().map(|a| a.label.to_string()).unwrap_or_default();
+            state.set_enter(enter.into());
             let blocks: Vec<Block> = blocks.into_iter().map(block).collect();
             state.set_blocks(ModelRc::new(VecModel::from(blocks)));
             state.set_status(status.into());
@@ -399,6 +419,16 @@ fn apply(ui: &Ui, outcome: Outcome) {
     }
 }
 
+/// Vuelve a la vista anterior de la extensión, o cierra si es la primera.
+fn go_back(ui: &Ui) {
+    form::drop_it();
+    if current().is_some_and(|f| f.back()) {
+        refresh(ui);
+    } else {
+        hide(ui);
+    }
+}
+
 fn open_link(ui: &Ui, url: &str) {
     if shell::open_uri(url) {
         hide(ui);
@@ -492,6 +522,7 @@ fn end_recording(ui: &Ui) {
 }
 
 fn hide(ui: &Ui) {
+    form::drop_it();
     end_recording(ui);
     ui.global::<Actions>().set_open(false);
     ui.global::<Dialog>().set_open(false);
@@ -515,6 +546,14 @@ fn show(ui: &Ui, feature: Arc<dyn Feature>) {
     ui.global::<Dialog>().set_open(false);
     ui.global::<Tiler>().set_open(false);
     follow_theme(ui);
+    // Con un formulario a medias se vuelve a él tal como estaba.
+    if form::keep() && ui.show().is_ok() {
+        if let Some(handle) = hwnd(ui) {
+            window::present(handle);
+        }
+        return hide_on_focus_loss(ui);
+    }
+    form::drop_it();
     if !window::we_have_focus() {
         view().previous.set(window::foreground());
     }
@@ -588,7 +627,7 @@ fn hide_on_focus_loss(ui: &Ui) {
                     release_stale_modifiers(&ui);
                 }
             }
-        } else if had.get() {
+        } else if had.get() && !form::keep() {
             // La bienvenida no se esconde al hacer clic fuera.
             if let Some(ui) = weak.upgrade().filter(|ui| !ui.global::<SettingsState>().get_welcome()) {
                 hide(&ui);
@@ -654,11 +693,38 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     let weak = ui.as_weak();
     ui.global::<Page>().on_back(move || {
-        let (Some(ui), Some(feature)) = (weak.upgrade(), current()) else { return };
-        if feature.back() {
-            refresh(&ui);
+        let Some(ui) = weak.upgrade() else { return };
+        if form::dirty() {
+            let dialog = ui.global::<Dialog>();
+            dialog.invoke_ask(tr("Discard what you wrote?").into(), SharedString::default(), tr("Discard").into(), true, "discard".into());
+            ui.invoke_focus_keys();
         } else {
-            hide(&ui);
+            go_back(&ui);
+        }
+    });
+
+    let page = ui.global::<Page>();
+    page.on_typed(|n, text| form::edit(n, form::Edit::Text(text.into())));
+    page.on_switched(|n| form::edit(n, form::Edit::Switch));
+    page.on_chosen(|n, i| form::edit(n, form::Edit::Choose(i as usize)));
+    page.on_checked(|n, i| form::edit(n, form::Edit::Check(i as usize)));
+    page.on_calendar(|n, days, months| form::edit(n, form::Edit::Move(days, months)));
+    page.on_day_picked(|n, day| form::edit(n, form::Edit::Day(day as u32)));
+    page.on_cleared(|n| form::edit(n, form::Edit::Clear));
+
+    let weak = ui.as_weak();
+    ui.global::<Page>().on_submit(move || {
+        let (Some(ui), Some(feature)) = (weak.upgrade(), current()) else { return };
+        match form::values() {
+            Some(values) => {
+                apply(&ui, feature.submit(values));
+                refresh(&ui);
+            }
+            None => {
+                let page = ui.global::<Page>();
+                page.set_status(tr("Fill in the required fields").into());
+                page.set_failed(true);
+            }
         }
     });
 
@@ -845,6 +911,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
                 perform(&ui, &id, key);
             }
             return;
+        }
+        if name == "discard" {
+            return go_back(&ui);
         }
         if name == "link" {
             let url = view().link.take();

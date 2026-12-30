@@ -3,6 +3,7 @@ import { SearchBox } from "search_box.slint";
 import { ResultRow, Row } from "result_row.slint";
 import { CalcCard } from "calc_card.slint";
 import { DetailPage, Page } from "detail.slint";
+import { FormPage } from "form.slint";
 import { SettingsPage, SettingsState, WindowCommand, SavedEntry } from "settings.slint";
 import { EmojiGrid, GridLine } from "emoji_grid.slint";
 import { WelcomePage } from "welcome.slint";
@@ -100,7 +101,7 @@ export component Ui inherits Window {
 
     property <bool> menu-open: Actions.open;
     changed menu-open => {
-        if (!self.menu-open && !SettingsState.open) { if (Page.locked) { keys.focus(); } else { search.focus-input(); } }
+        if (!self.menu-open && !SettingsState.open) { if (Page.locked) { if (!Page.form) { keys.focus(); } } else { search.focus-input(); } }
     }
 
     // Al volver de la configuración, el cursor regresa al buscador.
@@ -114,7 +115,8 @@ export component Ui inherits Window {
     // Con la caja bloqueada el teclado lo lleva la ventana; al volver, otra vez el buscador.
     property <bool> locked: Page.locked;
     changed locked => {
-        if (self.locked) { keys.focus(); } else if (!SettingsState.open) { search.focus-input(); }
+        // En un formulario el foco lo toma su primer campo.
+        if (self.locked) { if (!Page.form) { keys.focus(); } } else if (!SettingsState.open) { search.focus-input(); }
     }
 
     // Al pulsar Empezar, el teclado pasa al buscador.
@@ -298,9 +300,12 @@ export component Ui inherits Window {
                 visible: Page.detail;
                 height: Page.detail ? root.body-height : 0px;
             }
+            if Page.form: FormPage {
+                height: root.body-height;
+            }
             list := Flickable {
-                visible: !root.grid && !root.collapsed && !Page.detail;
-                height: root.grid || root.collapsed || Page.detail ? 0px : root.body-height;
+                visible: !root.grid && !root.collapsed && !Page.detail && !Page.form;
+                height: root.grid || root.collapsed || Page.detail || Page.form ? 0px : root.body-height;
                 content-height: max(self.height, rows-box.preferred-height);
                 rows-box := VerticalLayout {
                     padding: Theme.gap;
@@ -379,11 +384,13 @@ export component Ui inherits Window {
                 }
                 KeyHints {
                     highlight-first: true;
-                    hints: !root.grid && root.selected < root.rows.length && root.rows[root.selected].expression != ""
+                    hints: Page.form ? [{ label: Page.enter, keys: ["Ctrl", "↵"] }, { label: @tr("Back"), keys: ["Esc"] }]
+                        : Page.detail ? (Page.enter == "" ? [{ label: @tr("Back"), keys: ["Esc"] }] : [{ label: Page.enter, keys: ["↵"] }, { label: @tr("Back"), keys: ["Esc"] }])
+                        : !root.grid && root.selected < root.rows.length && root.rows[root.selected].expression != ""
                         ? [{ label: @tr("Copy result"), keys: ["↵"] }, { label: @tr("Close"), keys: ["Esc"] }]
                         : root.hints;
                 }
-                if root.grid || root.rows.length > 0 || Page.detail: HorizontalLayout {
+                if !Page.form && (root.grid || root.rows.length > 0 || Page.detail): HorizontalLayout {
                     padding-left: 10px;
                     spacing: 10px;
                     // Sin esto se queda con el hueco sobrante y aparta los recordatorios del borde.

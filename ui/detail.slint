@@ -1,4 +1,5 @@
 import { Theme } from "theme.slint";
+import { FormField } from "fields.slint";
 
 export struct DetailCell {
     text: styled-text,
@@ -25,6 +26,19 @@ export global Page {
     // La caja enseña el título y no se escribe en ella; Esc vuelve atrás.
     in-out property <bool> locked;
     in-out property <bool> detail;
+    in-out property <bool> form;
+    in property <[FormField]> fields;
+    in property <bool> busy;
+    // Lo que hace Enter en un detalle, o el botón de un formulario.
+    in property <string> enter;
+    callback submit();
+    callback typed(int, string);
+    callback switched(int);
+    callback chosen(int, int);
+    callback checked(int, int);
+    callback calendar(int, int, int);
+    callback day-picked(int, int);
+    callback cleared(int);
     // Cambia con cada vista, para volver arriba.
     in property <int> key;
     in property <string> title;

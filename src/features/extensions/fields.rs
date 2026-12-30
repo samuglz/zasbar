@@ -2,7 +2,7 @@
 //! todo, tanto la declaración como cada valor.
 
 use super::manifest::name;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 const MAX_TEXT: usize = 200;
 const MAX_VALUE: usize = 10_000;
@@ -90,6 +90,43 @@ pub fn clean(kind: &Kind, value: &Value) -> Value {
     if fits { value.clone() } else { Value::Null }
 }
 
+/// Los nombres de los campos obligatorios sin rellenar.
+pub fn missing(fields: &[Field], values: &Map<String, Value>) -> Vec<String> {
+    let empty = |field: &Field| {
+        let value = values.get(&field.name).map_or(Value::Null, |v| clean(&field.kind, v));
+        match field.kind {
+            Kind::Toggle => value != true,
+            _ => value.is_null() || value.as_str().is_some_and(|v| v.trim().is_empty()),
+        }
+    };
+    fields.iter().filter(|f| f.required && empty(f)).map(|f| f.name.clone()).collect()
+}
+
+/// Lo que se manda: solo los campos del formulario que tienen algo.
+pub fn filled(fields: &[Field], values: &Map<String, Value>) -> Map<String, Value> {
+    fields
+        .iter()
+        .filter_map(|f| Some((f.name.clone(), clean(&f.kind, values.get(&f.name)?))))
+        .filter(|(_, value)| !value.is_null())
+        .collect()
+}
+
+/// Mueve una fecha tantos meses y días.
+pub fn shift((year, month_, day): (i32, u32, u32), days: i32, months: i32) -> (i32, u32, u32) {
+    let total = year * 12 + month_ as i32 - 1 + months;
+    let (mut y, mut m) = (total.div_euclid(12), total.rem_euclid(12) as u32 + 1);
+    let mut d = day.min(month(y, m).1) as i32 + days;
+    while d < 1 {
+        (y, m) = if m == 1 { (y - 1, 12) } else { (y, m - 1) };
+        d += month(y, m).1 as i32;
+    }
+    while d > month(y, m).1 as i32 {
+        d -= month(y, m).1 as i32;
+        (y, m) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
+    }
+    (y, m, d as u32)
+}
+
 /// Huecos antes del día 1 (la semana empieza en lunes) y cuántos días tiene el mes.
 pub fn month(year: i32, month: u32) -> (u32, u32) {
     let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
@@ -167,6 +204,42 @@ mod tests {
             assert_eq!(clean(&Kind::Date, &json!(bad)), Value::Null, "{bad}");
         }
         assert_eq!(clean(&Kind::Date, &json!("2028-02-29")), json!("2028-02-29"));
+    }
+
+    fn form() -> Vec<Field> {
+        [
+            json!({"name": "t", "title": "T", "required": true}),
+            json!({"type": "toggle", "name": "b", "title": "B", "required": true}),
+            json!({"type": "multiselect", "name": "m", "title": "M", "options": ["a"], "required": true}),
+            json!({"name": "o", "title": "O"}),
+        ]
+        .iter()
+        .map(|j| parse(j).unwrap())
+        .collect()
+    }
+
+    fn map(json: Value) -> Map<String, Value> {
+        json.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn obligatorio_vacio_no_se_envia() {
+        assert_eq!(missing(&form(), &map(json!({"t": "  ", "b": false, "m": []}))), ["t", "b", "m"]);
+        assert!(missing(&form(), &map(json!({"t": "x", "b": true, "m": ["a"]}))).is_empty());
+    }
+
+    #[test]
+    fn los_valores_vacios_no_viajan() {
+        let sent = filled(&form(), &map(json!({"t": "x", "o": "", "m": [], "otro": 1})));
+        assert_eq!(Value::Object(sent), json!({"t": "x"}));
+    }
+
+    #[test]
+    fn mueve_fechas_entre_meses_y_anos() {
+        assert_eq!(shift((2026, 12, 31), 1, 0), (2027, 1, 1));
+        assert_eq!(shift((2028, 3, 1), -1, 0), (2028, 2, 29));
+        assert_eq!(shift((2026, 1, 31), 0, 1), (2026, 2, 28));
+        assert_eq!(shift((2026, 1, 15), -7, -1), (2025, 12, 8));
     }
 
     #[test]

@@ -177,6 +177,7 @@ pub enum Content {
     /// Una lista abierta desde otra: las filas de siempre, sin buscar en ella.
     List,
     Detail { blocks: Vec<extensions::markdown::Block>, status: String, failed: bool },
+    Form { fields: Vec<extensions::fields::Field>, submit: String, busy: bool, status: String, failed: bool },
 }
 
 /// Qué hacer con un enlace de un detalle.
@@ -231,6 +232,10 @@ pub trait Feature: Send + Sync {
     /// Vuelve a la vista anterior; `false` si no hay.
     fn back(&self) -> bool {
         false
+    }
+    /// Envía el formulario que se está viendo.
+    fn submit(&self, _values: serde_json::Map<String, serde_json::Value>) -> Outcome {
+        Outcome::Stay
     }
     fn link(&self, _url: &str) -> Link {
         Link::Ignore
