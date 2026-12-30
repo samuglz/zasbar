@@ -17,7 +17,7 @@ const MAX_RUNS: usize = 5;
 #[derive(Debug, PartialEq)]
 pub struct Init {
     pub network: Vec<String>,
-    pub preferences: BTreeMap<String, String>,
+    pub preferences: BTreeMap<String, Value>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -42,7 +42,7 @@ pub fn encode_init(init: &Init) -> String {
 pub fn decode_init(line: &str) -> Option<Init> {
     let value: Value = serde_json::from_str(line).ok()?;
     let network = value["network"].as_array()?.iter().map(|d| d.as_str().map(Into::into)).collect::<Option<_>>()?;
-    let preferences = value["preferences"].as_object()?.iter().map(|(k, v)| Some((k.clone(), v.as_str()?.to_string()))).collect::<Option<_>>()?;
+    let preferences = value["preferences"].as_object()?.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
     Some(Init { network, preferences })
 }
 

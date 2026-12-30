@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     features::{
-        clipboard::Clipboard, extensions::{manifest::{Invalid, Manifest}, Extensions}, files::Files, i18n::{self, tr}, launcher::saved_id, layouts, settings::{pixels, Settings, Values, GRIDS}, tiler::{COMMANDS, GAPS}, system::Action, todo::Todo, usage::Usage, marks::Marks,
+        clipboard::Clipboard, extensions::{fields::Kind, manifest::{Invalid, Manifest}, Extensions}, files::Files, i18n::{self, tr}, launcher::saved_id, layouts, settings::{pixels, Settings, Values, GRIDS}, tiler::{COMMANDS, GAPS}, system::Action, todo::Todo, usage::Usage, marks::Marks,
     },
     platform::{appearance, autostart, dialog, keyboard::{self, Chord}, locale, shell},
 };
@@ -188,9 +188,9 @@ fn show_extensions(ui: &Ui, services: &Services) {
                     .map(|p| ExtensionPreference {
                         name: p.name.as_str().into(),
                         title: p.title.as_str().into(),
-                        secret: p.secret,
+                        secret: p.kind == Kind::Password,
                         saved: saved.contains_key(&p.name),
-                        value: saved.get(&p.name).filter(|_| !p.secret).map(String::as_str).unwrap_or_default().into(),
+                        value: saved.get(&p.name).filter(|_| p.kind != Kind::Password).and_then(|v| v.as_str()).unwrap_or_default().into(),
                     })
                     .collect();
                 ExtensionEntry {
@@ -514,7 +514,7 @@ pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
     let (weak, s) = (ui.as_weak(), services.clone());
     state.on_set_preference(move |id, name, value| {
         let (Some(ui), Some(manifest)) = (weak.upgrade(), manifest_of(&s, &id)) else { return };
-        s.extensions.store().set_preference(&manifest, &name, &value);
+        s.extensions.store().set_preference(&manifest, &name, value.as_str().into());
         // El campo que tenía el foco se vuelve a crear.
         ui.invoke_focus_keys();
         load(&ui, &s);

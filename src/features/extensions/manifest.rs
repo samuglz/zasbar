@@ -1,13 +1,14 @@
 //! `zasbar.json`: lo que una extensión dice de sí misma. Viene de un tercero: se comprueba todo.
 
+use super::fields::{self, Field, Kind};
 use serde_json::Value;
 use std::{
     fs,
     path::{Path, PathBuf},
 };
 
-/// Versión de la API que este Zasbar entiende.
-pub const API: u64 = 1;
+/// Versión de la API más nueva que este Zasbar entiende; la 2 trae los tipos de campo y las vistas.
+pub const API: u64 = 2;
 
 const FILE: &str = "zasbar.json";
 const MAX_FILE: u64 = 64 * 1024;
@@ -20,12 +21,6 @@ pub struct Command {
     pub title: String,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct Preference {
-    pub name: String,
-    pub title: String,
-    pub secret: bool,
-}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Manifest {
@@ -36,7 +31,7 @@ pub struct Manifest {
     pub version: String,
     pub commands: Vec<Command>,
     pub network: Vec<String>,
-    pub preferences: Vec<Preference>,
+    pub preferences: Vec<Field>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -74,7 +69,7 @@ pub fn scan(root: &Path) -> Vec<Found> {
 
 pub fn parse(id: &str, json: &str) -> Result<Manifest, Invalid> {
     let root: Value = serde_json::from_str(json.trim_start_matches('\u{feff}')).map_err(|_| Invalid::Format)?;
-    if root["api"].as_u64().ok_or(Invalid::Format)? != API {
+    if !(1..=API).contains(&root["api"].as_u64().ok_or(Invalid::Format)?) {
         return Err(Invalid::Api);
     }
     read(id, &root).ok_or(Invalid::Format)
@@ -97,7 +92,7 @@ fn read(id: &str, root: &Value) -> Option<Manifest> {
         .collect::<Option<_>>()?;
     let preferences = list(&root["preferences"])?
         .iter()
-        .map(|p| Some(Preference { name: name(&p["name"])?, title: required(&p["title"])?, secret: p["type"] == "password" }))
+        .map(|p| preference(p, root["api"].as_u64()?))
         .collect::<Option<_>>()?;
     Some(Manifest {
         id: id.into(),
@@ -109,6 +104,22 @@ fn read(id: &str, root: &Value) -> Option<Manifest> {
         network,
         preferences,
     })
+}
+
+/// Un ajuste. En la API 1 solo había texto y contraseña, y cualquier otro tipo era texto.
+fn preference(value: &Value, api: u64) -> Option<Field> {
+    if api >= 2 {
+        return fields::parse(value);
+    }
+    let kind = value["type"].as_str().unwrap_or_default();
+    if ["textarea", "toggle", "date", "select", "multiselect"].contains(&kind) {
+        return None;
+    }
+    let mut field = fields::parse(&serde_json::json!({"name": value["name"], "title": value["title"]}))?;
+    if kind == "password" {
+        field.kind = Kind::Password;
+    }
+    Some(field)
 }
 
 /// Una lista; si no está, vacía; si es otra cosa, el manifiesto no vale.
@@ -131,7 +142,7 @@ pub fn valid_id(id: &str) -> bool {
     (1..=40).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
-fn name(value: &Value) -> Option<String> {
+pub(super) fn name(value: &Value) -> Option<String> {
     let name = value.as_str()?;
     let valid = name.len() <= 40
         && name.starts_with(|c: char| c.is_ascii_alphabetic())
@@ -160,12 +171,20 @@ mod tests {
     fn lee_un_manifiesto() {
         let m = parse("github", &format!("\u{feff}{OK}")).unwrap();
         assert_eq!(m.commands[0].title, "Buscar código");
-        assert!(m.preferences[0].secret && m.network == ["api.github.com"]);
+        assert!(m.preferences[0].kind == Kind::Password && m.network == ["api.github.com"]);
+    }
+
+    #[test]
+    fn un_tipo_nuevo_exige_api_2() {
+        let toggle = OK.replace("\"type\":\"password\"", "\"type\":\"toggle\"");
+        assert!(parse("github", &toggle).is_err());
+        let two = parse("github", &toggle.replace("\"api\":1", "\"api\":2")).unwrap();
+        assert_eq!(two.preferences[0].kind, Kind::Toggle);
     }
 
     #[test]
     fn rechaza_lo_que_no_vale() {
-        assert!(matches!(parse("github", &OK.replace("\"api\":1", "\"api\":2")), Err(Invalid::Api)));
+        assert!(matches!(parse("github", &OK.replace("\"api\":1", "\"api\":3")), Err(Invalid::Api)));
         for bad in ["localhost", "127.0.0.1", "*.github.com", "api.github.com:8080", "a.local", "github"] {
             assert!(parse("github", &OK.replace("api.github.com", bad)).is_err(), "{bad}");
         }

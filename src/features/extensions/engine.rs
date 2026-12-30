@@ -4,6 +4,7 @@ use super::{
     fetch::{fetch, Refused, Request, Transport},
     protocol,
 };
+use serde_json::Value;
 use rquickjs::{CatchResultExt, CaughtError, Context, Ctx, Exception, Function, Module, Object, Persistent, Promise, Runtime};
 use std::{
     cell::RefCell,
@@ -64,11 +65,11 @@ pub struct Engine {
 }
 
 impl Engine {
-    pub fn load(source: &str, network: Vec<String>, preferences: BTreeMap<String, String>, send: Box<Transport<'static>>) -> Result<Engine, Failure> {
+    pub fn load(source: &str, network: Vec<String>, preferences: BTreeMap<String, Value>, send: Box<Transport<'static>>) -> Result<Engine, Failure> {
         Self::with_limit(source, network, preferences, send, LIMIT)
     }
 
-    fn with_limit(source: &str, network: Vec<String>, preferences: BTreeMap<String, String>, send: Box<Transport<'static>>, limit: Duration) -> Result<Engine, Failure> {
+    fn with_limit(source: &str, network: Vec<String>, preferences: BTreeMap<String, Value>, send: Box<Transport<'static>>, limit: Duration) -> Result<Engine, Failure> {
         let failed = |e: rquickjs::Error| Failure::Script(e.to_string());
         let runtime = Runtime::new().map_err(failed)?;
         runtime.set_memory_limit(MEMORY);
@@ -180,7 +181,7 @@ mod tests {
     use crate::platform::http::Reply;
 
     fn engine(source: &str) -> Result<Engine, Failure> {
-        let preferences = [("token".to_string(), "tk".to_string())].into();
+        let preferences = [("token".to_string(), "tk".into())].into();
         let send = Box::new(|_: &crate::features::extensions::fetch::Request, _: &str, _: &str| {
             Some(Reply { status: 200, location: None, body: br#"{"n":7}"#.to_vec() })
         });
@@ -270,7 +271,7 @@ mod tests {
                 };
                 Some(Reply { status: 200, location: None, body: body.to_vec() })
             });
-            let preferences = [("token".to_string(), token.to_string())].into_iter().filter(|p| !p.1.is_empty()).collect();
+            let preferences = [("token".to_string(), token.to_string())].into_iter().filter(|p| !p.1.is_empty()).map(|(k, v)| (k, v.into())).collect();
             Engine::load(source, vec!["api.github.com".into()], preferences, send).unwrap()
         };
         let mut anonymous = load("");
