@@ -7,6 +7,7 @@ pub mod fields;
 pub mod host;
 pub mod manifest;
 pub mod markdown;
+pub mod picture;
 pub mod protocol;
 pub mod session;
 pub mod store;

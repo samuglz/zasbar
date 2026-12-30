@@ -1,24 +1,36 @@
 //! `zasbar.json`: lo que una extensión dice de sí misma. Viene de un tercero: se comprueba todo.
 
-use super::fields::{self, Field, Kind};
+use super::{
+    fields::{self, Field, Kind},
+    picture,
+};
 use serde_json::Value;
 use std::{
     fs,
     path::{Path, PathBuf},
 };
 
-/// Versión de la API más nueva que este Zasbar entiende; la 2 trae los tipos de campo y las vistas.
-pub const API: u64 = 2;
+/// Versión de la API más nueva que este Zasbar entiende; la 2 trae los tipos de campo y las vistas
+/// y la 3, los iconos y las traducciones.
+pub const API: u64 = 3;
 
 const FILE: &str = "zasbar.json";
 const MAX_FILE: u64 = 64 * 1024;
 const MAX_TEXT: usize = 200;
 const MAX_COMMANDS: usize = 20;
 
+/// Nombres de archivo en la carpeta de la extensión, para cada tema.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Icon {
+    pub light: String,
+    pub dark: String,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Command {
     pub name: String,
     pub title: String,
+    pub icon: Option<Icon>,
 }
 
 
@@ -32,6 +44,7 @@ pub struct Manifest {
     pub commands: Vec<Command>,
     pub network: Vec<String>,
     pub preferences: Vec<Field>,
+    pub icon: Option<Icon>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -59,7 +72,14 @@ pub fn scan(root: &Path) -> Vec<Found> {
             let size = file.metadata().ok()?.len();
             let id = entry.file_name().to_string_lossy().into_owned();
             let json = if size > MAX_FILE { None } else { fs::read_to_string(&file).ok() };
-            let manifest = json.ok_or(Invalid::Format).and_then(|json| parse(&id, &json));
+            let mut manifest = json.ok_or(Invalid::Format).and_then(|json| parse(&id, &json));
+            if let Ok(manifest) = &mut manifest {
+                let keep = |icon: &mut Option<Icon>| {
+                    *icon = icon.take().filter(|i| picture::valid(&dir.join(&i.light)) && picture::valid(&dir.join(&i.dark)));
+                };
+                keep(&mut manifest.icon);
+                manifest.commands.iter_mut().for_each(|c| keep(&mut c.icon));
+            }
             Some(Found { id, dir, manifest })
         })
         .collect();
@@ -79,9 +99,10 @@ fn read(id: &str, root: &Value) -> Option<Manifest> {
     if !valid_id(id) {
         return None;
     }
+    let api = root["api"].as_u64()?;
     let commands: Vec<Command> = list(&root["commands"])?
         .iter()
-        .map(|c| Some(Command { name: name(&c["name"])?, title: required(&c["title"])? }))
+        .map(|c| Some(Command { name: name(&c["name"])?, title: required(&c["title"])?, icon: icon(&c["icon"], api) }))
         .collect::<Option<_>>()?;
     if commands.is_empty() || commands.len() > MAX_COMMANDS {
         return None;
@@ -92,7 +113,7 @@ fn read(id: &str, root: &Value) -> Option<Manifest> {
         .collect::<Option<_>>()?;
     let preferences = list(&root["preferences"])?
         .iter()
-        .map(|p| preference(p, root["api"].as_u64()?))
+        .map(|p| preference(p, api))
         .collect::<Option<_>>()?;
     Some(Manifest {
         id: id.into(),
@@ -103,7 +124,24 @@ fn read(id: &str, root: &Value) -> Option<Manifest> {
         commands,
         network,
         preferences,
+        icon: icon(&root["icon"], api),
     })
+}
+
+/// Un archivo o uno por tema. Lo que no valga deja la extensión sin icono, no la invalida.
+fn icon(value: &Value, api: u64) -> Option<Icon> {
+    let file = |v: &Value| {
+        let name = v.as_str()?;
+        let plain = !name.starts_with('.') && !name.contains(['/', '\\', ':', '*', '|']);
+        (plain && (name.ends_with(".svg") || name.ends_with(".png"))).then(|| name.to_string())
+    };
+    if api < 3 {
+        return None;
+    }
+    match value.as_str() {
+        Some(_) => file(value).map(|name| Icon { light: name.clone(), dark: name }),
+        None => Some(Icon { light: file(&value["light"])?, dark: file(&value["dark"])? }),
+    }
 }
 
 /// Un ajuste. En la API 1 solo había texto y contraseña, y cualquier otro tipo era texto.
@@ -183,8 +221,21 @@ mod tests {
     }
 
     #[test]
+    fn un_icono_es_un_archivo_de_la_carpeta() {
+        let with = |icon: &str, api: u8| parse("github", &OK.replace("\"api\":1", &format!("\"api\":{api},\"icon\":{icon}"))).unwrap().icon;
+        assert_eq!(with("\"a.svg\"", 3), Some(Icon { light: "a.svg".into(), dark: "a.svg".into() }));
+        assert_eq!(with(r#"{"light":"a.png","dark":"b.svg"}"#, 3), Some(Icon { light: "a.png".into(), dark: "b.svg".into() }));
+        for bad in ["\"../a.svg\"", "\"sub/a.png\"", "\"C:\\\\a.png\"", "\"a.ico\"", "\"a|b.svg\"", r#"{"light":"a.svg"}"#, "5"] {
+            assert_eq!(with(bad, 3), None, "{bad}");
+        }
+        assert_eq!(with("\"a.svg\"", 2), None);
+        let command = OK.replace("\"api\":1", "\"api\":3").replace("\"name\":\"searchRepos\"", "\"name\":\"searchRepos\",\"icon\":\"c.svg\"");
+        assert_eq!(parse("github", &command).unwrap().commands[0].icon.as_ref().unwrap().light, "c.svg");
+    }
+
+    #[test]
     fn rechaza_lo_que_no_vale() {
-        assert!(matches!(parse("github", &OK.replace("\"api\":1", "\"api\":3")), Err(Invalid::Api)));
+        assert!(matches!(parse("github", &OK.replace("\"api\":1", "\"api\":4")), Err(Invalid::Api)));
         for bad in ["localhost", "127.0.0.1", "*.github.com", "api.github.com:8080", "a.local", "github"] {
             assert!(parse("github", &OK.replace("api.github.com", bad)).is_err(), "{bad}");
         }
