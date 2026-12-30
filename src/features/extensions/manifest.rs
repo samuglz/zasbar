@@ -3,6 +3,7 @@
 use super::{
     fields::{self, Field, Kind},
     picture,
+    oauth::{self, Provider},
     programs::{self, Program},
     texts::{self, Texts},
 };
@@ -16,7 +17,7 @@ use std::{
 
 /// Versión de la API más nueva que este Zasbar entiende; la 2 trae los tipos de campo y las vistas
 /// la 3, los iconos y las traducciones, y la 4, los programas y los secretos.
-pub const API: u64 = 5;
+pub const API: u64 = 6;
 
 const FILE: &str = "zasbar.json";
 const MAX_FILE: u64 = 64 * 1024;
@@ -51,6 +52,7 @@ pub struct Manifest {
     pub preferences: Vec<Field>,
     pub icon: Option<Icon>,
     pub programs: Vec<Program>,
+    pub oauth: Option<Provider>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -137,7 +139,12 @@ fn read(id: &str, root: &Value) -> Option<Manifest> {
     if (api < 4 && !programs.is_empty()) || (api < 5 && programs.iter().any(|p| p.file.contains('/'))) {
         return None;
     }
+    let oauth = oauth::parse(&root["oauth"])?;
+    if api < 6 && oauth.is_some() {
+        return None;
+    }
     Some(Manifest {
+        oauth,
         programs,
         api,
         id: id.into(),
@@ -238,6 +245,13 @@ mod tests {
     }
 
     #[test]
+    fn iniciar_sesion_pide_la_api_6() {
+        let json = |api: u8| format!(r#"{{"api":{api},"title":"D","commands":[{{"name":"c","title":"C"}}],"oauth":{{"name":"N","authorize":"https://a.com/a","token":"https://a.com/t","scopes":[]}}}}"#);
+        assert!(parse("demo", &json(5)).is_err());
+        assert_eq!(parse("demo", &json(6)).unwrap().oauth.unwrap().name, "N");
+    }
+
+    #[test]
     fn el_titulo_no_tiene_saltos_de_linea() {
         let json = r#"{"api":1,"title":"a\n\n\tb","commands":[{"name":"c","title":"C"}]}"#;
         assert_eq!(parse("demo", json).unwrap().title, "a   b");
@@ -273,7 +287,7 @@ mod tests {
 
     #[test]
     fn rechaza_lo_que_no_vale() {
-        assert!(matches!(parse("github", &OK.replace("\"api\":1", "\"api\":6")), Err(Invalid::Api)));
+        assert!(matches!(parse("github", &OK.replace("\"api\":1", "\"api\":7")), Err(Invalid::Api)));
         let programs = r#""programs":[{"name":"t","url":"https://github.com/o/r/releases/download/v1/a.exe","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","size":1,"file":"a.exe"}],"network""#;
         let with = OK.replace("\"network\"", programs);
         assert_eq!(parse("github", &with.replace("\"api\":1", "\"api\":4")).unwrap().programs[0].name, "t");

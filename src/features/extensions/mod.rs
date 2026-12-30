@@ -10,6 +10,7 @@ pub mod host;
 pub mod install;
 pub mod manifest;
 pub mod memory;
+pub mod oauth;
 pub mod programs;
 pub mod markdown;
 pub mod picture;

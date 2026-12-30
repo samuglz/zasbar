@@ -956,3 +956,9 @@ msgstr "Su código no se conectará a internet."
 
 msgid "{} is not where you chose it: change it in Settings → Extensions"
 msgstr "{} no está donde lo elegiste: cámbialo en Configuración → Extensiones"
+
+msgid "Sign-in was not completed. You can close this page."
+msgstr "No se ha completado el inicio de sesión. Puedes cerrar esta página."
+
+msgid "You can close this page and go back to Zasbar."
+msgstr "Ya puedes cerrar esta página y volver a Zasbar."
