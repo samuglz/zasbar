@@ -143,9 +143,8 @@ impl Feature for Shop {
         };
         let programs: Vec<String> = listing.programs.iter().map(|(name, url, size)| format!("{name} · {} MB · {url}", size.div_ceil(1024 * 1024))).collect();
         let account = listing.oauth.as_ref().map(|o| {
-            let scopes: Vec<String> = o.scopes.clone();
             let title = format!("{} ({})", tr("It will sign in to {}").replace("{}", &o.name), o.hosts.join(", "));
-            format!("{title}\n\n{}", scopes.iter().map(|s| format!("- `{s}`\n")).collect::<String>() + "\n")
+            format!("{title}\n\n{}", o.scopes.iter().map(|s| format!("- `{s}`\n")).collect::<String>() + "\n")
         });
         let account = account.unwrap_or_default();
         let markdown = format!(

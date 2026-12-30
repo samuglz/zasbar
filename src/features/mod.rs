@@ -170,7 +170,6 @@ pub struct Item {
 /// Una acción y sus teclas, separadas por espacios.
 pub type Hint = (&'static str, &'static str);
 
-/// Cada utilidad recibe lo que escribes y devuelve resultados que se pueden ejecutar.
 /// Lo que una extensión enseña cuando no es la lista de su comando.
 pub struct Page {
     /// Con el que se piden sus acciones.
@@ -195,6 +194,7 @@ pub enum Link {
     Ignore,
 }
 
+/// Cada utilidad recibe lo que escribes y devuelve resultados que se pueden ejecutar.
 pub trait Feature: Send + Sync {
     fn placeholder(&self) -> &'static str;
     /// Acciones que se muestran al pie, la de Enter primero.
