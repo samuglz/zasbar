@@ -16,7 +16,7 @@ fn el_proceso_responde_a_la_ultima_consulta_y_se_cierra() {
     fs::write(dir.join("index.js"), source).unwrap();
     let mut child = Command::new(env!("CARGO_BIN_EXE_zasbar")).arg("--extension").arg(&dir).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
     let mut input = child.stdin.take().unwrap();
-    writeln!(input, r#"{{"network":[],"preferences":{{}}}}"#).unwrap();
+    writeln!(input, r#"{{"network":[],"preferences":{{}},"language":"en","texts":{{}}}}"#).unwrap();
     writeln!(input, r#"{{"seq":1,"command":"c","query":"una"}}"#).unwrap();
     writeln!(input, r#"{{"seq":2,"command":"c","query":"más"}}"#).unwrap();
     let output = child.stdout.take().unwrap();

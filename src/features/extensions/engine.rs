@@ -428,6 +428,29 @@ mod tests {
         let values = serde_json::json!({"repo": "a/b", "title": "T"});
         let created = engine.submit(empty.id, values.as_object().unwrap()).unwrap().view.unwrap();
         assert!(matches!(created.body, Body::Detail { markdown, .. } if markdown.contains("#7")));
+
+        // En español: todo lo que pasa por `t` está en el archivo, y los iconos valen.
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/extensions/github");
+        let texts = crate::features::extensions::texts::load(&dir, "es");
+        let mut keys = 0;
+        for after in source.split("t(\"").collect::<Vec<_>>().windows(2) {
+            if !after[0].ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+                let key = after[1].split('"').next().unwrap();
+                assert!(texts.contains_key(key), "{key}");
+                keys += 1;
+            }
+        }
+        assert!(keys > 5);
+        let send = Box::new(|_: &crate::features::extensions::fetch::Request, _: &str, _: &str| {
+            Some(Response { status: 200, location: None, body: br#"{"items":[{"full_name":"a/b","html_url":"https://github.com/a/b"}]}"#.to_vec() })
+        });
+        let mut spanish = Engine::load(source, Init { texts, ..init([("token".to_string(), "t".into())].into()) }, send).unwrap();
+        let actions = entries(spanish.search("searchRepos", "a").unwrap())[0].actions.clone();
+        assert!(actions.iter().any(|a| matches!(a, Action::Run { title, .. } if title == "Ver README")), "{actions:?}");
+        assert_eq!(spanish.search("createIssue", "").unwrap().view.unwrap().title, "Crear incidencia");
+        for icon in ["icon.svg", "icon-dark.svg"] {
+            assert!(crate::features::extensions::picture::valid(&dir.join(icon)), "{icon}");
+        }
     }
 
     #[test]
