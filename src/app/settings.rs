@@ -577,7 +577,7 @@ pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
     state.on_toggle_extension(move |id| {
         let (Some(ui), Some(manifest)) = (weak.upgrade(), manifest_of(&s, &id)) else { return };
         if s.extensions.store().enabled(&manifest) {
-            s.extensions.store().disable(&id);
+            s.extensions.disable(&id);
             return load(&ui, &s);
         }
         ask_approval(&ui, &s, &id);

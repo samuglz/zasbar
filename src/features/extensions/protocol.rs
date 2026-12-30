@@ -1,6 +1,7 @@
 //! Los mensajes entre Zasbar y el proceso de la extensión: un JSON por línea. Lo que llega del
 //! proceso no es de fiar: se comprueba la forma, los tamaños y las direcciones.
 
+use super::memory::{Change, Values, MAX_BYTES};
 use super::texts::Texts;
 use super::{
     engine::{Action, Body, Entry, Failure, Reply, View},
@@ -11,6 +12,7 @@ use std::collections::BTreeMap;
 
 pub const MAX_LINE: usize = 8 * 1024 * 1024;
 const MAX_ENTRIES: usize = 50;
+const MAX_CHANGES: usize = 32;
 const MAX_TEXT: usize = 200;
 const MAX_COPY: usize = 100_000;
 const MAX_URL: usize = 2000;
@@ -29,6 +31,7 @@ pub struct Init {
     pub texts: Texts,
     pub network: Vec<String>,
     pub preferences: BTreeMap<String, Value>,
+    pub memory: Values,
 }
 
 #[derive(Debug, PartialEq)]
@@ -51,10 +54,12 @@ pub enum Op {
 pub struct Answer {
     pub seq: u64,
     pub result: Result<Reply, Failure>,
+    /// Lo que la extensión ha guardado u olvidado, haya ido bien o no.
+    pub memory: Vec<Change>,
 }
 
 pub fn encode_init(init: &Init) -> String {
-    json!({"network": init.network, "preferences": init.preferences, "language": init.language, "texts": init.texts}).to_string()
+    json!({"network": init.network, "preferences": init.preferences, "language": init.language, "texts": init.texts, "memory": init.memory}).to_string()
 }
 
 pub fn decode_init(line: &str) -> Option<Init> {
@@ -63,7 +68,8 @@ pub fn decode_init(line: &str) -> Option<Init> {
     let preferences = value["preferences"].as_object()?.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
     let language = value["language"].as_str()?.into();
     let texts = serde_json::from_value(value["texts"].clone()).ok()?;
-    Some(Init { network, preferences, language, texts })
+    let memory = serde_json::from_value(value["memory"].clone()).unwrap_or_default();
+    Some(Init { network, preferences, language, texts, memory })
 }
 
 pub fn encode_query(query: &Query) -> String {
@@ -89,7 +95,7 @@ pub fn decode_query(line: &str) -> Option<Query> {
 }
 
 pub fn encode_answer(answer: &Answer) -> String {
-    match &answer.result {
+    let mut value = match &answer.result {
         Ok(reply) => json!({"seq": answer.seq, "ok": {"depth": reply.depth, "view": reply.view.as_ref().map(encode_view)}}),
         Err(failure) => {
             let (kind, detail) = match failure {
@@ -100,8 +106,11 @@ pub fn encode_answer(answer: &Answer) -> String {
             };
             json!({"seq": answer.seq, "error": {"kind": kind, "detail": detail}})
         }
+    };
+    if !answer.memory.is_empty() {
+        value["memory"] = answer.memory.iter().map(|c| json!({"name": c.name, "value": c.value, "minutes": c.minutes})).collect();
     }
-    .to_string()
+    value.to_string()
 }
 
 fn encode_view(view: &View) -> Value {
@@ -150,7 +159,17 @@ pub fn decode_answer(line: &str) -> Option<Answer> {
         }
         None => Ok(reply(&value["ok"])?),
     };
-    Some(Answer { seq, result })
+    Some(Answer { seq, result, memory: changes(&value["memory"]) })
+}
+
+/// Los cambios de memoria, con tope de cuántos y de tamaño.
+pub fn changes(value: &Value) -> Vec<Change> {
+    let change = |c: &Value| {
+        let name = c["name"].as_str().filter(|n| n.len() <= MAX_BYTES)?.to_string();
+        let value = c["value"].as_str().filter(|v| v.len() <= MAX_BYTES).map(String::from);
+        Some(Change { name, value, minutes: c["minutes"].as_u64().unwrap_or_default() })
+    };
+    value.as_array().map(Vec::as_slice).unwrap_or_default().iter().take(MAX_CHANGES).filter_map(change).collect()
 }
 
 /// Lo que responde una petición. `None` si no tiene esa forma.
@@ -243,7 +262,7 @@ mod tests {
 
     #[test]
     fn el_arranque_va_y_vuelve() {
-        let init = Init { network: vec!["a.com".into()], preferences: Default::default(), language: "es".into(), texts: [("A".into(), "B".into())].into() };
+        let init = Init { network: vec!["a.com".into()], preferences: Default::default(), language: "es".into(), texts: [("A".into(), "B".into())].into(), memory: [("k".into(), ("v".into(), 7))].into() };
         assert_eq!(decode_init(&encode_init(&init)), Some(init));
     }
 }

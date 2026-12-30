@@ -9,6 +9,7 @@ pub mod fields;
 pub mod host;
 pub mod install;
 pub mod manifest;
+pub mod memory;
 pub mod markdown;
 pub mod picture;
 pub mod protocol;
@@ -18,6 +19,7 @@ pub mod store;
 pub mod texts;
 
 use catalog::{Catalog, Fetch, Listing};
+use memory::Memory;
 
 use crate::features::{data_file, i18n, write_data, Feature, PICTURE};
 use feature::ExtensionFeature;
@@ -58,6 +60,7 @@ pub struct Extensions {
     store: Store,
     changed: Mutex<Option<Changed>>,
     catalog: Mutex<Option<Catalog>>,
+    memory: Arc<Memory>,
 }
 
 impl Extensions {
@@ -68,7 +71,7 @@ impl Extensions {
     fn with(root: Option<PathBuf>, store: Store) -> Arc<Self> {
         let cached = root.as_ref().and_then(|r| r.parent()).and_then(|data| std::fs::read_to_string(data.join("catalog.json")).ok());
         let catalog = Mutex::new(cached.and_then(|json| Catalog::parse(&json)));
-        let extensions = Arc::new(Self { root, found: Mutex::default(), store, changed: Mutex::default(), catalog });
+        let extensions = Arc::new(Self { root, found: Mutex::default(), store, changed: Mutex::default(), catalog, memory: Arc::default() });
         extensions.rescan();
         extensions
     }
@@ -169,6 +172,7 @@ impl Extensions {
         let (Some(root), Some(staging)) = (&self.root, self.data("downloads")) else { return Err(install::Failed::Disk) };
         install::install(listing, root, &staging, &|path| fetch(path))?;
         self.store.set_installed_from(&listing.id, &listing.commit);
+        self.memory.clear(&listing.id);
         self.rescan();
         Ok(())
     }
@@ -178,6 +182,7 @@ impl Extensions {
         let removed = install::remove(id, root, &staging);
         if removed {
             self.store.forget(id);
+            self.memory.clear(id);
             self.rescan();
         }
         removed
@@ -196,15 +201,24 @@ impl Extensions {
         }
     }
 
+    /// La apaga y olvida lo que tenía en memoria.
+    pub fn disable(&self, id: &str) {
+        self.store.disable(id);
+        self.memory.clear(id);
+    }
+
     /// El proceso y la lista de ese comando, si su extensión sigue activada.
     pub fn open(&self, id: &str) -> Option<Arc<dyn Feature>> {
         let (manifest, dir, command) = self.command(id)?;
         let texts = self.found.lock().unwrap().iter().find(|f| f.id == manifest.id).and_then(|f| f.texts.get(i18n::code()).cloned()).unwrap_or_default();
         let language = i18n::code().to_string();
-        let init = Init { network: manifest.network.clone(), preferences: self.store.preferences(&manifest), language, texts };
+        let values = self.memory.values(&manifest.id, memory::now_ms());
+        let init = Init { network: manifest.network.clone(), preferences: self.store.preferences(&manifest), language, texts, memory: values };
         let changed = self.changed.lock().unwrap().clone().unwrap_or_else(|| Arc::new(|| {}));
         let network = init.network.clone();
-        let session = Session::start(&std::env::current_exe().ok()?, &dir, init, changed)?;
+        let (kept, extension) = (self.memory.clone(), manifest.id.clone());
+        let remember = Box::new(move |changes: &[memory::Change]| kept.apply(&extension, changes, memory::now_ms()));
+        let session = Session::start(&std::env::current_exe().ok()?, &dir, init, changed, remember)?;
         let found = manifest.commands.iter().find(|c| c.name == command)?;
         let picture = found.icon.as_ref().or(manifest.icon.as_ref()).map(|i| picture(&dir, i));
         Some(Arc::new(ExtensionFeature::new(found.title.clone(), command, network, picture, session)))

@@ -13,6 +13,24 @@ export const t = (text, values = {}) =>
     String(Object.hasOwn(texts, text) ? texts[text] : text)
         .replace(/\{(\w+)\}/g, (hole, name) => Object.hasOwn(values, name) ? String(values[name]) : hole);
 
+// Lo que Zasbar recuerda de antes, y los cambios que hay que contarle.
+const stored = globalThis.__memory;
+delete globalThis.__memory;
+const made = [];
+export const memory = Object.freeze({
+    set(name, value, options = {}) {
+        const minutes = Math.max(0, Math.floor(Number(options.minutes) || 0));
+        stored[name] = [String(value), Date.now() + Math.min(minutes || 15, 60) * 60000];
+        made.push({ name: String(name), value: String(value), minutes });
+    },
+    get: name => Object.hasOwn(stored, name) && stored[name][1] > Date.now() ? stored[name][0] : undefined,
+    remove(name) {
+        delete stored[name];
+        made.push({ name: String(name), value: null });
+    },
+});
+export const changes = () => JSON.stringify(made.splice(0));
+
 export const list = items => ({ type: "list", items });
 export const open = url => ({ type: "open", url: String(url) });
 export const copy = (text, options = {}) => ({ type: "copy", text: String(text), secret: Boolean(options.secret) });

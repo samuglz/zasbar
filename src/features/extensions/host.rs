@@ -41,9 +41,10 @@ pub fn run(dir: &Path) {
                 },
                 Err(failure) => Err(failure.clone()),
             };
+            let memory = engine.as_mut().map(Engine::take_memory).unwrap_or_default();
             let mut output = io::stdout().lock();
             // Si Zasbar ya no escucha, las acciones pedidas se siguen haciendo.
-            let _ = writeln!(output, "{}", encode_answer(&Answer { seq: query.seq, result })).and_then(|_| output.flush());
+            let _ = writeln!(output, "{}", encode_answer(&Answer { seq: query.seq, result, memory })).and_then(|_| output.flush());
         }
     }
 }
