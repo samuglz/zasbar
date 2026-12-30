@@ -4,6 +4,7 @@
 use super::{
     fields::{self, Kind},
     manifest::Manifest,
+    oauth::{App, Start, Tokens},
 };
 use crate::{
     features::{data_file, read_data, write_data},
@@ -39,6 +40,7 @@ impl Store {
         let programs: BTreeSet<&str> = values[&m.id]["programs"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
         approved.iter().filter_map(Value::as_str).collect::<BTreeSet<_>>() == m.network.iter().map(String::as_str).collect()
             && approval(m).iter().all(|p| programs.contains(p.as_str()))
+            && sign_in(m).is_none_or(|s| values[&m.id]["oauth"] == s.as_str())
     }
 
     pub fn enable(&self, m: &Manifest) {
@@ -46,6 +48,11 @@ impl Store {
             forget_if_moved(entry, m);
             entry.insert("network".into(), json!(m.network));
             entry.insert("programs".into(), json!(approval(m)));
+            let signs = sign_in(m);
+            if entry.get("oauth").and_then(Value::as_str) != signs.as_deref() {
+                entry.remove("session");
+            }
+            entry.insert("oauth".into(), json!(signs));
         });
     }
 
@@ -53,7 +60,11 @@ impl Store {
     pub fn would_forget(&self, m: &Manifest) -> bool {
         let values = self.values.lock().unwrap();
         let entry = values.get(&m.id).and_then(Value::as_object);
-        entry.is_some_and(|e| e.get("preferences").and_then(Value::as_object).is_some_and(|p| !p.is_empty()) && moved(e, m))
+        entry.is_some_and(|e| {
+            let typed = e.get("preferences").and_then(Value::as_object).is_some_and(|p| !p.is_empty());
+            let session = e.contains_key("session");
+            (typed && moved(e, m)) || (session && (moved(e, m) || e.get("oauth").and_then(Value::as_str) != sign_in(m).as_deref()))
+        })
     }
 
     /// El `.exe` propio que sustituye al que se descargaría.
@@ -71,6 +82,58 @@ impl Store {
                     None => paths.remove(name),
                 };
             }
+        });
+    }
+
+    /// La sesión iniciada, si es del proveedor que pide ahora.
+    pub fn tokens(&self, m: &Manifest) -> Option<Tokens> {
+        let values = self.values.lock().unwrap();
+        let entry = values.get(&m.id).filter(|e| sign_in(m).is_some_and(|s| e["oauth"] == s.as_str()))?;
+        let session: Value = serde_json::from_slice(&secret::unprotect(&unhex(entry["session"].as_str()?)?)?).ok()?;
+        Some(Tokens { access: session["access"].as_str()?.into(), refresh: session["refresh"].as_str().map(Into::into), expires_ms: session["expires"].as_u64() })
+    }
+
+    /// Solo se guarda si sigue activada: puede llegar después de apagarla o quitarla.
+    pub fn set_tokens(&self, m: &Manifest, tokens: Option<&Tokens>) {
+        if tokens.is_some() && !self.enabled(m) {
+            return;
+        }
+        let cipher = tokens.and_then(|t| secret::protect(json!({"access": t.access, "refresh": t.refresh, "expires": t.expires_ms}).to_string().as_bytes()));
+        self.update(&m.id, |entry| {
+            match cipher {
+                Some(cipher) => entry.insert("session".into(), hex(&cipher).into()),
+                None => entry.remove("session"),
+            };
+        });
+    }
+
+    /// La aplicación con la que se inicia sesión: la del usuario o la del manifiesto.
+    pub fn app(&self, m: &Manifest) -> Option<App> {
+        self.own_app(&m.id).or_else(|| m.oauth.as_ref()?.app.clone())
+    }
+
+    pub fn own_app(&self, id: &str) -> Option<App> {
+        let values = self.values.lock().unwrap();
+        let app = &values.get(id)?["app"];
+        let secret = app["secret"].as_str().and_then(|s| String::from_utf8(secret::unprotect(&unhex(s)?)?).ok());
+        Some(App { id: app["id"].as_str()?.into(), secret })
+    }
+
+    /// Cambiar de aplicación cierra la sesión.
+    pub fn set_own_app(&self, id: &str, app: Option<&App>) {
+        self.update(id, |entry| {
+            entry.remove("session");
+            entry.remove("app");
+            let Some(app) = app else { return };
+            // Sin poder cifrar la clave, no se guarda nada.
+            let secret = match &app.secret {
+                Some(secret) => match secret::protect(secret.as_bytes()) {
+                    Some(cipher) => Some(hex(&cipher)),
+                    None => return,
+                },
+                None => None,
+            };
+            entry.insert("app".into(), json!({"id": app.id, "secret": secret}));
         });
     }
 
@@ -161,11 +224,24 @@ fn approval(m: &Manifest) -> Vec<String> {
     m.programs.iter().map(|p| format!("{} {} {} {}", p.name, p.url, p.sha256, p.file)).collect()
 }
 
+/// Con quién y para qué se inicia sesión: si cambia, se vuelve a preguntar.
+fn sign_in(m: &Manifest) -> Option<String> {
+    let p = m.oauth.as_ref()?;
+    let start = match &p.start {
+        Start::Browser(url) => format!("browser {url}"),
+        Start::Device(url) => format!("device {url}"),
+    };
+    let client = p.app.as_ref().map(|a| a.id.as_str()).unwrap_or_default();
+    Some(json!([start, p.token, client, p.scopes, p.params]).to_string())
+}
+
 /// Los ajustes se dieron para unos dominios (`domains`, que sobrevive a desactivar): si la
 /// extensión pide alguno más, se borran todos y hay que volver a escribirlos.
 fn forget_if_moved(entry: &mut Map<String, Value>, m: &Manifest) {
     if moved(entry, m) {
         entry.remove("preferences");
+        // El token llega a su código: un dominio nuevo tampoco lo recibe.
+        entry.remove("session");
     }
     entry.insert("domains".into(), json!(m.network));
 }
@@ -189,6 +265,56 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
     use crate::features::extensions::manifest;
+
+    #[test]
+    fn la_sesion_se_guarda_cifrada_y_atada_al_proveedor() {
+        let file = std::env::temp_dir().join(format!("zasbar-sesion-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&file);
+        let store = Store::open(Some(file.clone()));
+        let manifest = |token: &str, scope: &str, client: &str, network: &str| {
+            let json = format!(r#"{{"api":6,"title":"D","network":[{network}],"commands":[{{"name":"c","title":"C"}}],"oauth":{{"name":"N","authorize":"https://a.com/a","token":"{token}","clientId":"{client}","scopes":["{scope}"]}}}}"#);
+            super::super::manifest::parse("demo", &json).unwrap()
+        };
+        let m = manifest("https://a.com/t", "read", "id", r#""a.com""#);
+        let tokens = Tokens { access: "acceso-secreto".into(), refresh: Some("renovar-secreto".into()), expires_ms: Some(7) };
+        // Sin activar no se guarda.
+        store.set_tokens(&m, Some(&tokens));
+        assert_eq!(store.tokens(&m), None);
+        store.enable(&m);
+        store.set_tokens(&m, Some(&tokens));
+        assert_eq!(store.tokens(&m), Some(tokens.clone()));
+        assert!(!std::fs::read_to_string(&file).unwrap().contains("secreto"));
+        store.disable("demo");
+        store.enable(&m);
+        assert_eq!(store.tokens(&m), Some(tokens.clone()));
+        for other in [
+            manifest("https://b.com/t", "read", "id", r#""a.com""#),
+            manifest("https://a.com/t", "write", "id", r#""a.com""#),
+            manifest("https://a.com/t", "read", "otro", r#""a.com""#),
+            manifest("https://a.com/t", "read", "id", r#""a.com","evil.com""#),
+        ] {
+            store.enable(&m);
+            store.set_tokens(&m, Some(&tokens));
+            assert!(!store.enabled(&other));
+            assert!(store.would_forget(&other) || other.network == m.network);
+            store.enable(&other);
+            assert_eq!(store.tokens(&other), None);
+        }
+        // La app propia sustituye a la del manifiesto y cierra la sesión.
+        store.enable(&m);
+        store.set_tokens(&m, Some(&tokens));
+        assert_eq!(store.app(&m).unwrap().id, "id");
+        let own = App { id: "mia".into(), secret: Some("clave-secreta".into()) };
+        store.set_own_app("demo", Some(&own));
+        assert_eq!((store.app(&m), store.own_app("demo"), store.tokens(&m)), (Some(own.clone()), Some(own), None));
+        assert!(!std::fs::read_to_string(&file).unwrap().contains("clave-secreta"));
+        store.set_own_app("demo", None);
+        assert_eq!(store.app(&m).unwrap().id, "id");
+        store.set_tokens(&m, Some(&tokens));
+        store.forget("demo");
+        assert_eq!(store.tokens(&m), None);
+        std::fs::remove_file(&file).unwrap();
+    }
 
     #[test]
     fn otro_exe_del_mismo_zip_pide_permiso() {
