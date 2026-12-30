@@ -845,3 +845,66 @@ msgstr "Agosto"
 
 msgid "Choose an option"
 msgstr "Elige una opción"
+
+msgid "Search extensions…"
+msgstr "Buscar extensiones…"
+
+msgid "The store could not be reached"
+msgstr "No se ha podido conectar con la tienda"
+
+msgid "There are no extensions yet"
+msgstr "Todavía no hay extensiones"
+
+msgid "Update available"
+msgstr "Hay una actualización"
+
+msgid "Installed"
+msgstr "Instalada"
+
+msgid "Installing…"
+msgstr "Instalando…"
+
+msgid "It needs a newer Zasbar"
+msgstr "Necesita un Zasbar más nuevo"
+
+msgid "It asks for"
+msgstr "Te pedirá"
+
+msgid "Commands"
+msgstr "Comandos"
+
+msgid "Install"
+msgstr "Instalar"
+
+msgid "Replace your copy of {}?"
+msgstr "¿Sustituir tu copia de {}?"
+
+msgid "Uninstall it? Its settings and passwords are erased."
+msgstr "¿Desinstalarla? Se borran sus ajustes y contraseñas."
+
+msgid "Uninstall"
+msgstr "Desinstalar"
+
+msgid "Could not uninstall it: close its commands and try again"
+msgstr "No se ha podido desinstalar: cierra sus comandos y vuelve a probar"
+
+msgid "The download failed: nothing has changed"
+msgstr "La descarga ha fallado: no se ha cambiado nada"
+
+msgid "What was downloaded is not what the store announced"
+msgstr "Lo descargado no es lo que anunciaba la tienda"
+
+msgid "Could not save it: close its commands and try again"
+msgstr "No se ha podido guardar: cierra sus comandos y vuelve a probar"
+
+msgid "Extension Store"
+msgstr "Tienda de extensiones"
+
+msgid "Removed from the store"
+msgstr "Retirada de la tienda"
+
+msgid "Store"
+msgstr "Tienda"
+
+msgid "An extension was removed from the store and turned off"
+msgstr "Una extensión se ha retirado de la tienda y se ha desactivado"

@@ -17,7 +17,7 @@ use crate::{
 };
 use std::{borrow::Cow, sync::Mutex};
 
-const GLYPH: char = '\u{EA86}';
+pub(super) const GLYPH: char = '\u{EA86}';
 /// Claves del menú, por posición; la primera es la de Enter.
 const KEYS: [&str; 7] = [actions::OPEN, "second", "third", "fourth", "fifth", "sixth", "seventh"];
 

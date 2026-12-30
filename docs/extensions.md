@@ -191,3 +191,8 @@ into `index.js`. TypeScript must be compiled before publishing.
 
 An exception appears as a row with its message, so `throw new Error("...")` is a way to tell the
 user what is missing. The command restarts each time it is opened.
+
+## Publishing in the store
+
+Open a pull request in [zasbar-extensions](https://github.com/samuglz/zasbar-extensions) with your
+folder under `extensions/<id>/`; its README explains the rules and the checks that run.
