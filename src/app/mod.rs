@@ -37,6 +37,8 @@ struct View {
     /// Huecos sin ventana todavía y ventanas que ya tienen sitio.
     waiting: RefCell<(Vec<Spot>, Vec<isize>)>,
     form: RefCell<Option<form::Form>>,
+    /// Los ajustes de las extensiones que se están mostrando, por extensión y nombre.
+    preferences: RefCell<HashMap<(String, String), form::State>>,
     /// El enlace de un detalle que espera a que se confirme.
     link: RefCell<String>,
     /// El menú abierto: sobre qué resultado, sus acciones y cuáles quedan tras filtrar.

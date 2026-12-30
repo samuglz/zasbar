@@ -24,6 +24,7 @@ export struct FormField {
     month: string,
     days: [string],
     cursor: int,
+    placeholder: string,
 }
 
 component Box inherits Rectangle {
@@ -90,6 +91,9 @@ export component FieldInput inherits VerticalLayout {
     in property <FormField> field;
     in property <bool> locked;
     in property <bool> first;
+    // En los ajustes una contraseña se borra del campo al guardarla.
+    in property <bool> clear-secret;
+    callback accepted(string);
     callback typed(string);
     callback switched();
     callback chosen(int);
@@ -131,8 +135,20 @@ export component FieldInput inherits VerticalLayout {
             input-type: root.field.kind == 2 ? InputType.password : InputType.text;
             accessible-label: root.field.title;
             edited => { root.typed(self.text); }
+            accepted => {
+                root.accepted(self.text);
+                if (root.clear-secret && root.field.kind == 2) { self.text = ""; }
+            }
             init => { if (root.first) { self.focus(); } }
             changed has-focus => { if (self.has-focus) { root.focused(); } }
+        }
+        if line.text == "": Text {
+            x: 10px;
+            height: 100%;
+            text: root.field.placeholder;
+            color: Theme.muted;
+            font-size: 13px;
+            vertical-alignment: center;
         }
     }
     if root.field.kind == 1: Box {

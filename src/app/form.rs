@@ -188,3 +188,24 @@ pub fn values() -> Option<Map<String, Value>> {
     }
     missing.is_empty().then_some(values)
 }
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn los_cambios_de_un_campo() {
+        let field = fields::parse(&json!({"type": "multiselect", "name": "m", "title": "M", "options": ["a", "b"]})).unwrap();
+        let mut many = State::new(field, Value::Null);
+        many.edit(Edit::Check(1));
+        many.edit(Edit::Check(0));
+        assert_eq!(many.value(), &json!(["a", "b"]));
+        many.edit(Edit::Check(1));
+        assert_eq!(many.value(), &json!(["a"]));
+
+        let field = fields::parse(&json!({"type": "date", "name": "d", "title": "D", "value": "2026-12-31"})).unwrap();
+        let mut day = State::new(field.clone(), field.value);
+        day.edit(Edit::Move(1, 0));
+        day.edit(Edit::Day(5));
+        assert_eq!(day.value(), &json!("2027-01-05"));
+    }
+}

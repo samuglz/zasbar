@@ -1,3 +1,4 @@
+import { FieldInput, FormField } from "fields.slint";
 import { Dialog } from "dialog.slint";
 import { AboutSlint, Palette } from "std-widgets.slint";
 import { Theme } from "theme.slint";
@@ -24,11 +25,9 @@ export struct SavedEntry {
 
 export struct ExtensionPreference {
     name: string,
-    title: string,
-    secret: bool,
     saved: bool,
-    // Vacío si es secreto: nunca vuelve a la interfaz.
-    value: string,
+    // La de una contraseña nunca vuelve a la interfaz.
+    field: FormField,
 }
 
 export struct ExtensionEntry {
@@ -46,7 +45,8 @@ export global SettingsState {
     in property <[ExtensionEntry]> extensions;
     callback toggle-extension(string);
     // Extensión, ajuste y valor; vacío lo borra.
-    callback set-preference(string, string, string);
+    // Extensión, ajuste, qué se hace (ver `app`), sus dos números y el texto.
+    callback edit-preference(string, string, int, int, int, string);
     callback open-extensions();
     // La extensión cuya página está abierta; vacío es la lista.
     in-out property <string> extension;
@@ -285,17 +285,22 @@ export component SettingsPage inherits Rectangle {
                                 for preference in entry.preferences: VerticalLayout {
                                     spacing: 4px;
                                     padding-top: 10px;
-                                    Text { text: preference.title; color: Theme.text; font-size: 13px; }
-                                    HorizontalLayout {
-                                        spacing: 8px;
-                                        TextField {
-                                            horizontal-stretch: 1;
-                                            secret: preference.secret;
-                                            placeholder: !preference.saved ? @tr("Type it and press Enter")
-                                                : preference.secret ? @tr("Saved") : preference.value;
-                                            accepted(text) => { if (text != "") { SettingsState.set-preference(entry.id, preference.name, text); } }
-                                        }
-                                        if preference.saved: Button { text: @tr("Remove"); clicked => { SettingsState.set-preference(entry.id, preference.name, ""); } }
+                                    FieldInput {
+                                        field: preference.field;
+                                        clear-secret: true;
+                                        // El texto se guarda al pulsar Enter; el texto largo, según se escribe.
+                                        accepted(text) => { SettingsState.edit-preference(entry.id, preference.name, 0, 0, 0, text); }
+                                        typed(text) => { if (preference.field.kind == 1) { SettingsState.edit-preference(entry.id, preference.name, 0, 0, 0, text); } }
+                                        switched => { SettingsState.edit-preference(entry.id, preference.name, 1, 0, 0, ""); }
+                                        chosen(n) => { SettingsState.edit-preference(entry.id, preference.name, 2, n, 0, ""); }
+                                        checked(n) => { SettingsState.edit-preference(entry.id, preference.name, 3, n, 0, ""); }
+                                        calendar(days, months) => { SettingsState.edit-preference(entry.id, preference.name, 4, days, months, ""); }
+                                        day-picked(day) => { SettingsState.edit-preference(entry.id, preference.name, 5, day, 0, ""); }
+                                        cleared => { SettingsState.edit-preference(entry.id, preference.name, 6, 0, 0, ""); }
+                                    }
+                                    if preference.saved && (preference.field.kind == 0 || preference.field.kind == 1 || preference.field.kind == 2): HorizontalLayout {
+                                        alignment: start;
+                                        Button { text: @tr("Remove"); clicked => { SettingsState.edit-preference(entry.id, preference.name, 7, 0, 0, ""); } }
                                     }
                                 }
                             }
