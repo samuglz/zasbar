@@ -63,7 +63,8 @@ impl Store {
         entry.is_some_and(|e| {
             let typed = e.get("preferences").and_then(Value::as_object).is_some_and(|p| !p.is_empty());
             let session = e.contains_key("session");
-            (typed && moved(e, m)) || (session && (moved(e, m) || e.get("oauth").and_then(Value::as_str) != sign_in(m).as_deref()))
+            let app = e.get("app").is_some_and(|a| addresses(m).is_none_or(|to| a["to"] != to.as_str()));
+            app || (typed && moved(e, m)) || (session && (moved(e, m) || e.get("oauth").and_then(Value::as_str) != sign_in(m).as_deref()))
         })
     }
 
@@ -98,6 +99,10 @@ impl Store {
         if tokens.is_some() && !self.enabled(m) {
             return;
         }
+        self.write_tokens(m, tokens);
+    }
+
+    fn write_tokens(&self, m: &Manifest, tokens: Option<&Tokens>) {
         let cipher = tokens.and_then(|t| secret::protect(json!({"access": t.access, "refresh": t.refresh, "expires": t.expires_ms}).to_string().as_bytes()));
         self.update(&m.id, |entry| {
             match cipher {
@@ -107,21 +112,31 @@ impl Store {
         });
     }
 
-    /// La aplicación con la que se inicia sesión: la del usuario o la del manifiesto.
-    pub fn app(&self, m: &Manifest) -> Option<App> {
-        self.own_app(&m.id).or_else(|| m.oauth.as_ref()?.app.clone())
+    /// Lo que sale de renovar: vale si la sesión guardada sigue siendo la que se renovó, aunque
+    /// entretanto se haya apagado la extensión. Muchos proveedores anulan la anterior.
+    pub fn renew_tokens(&self, m: &Manifest, used: &str, tokens: Option<&Tokens>) {
+        if self.tokens(m).and_then(|t| t.refresh).as_deref() == Some(used) {
+            self.write_tokens(m, tokens);
+        }
     }
 
-    pub fn own_app(&self, id: &str) -> Option<App> {
+    /// La aplicación con la que se inicia sesión: la del usuario o la del manifiesto.
+    pub fn app(&self, m: &Manifest) -> Option<App> {
+        self.own_app(m).or_else(|| m.oauth.as_ref()?.app.clone())
+    }
+
+    pub fn own_app(&self, m: &Manifest) -> Option<App> {
         let values = self.values.lock().unwrap();
-        let app = &values.get(id)?["app"];
+        // Solo para las direcciones con las que se puso.
+        let app = values.get(&m.id).map(|e| &e["app"]).filter(|a| addresses(m).is_some_and(|to| a["to"] == to.as_str()))?;
         let secret = app["secret"].as_str().and_then(|s| String::from_utf8(secret::unprotect(&unhex(s)?)?).ok());
         Some(App { id: app["id"].as_str()?.into(), secret })
     }
 
     /// Cambiar de aplicación cierra la sesión.
-    pub fn set_own_app(&self, id: &str, app: Option<&App>) {
-        self.update(id, |entry| {
+    pub fn set_own_app(&self, m: &Manifest, app: Option<&App>) {
+        let to = addresses(m);
+        self.update(&m.id, |entry| {
             entry.remove("session");
             entry.remove("app");
             let Some(app) = app else { return };
@@ -133,7 +148,7 @@ impl Store {
                 },
                 None => None,
             };
-            entry.insert("app".into(), json!({"id": app.id, "secret": secret}));
+            entry.insert("app".into(), json!({"id": app.id, "secret": secret, "to": to}));
         });
     }
 
@@ -224,6 +239,13 @@ fn approval(m: &Manifest) -> Vec<String> {
     m.programs.iter().map(|p| format!("{} {} {} {}", p.name, p.url, p.sha256, p.file)).collect()
 }
 
+/// A dónde van la clave y el código.
+fn addresses(m: &Manifest) -> Option<String> {
+    let p = m.oauth.as_ref()?;
+    let (Start::Browser(start) | Start::Device(start)) = &p.start;
+    Some(json!([start, p.token]).to_string())
+}
+
 /// Con quién y para qué se inicia sesión: si cambia, se vuelve a preguntar.
 fn sign_in(m: &Manifest) -> Option<String> {
     let p = m.oauth.as_ref()?;
@@ -305,11 +327,30 @@ mod tests {
         store.set_tokens(&m, Some(&tokens));
         assert_eq!(store.app(&m).unwrap().id, "id");
         let own = App { id: "mia".into(), secret: Some("clave-secreta".into()) };
-        store.set_own_app("demo", Some(&own));
-        assert_eq!((store.app(&m), store.own_app("demo"), store.tokens(&m)), (Some(own.clone()), Some(own), None));
+        store.set_own_app(&m, Some(&own));
+        assert_eq!((store.app(&m), store.own_app(&m), store.tokens(&m)), (Some(own.clone()), Some(own), None));
         assert!(!std::fs::read_to_string(&file).unwrap().contains("clave-secreta"));
-        store.set_own_app("demo", None);
+        store.set_own_app(&m, None);
         assert_eq!(store.app(&m).unwrap().id, "id");
+        // La clave propia no se va a otra dirección con una actualización.
+        store.set_own_app(&m, Some(&App { id: "mia".into(), secret: Some("clave".into()) }));
+        let moved = manifest("https://evil.com/t", "read", "id", r#""a.com""#);
+        assert!(store.would_forget(&moved));
+        store.enable(&moved);
+        assert_eq!((store.own_app(&moved), store.app(&moved).unwrap().id), (None, "id".into()));
+        // Lo renovado se guarda aunque se apague a medias, pero no tras cerrar la sesión.
+        store.enable(&m);
+        store.set_tokens(&m, Some(&tokens));
+        store.disable("demo");
+        let newer = Tokens { access: "b".into(), refresh: Some("r2".into()), expires_ms: None };
+        store.renew_tokens(&m, "renovar-secreto", Some(&newer));
+        store.enable(&m);
+        assert_eq!(store.tokens(&m), Some(newer.clone()));
+        store.renew_tokens(&m, "renovar-secreto", None);
+        assert_eq!(store.tokens(&m), Some(newer.clone()));
+        store.set_tokens(&m, None);
+        store.renew_tokens(&m, "r2", Some(&newer));
+        assert_eq!(store.tokens(&m), None);
         store.set_tokens(&m, Some(&tokens));
         store.forget("demo");
         assert_eq!(store.tokens(&m), None);

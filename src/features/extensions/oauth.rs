@@ -5,7 +5,7 @@ use super::{fetch, memory};
 use crate::{features::i18n::tr, platform::hash};
 use serde_json::Value;
 use std::{
-    io::{BufRead, BufReader, Read, Write},
+    io::{ErrorKind, Read, Write},
     net::{TcpListener, TcpStream},
     sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
@@ -49,7 +49,10 @@ pub struct Tokens {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Failed {
     Network,
+    /// La sesión ya no vale.
     Rejected,
+    /// El proveedor ha contestado con otro fallo: la sesión se conserva.
+    Refused,
     Denied,
     Timeout,
     Cancelled,
@@ -76,7 +79,9 @@ pub fn parse(value: &Value) -> Option<Option<Provider>> {
     }
     let value = value.as_object()?;
     let get = |key: &str| value.get(key).unwrap_or(&Value::Null);
-    let line = |v: &Value, max: usize| v.as_str().filter(|t| !t.trim().is_empty() && t.len() <= max && !t.chars().any(char::is_control)).map(String::from);
+    // Ni saltos de línea de Unicode: en el diálogo parecerían texto de Zasbar.
+    let odd = |c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}');
+    let line = |v: &Value, max: usize| v.as_str().filter(|t| !t.trim().is_empty() && t.len() <= max && !t.chars().any(odd)).map(String::from);
     let url = |v: &Value| line(v, 500).filter(|u| fetch::split(u).is_some());
     let start = match (get("authorize"), get("device")) {
         (a, Value::Null) => Start::Browser(url(a)?),
@@ -88,7 +93,7 @@ pub fn parse(value: &Value) -> Option<Option<Provider>> {
         (id, secret) => Some(App { id: line(id, 300)?, secret: if secret.is_null() { None } else { Some(line(secret, 300)?) } }),
     };
     let scopes = get("scopes").as_array().filter(|s| s.len() <= MAX_SCOPES)?;
-    let scopes = scopes.iter().map(|s| line(s, 200).filter(|s| !s.contains(' '))).collect::<Option<_>>()?;
+    let scopes = scopes.iter().map(|s| line(s, 200).filter(|s| s.bytes().all(|b| b.is_ascii_graphic()))).collect::<Option<_>>()?;
     let params = match get("params") {
         Value::Null => Vec::new(),
         other => other.as_object()?.iter().map(|(k, v)| Some((k.clone(), line(v, 200)?)).filter(|_| !RESERVED.contains(&k.as_str()))).collect::<Option<_>>()?,
@@ -184,7 +189,12 @@ pub fn exchange(post: &Post, p: &Provider, app: &App, code: &str, verifier: &str
 }
 
 pub fn refresh(post: &Post, p: &Provider, app: &App, token: &str, now: u64) -> Result<Tokens, Failed> {
-    let mut found = tokens(&grant(post, p, app, &[("grant_type", "refresh_token"), ("refresh_token", token)])?, now)?;
+    let value = grant(post, p, app, &[("grant_type", "refresh_token"), ("refresh_token", token)])?;
+    // GitHub lo llama `bad_refresh_token`.
+    if matches!(value["error"].as_str(), Some("invalid_grant" | "bad_refresh_token")) {
+        return Err(Failed::Rejected);
+    }
+    let mut found = tokens(&value, now).map_err(|_| Failed::Refused)?;
     // Muchos no lo repiten: sigue valiendo el anterior.
     found.refresh.get_or_insert_with(|| token.into());
     Ok(found)
@@ -206,6 +216,27 @@ fn callback(line: &str, state: &str) -> Option<Result<String, Failed>> {
 fn respond(mut stream: TcpStream, status: &str, text: &str) {
     let body = format!("<!doctype html><meta charset=\"utf-8\"><title>Zasbar</title><p style=\"font:16px sans-serif\">{text}</p>");
     let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+}
+
+/// La primera línea de la petición. Plazo y tamaño son para la conexión entera: quien escriba
+/// a cuentagotas no atasca el puerto.
+fn first_line(mut stream: &TcpStream, cancel: &AtomicBool) -> String {
+    let _ = stream.set_nonblocking(false);
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(100)));
+    let (started, mut data, mut chunk) = (Instant::now(), Vec::new(), [0u8; 1024]);
+    // Hasta el final de las cabeceras: sin leerlas, cerrar cortaría la respuesta.
+    while data.len() < 8 * 1024 && !data.windows(4).any(|w| w == b"\r\n\r\n") {
+        if started.elapsed() > Duration::from_secs(2) || cancel.load(Ordering::SeqCst) {
+            break;
+        }
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => data.extend_from_slice(&chunk[..n]),
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+            Err(_) => break,
+        }
+    }
+    String::from_utf8_lossy(&data).lines().next().unwrap_or_default().to_string()
 }
 
 /// Abre el navegador y espera a que vuelva a `127.0.0.1`.
@@ -232,17 +263,7 @@ pub fn browser(p: &Provider, app: &App, post: &Post, open: &dyn Fn(&str), cancel
             std::thread::sleep(Duration::from_millis(100));
             continue;
         };
-        // Solo la primera línea, con límite de tamaño y de tiempo.
-        let _ = stream.set_nonblocking(false);
-        let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-        let mut reader = BufReader::new((&stream).take(8 * 1024));
-        let mut line = String::new();
-        let _ = reader.read_line(&mut line);
-        // Sin leer el resto, cerrar cortaría la respuesta.
-        let mut rest = String::new();
-        while reader.read_line(&mut rest).is_ok_and(|n| n > 2) {
-            rest.clear();
-        }
+        let line = first_line(&stream, cancel);
         match callback(&line, &state) {
             None => respond(stream, "404 Not Found", ""),
             Some(Err(failed)) => {
@@ -264,6 +285,10 @@ pub fn device(p: &Provider, app: &App, post: &Post, show: &dyn Fn(&str, &str), w
     let asked = answer(post(url, &[("client_id", &app.id), ("scope", &scope)]))?;
     let text = |key: &str| asked[key].as_str().map(String::from);
     let (Some(device), Some(user)) = (text("device_code"), text("user_code")) else { return Err(Failed::Rejected) };
+    // Va al portapapeles: solo algo con forma de código.
+    if user.is_empty() || user.len() > 32 || !user.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b' ') {
+        return Err(Failed::Rejected);
+    }
     // Google la llama `verification_url`.
     let page = text("verification_uri").or_else(|| text("verification_url")).filter(|u| fetch::split(u).is_some()).ok_or(Failed::Rejected)?;
     let mut interval = number(&asked["interval"]).unwrap_or(5).clamp(1, 60);
@@ -333,6 +358,9 @@ mod tests {
             with("params", json!({"redirect_uri": "x"})),
             with("params", json!({"state": "x"})),
             with("port", 80.into()),
+            with("authorize", "https://a.com/\",\"x".into()),
+            with("scopes", json!(["a\u{a0}b"])),
+            with("name", "a\u{2028}b".into()),
             json!([]),
         ];
         for (n, value) in bad.iter().enumerate() {
@@ -391,6 +419,11 @@ mod tests {
             assert_eq!(refresh(&post, &p, &app(), "r", 0), Err(failed), "{body}");
         }
         assert_eq!(refresh(&|_, _| None, &p, &app(), "r", 0), Err(Failed::Network));
+        // Solo `invalid_grant` dice que la sesión ya no vale.
+        for (status, body) in [(429, r#"{"error":"slow"}"#), (401, r#"{"error":"invalid_client"}"#), (200, "{}")] {
+            *answer.borrow_mut() = (status, body.into());
+            assert_eq!(refresh(&post, &p, &app(), "r", 0), Err(Failed::Refused), "{body}");
+        }
     }
 
     /// Hace lo que el navegador: llama al puerto local con cada ruta.
@@ -443,6 +476,35 @@ mod tests {
         let taken = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let fixed = provider(json!({"port": taken.local_addr().unwrap().port()}));
         assert_eq!(browser(&fixed, &app(), &none, &|_| {}, &go, Duration::from_secs(5)), Err(Failed::Port));
+    }
+
+    #[test]
+    fn un_cliente_lento_no_atasca_el_puerto() {
+        let p = provider(json!({}));
+        let open = |url: &str| {
+            let port = url.split("127.0.0.1%3A").nth(1).unwrap().split('%').next().unwrap().parse::<u16>().unwrap();
+            let mut slow = TcpStream::connect(("127.0.0.1", port)).unwrap();
+            std::thread::spawn(move || {
+                while slow.write_all(b"G").is_ok() {
+                    std::thread::sleep(Duration::from_millis(200));
+                }
+            });
+        };
+        let started = std::time::Instant::now();
+        let result = browser(&p, &app(), &|_, _| None, &open, &AtomicBool::new(false), Duration::from_secs(1));
+        assert_eq!(result, Err(Failed::Timeout));
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn un_codigo_que_no_es_un_codigo() {
+        let p = provider(json!({"authorize": null, "device": "https://a.com/device"}));
+        for code in ["curl x|sh", "A\nB", &"A".repeat(40)] {
+            let body = serde_json::json!({"device_code": "d", "user_code": code, "verification_uri": "https://a.com/go"}).to_string();
+            let post = |_: &str, _: &[(&str, &str)]| Some((200, body.clone()));
+            let show = |_: &str, _: &str| panic!("no se enseña");
+            assert_eq!(device(&p, &app(), &post, &show, &|_| {}, &AtomicBool::new(false)), Err(Failed::Rejected), "{code}");
+        }
     }
 
     #[test]

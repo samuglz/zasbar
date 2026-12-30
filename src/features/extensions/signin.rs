@@ -8,6 +8,7 @@ use super::{
 };
 use crate::platform::{clipboard, http, shell};
 use std::{
+    collections::HashMap,
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc,
@@ -39,6 +40,12 @@ pub enum SignState {
 pub struct Flow {
     pub state: SignState,
     cancel: Arc<AtomicBool>,
+}
+
+fn fail(flows: &mut HashMap<String, Flow>, id: &str, failed: oauth::Failed) {
+    if let Some(flow) = flows.get_mut(id) {
+        flow.state = SignState::Failed(failed);
+    }
 }
 
 pub fn post(url: &str, form: &[(&str, &str)]) -> Option<(u16, String)> {
@@ -111,30 +118,32 @@ impl Extensions {
         let (this, id) = (self.clone(), id.to_string());
         std::thread::spawn(move || {
             let refresh = this.store().tokens(&manifest).filter(stale).and_then(|t| t.refresh);
-            let result = match refresh {
-                Some(token) => oauth::refresh(&*this.post, &provider, &app, &token, memory::now_ms()),
-                None => this.full(&id, &provider, &app, &cancel),
-            };
-            {
+            if let Some(used) = refresh {
+                let result = oauth::refresh(&*this.post, &provider, &app, &used, memory::now_ms());
+                let mut flows = this.flows.lock().unwrap();
+                // Se guarda aunque se haya cancelado: la de antes puede haber dejado de valer.
+                match &result {
+                    Ok(tokens) => this.store().renew_tokens(&manifest, &used, Some(tokens)),
+                    Err(oauth::Failed::Rejected) => this.store().renew_tokens(&manifest, &used, None),
+                    Err(_) => {}
+                }
+                if !cancel.load(Ordering::SeqCst) {
+                    match result {
+                        Ok(_) | Err(oauth::Failed::Rejected) => drop(flows.remove(&id)),
+                        Err(failed) => fail(&mut flows, &id, failed),
+                    }
+                }
+            } else {
+                let result = this.full(&id, &provider, &app, &cancel);
                 let mut flows = this.flows.lock().unwrap();
                 // Cancelado, o sustituido por otro: lo que traiga no vale.
-                if cancel.load(Ordering::SeqCst) {
-                    return;
-                }
-                match result {
-                    Ok(tokens) => {
-                        this.store().set_tokens(&manifest, Some(&tokens));
-                        flows.remove(&id);
-                    }
-                    // Rechazada al renovar: se olvida y se vuelve a pedir.
-                    Err(oauth::Failed::Rejected) if this.store().tokens(&manifest).is_some() => {
-                        this.store().set_tokens(&manifest, None);
-                        flows.remove(&id);
-                    }
-                    Err(failed) => {
-                        if let Some(flow) = flows.get_mut(&id) {
-                            flow.state = SignState::Failed(failed);
+                if !cancel.load(Ordering::SeqCst) {
+                    match result {
+                        Ok(tokens) => {
+                            this.store().set_tokens(&manifest, Some(&tokens));
+                            flows.remove(&id);
                         }
+                        Err(failed) => fail(&mut flows, &id, failed),
                     }
                 }
             }
@@ -179,7 +188,9 @@ impl Extensions {
 
     pub fn set_own_app(&self, id: &str, app: Option<&App>) {
         self.cancel_sign_in(id);
-        self.store().set_own_app(id, app);
+        if let Some(manifest) = self.signing(id) {
+            self.store().set_own_app(&manifest, app);
+        }
     }
 }
 

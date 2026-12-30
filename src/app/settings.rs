@@ -289,7 +289,7 @@ fn account(services: &Services, m: &Manifest) -> ExtensionAccount {
     };
     // Sin activar no hay sesión que iniciar.
     let action = if services.extensions.store().enabled(m) { action } else { "" };
-    let own = services.extensions.store().own_app(&m.id);
+    let own = services.extensions.store().own_app(m);
     ExtensionAccount {
         name: provider.name.as_str().into(),
         status: status.into(),
@@ -373,9 +373,13 @@ pub fn ask_approval(ui: &Ui, services: &Services, id: &str) {
     dialog.set_title(tr("Turn on {}?").replace("{}", &manifest.title).into());
     let forgets = services.extensions.store().would_forget(&manifest);
     // Los programas delante: una lista larga de dominios no los esconde.
-    let mut message = format!("{}{}{}", programs_notice(&manifest), sign_in_notice(&manifest), domains(&manifest));
+    let mut message = format!("{}{}", programs_notice(&manifest), domains(&manifest));
     if forgets {
         message = format!("{message}\n\n{}", tr("It asks for something new: its saved settings and session will be erased."));
+    }
+    // Al final: la lista de permisos puede ser larga y no debe esconder lo demás.
+    if manifest.oauth.is_some() {
+        message = format!("{message}\n\n{}", sign_in_notice(&manifest).trim_end());
     }
     dialog.set_message(message.into());
     dialog.set_action(tr("Turn on").into());
@@ -705,7 +709,7 @@ pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
     state.on_save_app(move |id, client, secret| {
         let Some(ui) = weak.upgrade() else { return };
         let (client, secret) = (client.trim(), secret.trim());
-        let saved = s.extensions.store().own_app(&id);
+        let saved = manifest_of(&s, &id).and_then(|m| s.extensions.store().own_app(&m));
         // La clave no vuelve a la interfaz: en blanco, se conserva la del mismo ID.
         let kept = saved.filter(|a| a.id == client).and_then(|a| a.secret);
         let secret = (!secret.is_empty()).then(|| secret.to_string()).or(kept);
