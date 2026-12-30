@@ -962,3 +962,27 @@ msgstr "No se ha completado el inicio de sesión. Puedes cerrar esta página."
 
 msgid "You can close this page and go back to Zasbar."
 msgstr "Ya puedes cerrar esta página y volver a Zasbar."
+
+msgid "{} needs your own app: set it in Settings → Extensions"
+msgstr "{} necesita tu propia app: ponla en Configuración → Extensiones"
+
+msgid "Press Enter to sign in to {}"
+msgstr "Pulsa Enter para iniciar sesión en {}"
+
+msgid "Enter the code {code} to sign in to {} (copied)"
+msgstr "Escribe el código {code} para entrar en {} (copiado)"
+
+msgid "Waiting for you to sign in to {}…"
+msgstr "Esperando a que inicies sesión en {}…"
+
+msgid "No connection to {}: press Enter to try again"
+msgstr "Sin conexión con {}: pulsa Enter para volver a probar"
+
+msgid "The port to sign in to {} is busy: press Enter to try again"
+msgstr "El puerto para entrar en {} está ocupado: pulsa Enter para volver a probar"
+
+msgid "Could not sign in to {}: press Enter to try again"
+msgstr "No se ha podido iniciar sesión en {}: pulsa Enter para volver a probar"
+
+msgid "Cancel sign-in"
+msgstr "Cancelar el inicio de sesión"

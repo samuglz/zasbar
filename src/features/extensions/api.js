@@ -13,6 +13,10 @@ export const t = (text, values = {}) =>
     String(Object.hasOwn(texts, text) ? texts[text] : text)
         .replace(/\{(\w+)\}/g, (hole, name) => Object.hasOwn(values, name) ? String(values[name]) : hole);
 
+// La sesión iniciada con el proveedor del manifiesto.
+export const oauth = Object.freeze({ token: globalThis.__token ?? undefined });
+delete globalThis.__token;
+
 // Lo que Zasbar recuerda de antes, y los cambios que hay que contarle.
 const stored = globalThis.__memory;
 delete globalThis.__memory;

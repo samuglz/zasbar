@@ -96,7 +96,7 @@ impl Engine {
     }
 
     fn with_limit(source: &str, init: Init, send: Box<Transport<'static>>, limit: Duration) -> Result<Engine, Failure> {
-        let Init { network, preferences, language, texts, memory, programs } = init;
+        let Init { network, preferences, language, texts, memory, programs, token } = init;
         let failed = |e: rquickjs::Error| Failure::Script(e.to_string());
         let runtime = Runtime::new().map_err(failed)?;
         runtime.set_memory_limit(MEMORY);
@@ -146,6 +146,7 @@ impl Engine {
             ctx.globals().set("__preferences", ctx.json_parse(preferences)?)?;
             ctx.globals().set("__language", language)?;
             ctx.globals().set("__texts", ctx.json_parse(serde_json::json!(texts).to_string())?)?;
+            ctx.globals().set("__token", token)?;
             ctx.globals().set("__memory", ctx.json_parse(serde_json::json!(memory).to_string())?)?;
             let (api, ready) = Module::declare(ctx.clone(), "zasbar", API)?.eval()?;
             ready.finish::<()>()?;
@@ -256,21 +257,21 @@ mod tests {
     fn init(preferences: BTreeMap<String, Value>) -> Init {
         let texts = [("Created #{number}".to_string(), "Creada #{number}".to_string())].into();
         let memory = [("old".to_string(), ("v".to_string(), 1))].into();
-        Init { network: vec!["api.github.com".into()], preferences, language: "es".into(), texts, memory, programs: programs() }
+        Init { network: vec!["api.github.com".into()], preferences, language: "es".into(), texts, memory, programs: programs(), token: Some("tk".into()) }
     }
 
     #[test]
     fn la_memoria_se_lee_y_los_cambios_salen_aunque_falle() {
-        let source = r#"import { list, memory } from "zasbar";
+        let source = r#"import { list, memory, oauth } from "zasbar";
             export function c() {
                 memory.set("key", "s1", { minutes: 5 });
                 memory.remove("gone");
-                return list([memory.get("key"), memory.get("old"), memory.get("gone")].map(v => ({ title: String(v) })));
+                return list([memory.get("key"), memory.get("old"), memory.get("gone"), oauth.token].map(v => ({ title: String(v) })));
             }
             export function bad() { memory.set("b", "1"); throw new Error("no"); }"#;
         let mut engine = engine(source).unwrap();
         let titles: Vec<String> = entries(engine.search("c", "").unwrap()).into_iter().map(|e| e.title).collect();
-        assert_eq!(titles, ["s1", "undefined", "undefined"]);
+        assert_eq!(titles, ["s1", "undefined", "undefined", "tk"]);
         let changes = engine.take_memory();
         assert_eq!((changes[0].value.as_deref(), changes[0].minutes, changes[1].value.as_deref()), (Some("s1"), 5, None));
         assert!(engine.search("bad", "").is_err());
