@@ -379,7 +379,11 @@ mod tests {
         let source = include_str!("../../../examples/extensions/github/index.js");
         let load = |token: &str| {
             let send = Box::new(|_: &crate::features::extensions::fetch::Request, _: &str, path: &str| {
-                let body: &[u8] = if path.starts_with("/search/repositories") {
+                let body: &[u8] = if path == "/repos/a/b/readme" {
+                    b"# a/b"
+                } else if path == "/repos/a/b/issues" {
+                    br#"{"number":7,"html_url":"https://github.com/a/b/issues/7"}"#
+                } else if path.starts_with("/search/repositories") {
                     br#"{"items":[{"full_name":"a/b","stargazers_count":3,"html_url":"https://github.com/a/b"}]}"#
                 } else {
                     br#"{"items":[{"title":"Fix it","number":4,"repository_url":"https://api.github.com/repos/a/b","html_url":"https://github.com/a/b/pull/4"}]}"#
@@ -397,6 +401,17 @@ mod tests {
         assert!(matches!(anonymous.search("myPullRequests", ""), Err(Failure::Script(m)) if m.starts_with("Add your token")));
         let pr = &entries(load("t").search("myPullRequests", "").unwrap())[0];
         assert_eq!((pr.title.as_str(), pr.detail.as_str()), ("Fix it", "a/b #4"));
+
+        // Ver el README abre un detalle y crear una incidencia es un formulario.
+        let mut engine = load("t");
+        let found = engine.search("searchRepos", "a").unwrap();
+        let readme = engine.act(found.view.as_ref().unwrap().id, 0).unwrap().view.unwrap();
+        assert!(matches!(readme.body, Body::Detail { markdown, .. } if markdown == "# a/b"));
+        let empty = engine.search("createIssue", "").unwrap().view.unwrap();
+        assert!(matches!(&empty.body, Body::Form { fields, .. } if fields.len() == 3));
+        let values = serde_json::json!({"repo": "a/b", "title": "T"});
+        let created = engine.submit(empty.id, values.as_object().unwrap()).unwrap().view.unwrap();
+        assert!(matches!(created.body, Body::Detail { markdown, .. } if markdown.contains("#7")));
     }
 
     #[test]
