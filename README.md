@@ -26,7 +26,7 @@ shortcut without wasting memory or depending on external programs.
 ## Extensions
 
 Third parties can add commands, written in JavaScript, that run in a separate process and only
-reach the web domains you approve. A command can show lists, Markdown pages and forms,
+reach the web domains you approve, or use a program that Zasbar downloads and checks for them. A command can show lists, Markdown pages and forms,
 with its own icon and translations. See [docs/extensions.md](docs/extensions.md) and the
 [GitHub example](examples/extensions/github).
 
