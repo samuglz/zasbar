@@ -190,12 +190,14 @@ impl Extensions {
         self.found.lock().unwrap().iter().find(|f| f.id == id).cloned()
     }
 
-    pub fn install(&self, listing: &Listing, fetch: &Fetch) -> Result<(), install::Failed> {
+    pub fn install(self: &Arc<Self>, listing: &Listing, fetch: &Fetch) -> Result<(), install::Failed> {
         let (Some(root), Some(staging)) = (&self.root, self.data("downloads")) else { return Err(install::Failed::Disk) };
         install::install(listing, root, &staging, &|path| fetch(path))?;
         self.store.set_installed_from(&listing.id, &listing.commit);
         self.memory.clear(&listing.id);
         self.rescan();
+        // Borra lo que ya no pide y baja lo nuevo.
+        self.prepare(&listing.id);
         Ok(())
     }
 
@@ -309,8 +311,13 @@ impl Extensions {
         let init = Init { network: manifest.network.clone(), preferences: self.store.preferences(&manifest), language, texts, memory: values, programs };
         let changed = self.changed.lock().unwrap().clone().unwrap_or_else(|| Arc::new(|| {}));
         let network = init.network.clone();
-        let (kept, extension) = (self.memory.clone(), manifest.id.clone());
-        let remember = Box::new(move |changes: &[memory::Change]| kept.apply(&extension, changes, memory::now_ms()));
+        let (this, asked) = (self.clone(), manifest.clone());
+        // Una respuesta que llega tras desactivarla no vuelve a guardar nada.
+        let remember = Box::new(move |changes: &[memory::Change]| {
+            if this.store.enabled(&asked) {
+                this.memory.apply(&asked.id, changes, memory::now_ms());
+            }
+        });
         let session = Session::start(&std::env::current_exe().ok()?, &dir, init, changed, remember)?;
         let found = manifest.commands.iter().find(|c| c.name == command)?;
         let picture = found.icon.as_ref().or(manifest.icon.as_ref()).map(|i| picture(&dir, i));
@@ -375,6 +382,10 @@ mod tests {
         // Con uno propio no hace falta el descargado.
         extensions.store().set_program_path("demo", "t", Some(&base.join("tool")));
         assert_eq!(extensions.program_state("demo", &program), ProgramState::Ready(base.join("tool")));
+        extensions.store().set_program_path("demo", "t", Some(&base.join("gone.exe")));
+        let waiting = extensions.open(">ext:demo:c").unwrap();
+        assert!(waiting.search("")[0].title.contains("Settings"), "{}", waiting.search("")[0].title);
+        extensions.store().set_program_path("demo", "t", Some(&base.join("tool")));
         assert!(extensions.uninstall("demo"));
         assert!(!base.join("programs").join("demo").exists() && base.join("tool").exists());
         std::fs::remove_dir_all(&base).unwrap();

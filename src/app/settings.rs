@@ -314,8 +314,8 @@ fn programs_notice(m: &Manifest) -> String {
     if m.programs.is_empty() {
         return String::new();
     }
-    let list: String = m.programs.iter().map(|p| format!("\n{} · {} MB\n{}", p.name, p.size.div_ceil(1024 * 1024), p.url)).collect();
-    format!("\n\n{}{list}\n\n{}", tr("It will download and run:"), tr("Programs run with your permissions: the domain limit does not apply to them."))
+    let list: String = m.programs.iter().map(|p| format!("\n{} · {} · {} MB\n{}", p.name, p.file, p.size.div_ceil(1024 * 1024), p.url)).collect();
+    format!("{}{list}\n\n{}\n\n", tr("It will download and run:"), tr("Programs run with your permissions: the domain limit does not apply to them."))
 }
 
 fn domains(m: &Manifest) -> String {
@@ -340,7 +340,8 @@ pub fn ask_approval(ui: &Ui, services: &Services, id: &str) {
     let dialog = ui.global::<Dialog>();
     dialog.set_title(tr("Turn on {}?").replace("{}", &manifest.title).into());
     let forgets = services.extensions.store().would_forget(&manifest);
-    let mut message = format!("{}{}", domains(&manifest), programs_notice(&manifest));
+    // Los programas delante: una lista larga de dominios no los esconde.
+    let mut message = format!("{}{}", programs_notice(&manifest), domains(&manifest));
     if forgets {
         message = format!("{message}\n\n{}", tr("It asks for new domains: its saved settings will be erased."));
     }

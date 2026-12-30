@@ -169,7 +169,11 @@ pub fn decode_answer(line: &str) -> Option<Answer> {
 pub fn changes(value: &Value) -> Vec<Change> {
     let change = |c: &Value| {
         let name = c["name"].as_str().filter(|n| n.len() <= MAX_BYTES)?.to_string();
-        let value = c["value"].as_str().filter(|v| v.len() <= MAX_BYTES).map(String::from);
+        let value = c["value"].as_str();
+        if value.is_some_and(|v| v.len() > MAX_BYTES) {
+            return None;
+        }
+        let value = value.map(String::from);
         Some(Change { name, value, minutes: c["minutes"].as_u64().unwrap_or_default() })
     };
     value.as_array().map(Vec::as_slice).unwrap_or_default().iter().take(MAX_CHANGES).filter_map(change).collect()
@@ -254,6 +258,13 @@ pub fn is_web(url: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn un_valor_enorme_no_borra_el_anterior() {
+        let value = json!([{"name": "k", "value": "x".repeat(MAX_BYTES + 1)}, {"name": "l", "value": null}]);
+        let names: Vec<_> = changes(&value).into_iter().map(|c| c.name).collect();
+        assert_eq!(names, ["l"]);
+    }
 
     #[test]
     fn el_secreto_viaja_marcado() {

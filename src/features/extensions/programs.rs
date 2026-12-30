@@ -68,9 +68,14 @@ pub fn valid_url(url: &str) -> bool {
     url.len() <= 500 && parts.len() == 6 && parts.iter().all(plain) && parts[2..4] == ["releases", "download"] && (url.ends_with(".zip") || url.ends_with(".exe"))
 }
 
+/// Uno por programa: dos pueden salir del mismo zip. Empieza por la huella, para limpiar.
+fn folder(program: &Program) -> String {
+    format!("{}-{}", program.sha256, program.name)
+}
+
 /// El que ya está bajado y comprobado. `dir` es la carpeta de programas de la extensión.
 pub fn installed(program: &Program, dir: &Path) -> Option<PathBuf> {
-    Some(dir.join(&program.sha256).join(&program.file)).filter(|f| f.is_file())
+    Some(dir.join(folder(program)).join(&program.file)).filter(|f| f.is_file())
 }
 
 /// Lo baja con `fetch` (dirección, destino, tamaño) si no está. Entero o nada.
@@ -78,7 +83,8 @@ pub fn ensure(program: &Program, dir: &Path, fetch: &dyn Fn(&str, &Path, u64) ->
     if let Some(found) = installed(program, dir) {
         return Ok(found);
     }
-    let (part, unpacked, target) = (dir.join(format!("{}.part", program.sha256)), dir.join(format!("{}.tmp", program.sha256)), dir.join(&program.sha256));
+    let own = folder(program);
+    let (part, unpacked, target) = (dir.join(format!("{own}.part")), dir.join(format!("{own}.tmp")), dir.join(&own));
     let clean = || {
         let _ = fs::remove_file(&part);
         let _ = fs::remove_dir_all(&unpacked);
@@ -130,6 +136,21 @@ mod tests {
     use std::cell::Cell;
 
     const URL: &str = "https://github.com/o/r/releases/download/v1/a.zip";
+
+    #[test]
+    fn dos_programas_del_mismo_zip() {
+        let base = std::env::temp_dir().join(format!("zasbar-pareja-{}", std::process::id()));
+        fs::create_dir_all(&base).unwrap();
+        fs::write(base.join("a.exe"), "uno").unwrap();
+        let sha256 = hash::sha256(&base.join("a.exe")).unwrap();
+        let first = Program { name: "a".into(), url: "https://github.com/o/r/releases/download/v1/a.exe".into(), sha256, size: 3, file: "a.exe".into() };
+        let second = Program { name: "b".into(), file: "b.exe".into(), ..first.clone() };
+        let fetch = |_: &str, target: &Path, _: u64| fs::copy(base.join("a.exe"), target).is_ok();
+        let one = ensure(&first, &base.join("p"), &fetch).unwrap();
+        let two = ensure(&second, &base.join("p"), &fetch).unwrap();
+        assert!(one.is_file() && two.is_file());
+        fs::remove_dir_all(&base).unwrap();
+    }
 
     #[test]
     fn solo_acepta_publicaciones_de_github() {

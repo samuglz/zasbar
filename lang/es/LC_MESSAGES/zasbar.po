@@ -953,3 +953,6 @@ msgstr "Los programas corren con tus permisos: el límite de dominios no se les 
 
 msgid "Its code will not connect to the internet."
 msgstr "Su código no se conectará a internet."
+
+msgid "{} is not where you chose it: change it in Settings → Extensions"
+msgstr "{} no está donde lo elegiste: cámbialo en Configuración → Extensiones"

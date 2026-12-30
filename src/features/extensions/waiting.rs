@@ -20,6 +20,8 @@ impl Waiting {
                 ProgramState::Ready(_) => return None,
                 ProgramState::Downloading => tr("Downloading {}…"),
                 ProgramState::Failed => tr("Could not download {}: press Enter to try again"),
+                // Con un .exe propio no hay nada que volver a bajar.
+                ProgramState::Missing if self.extensions.store().program_path(extension, &program.name).is_some() => tr("{} is not where you chose it: change it in Settings → Extensions"),
                 ProgramState::Missing => tr("{} is missing: press Enter to try again"),
             };
             Some(text.replace("{}", &program.name))

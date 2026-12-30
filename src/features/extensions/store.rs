@@ -158,7 +158,7 @@ impl Store {
 
 /// Lo que se aprueba de cada programa: de dónde sale y cuál es.
 fn approval(m: &Manifest) -> Vec<String> {
-    m.programs.iter().map(|p| format!("{} {} {}", p.name, p.url, p.sha256)).collect()
+    m.programs.iter().map(|p| format!("{} {} {} {}", p.name, p.url, p.sha256, p.file)).collect()
 }
 
 /// Los ajustes se dieron para unos dominios (`domains`, que sobrevive a desactivar): si la
@@ -189,6 +189,17 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
     use crate::features::extensions::manifest;
+
+    #[test]
+    fn otro_exe_del_mismo_zip_pide_permiso() {
+        let store = Store::open(None);
+        let manifest = |file: &str| {
+            let json = format!(r#"{{"api":4,"title":"D","commands":[{{"name":"c","title":"C"}}],"programs":[{{"name":"t","url":"https://github.com/o/r/releases/download/v1/a.zip","sha256":"{}","size":1,"file":"{file}"}}]}}"#, "a".repeat(64));
+            super::super::manifest::parse("demo", &json).unwrap()
+        };
+        store.enable(&manifest("a.exe"));
+        assert!(!store.enabled(&manifest("b.exe")));
+    }
 
     #[test]
     fn cambiar_un_programa_pide_permiso_sin_borrar_ajustes() {

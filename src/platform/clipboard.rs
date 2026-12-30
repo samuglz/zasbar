@@ -62,11 +62,19 @@ pub fn write_secret(text: &str) -> Option<u32> {
 
 /// Vacía el portapapeles si nadie ha copiado nada desde `written`.
 pub fn clear_if(written: u32) {
-    unsafe {
-        if sequence() == written && OpenClipboard(None).is_ok() {
-            let _ = EmptyClipboard();
-            let _ = CloseClipboard();
+    // Otra aplicación puede tenerlo abierto justo entonces: se insiste unos segundos.
+    for _ in 0..20 {
+        if sequence() != written {
+            return;
         }
+        unsafe {
+            if OpenClipboard(None).is_ok() {
+                let _ = EmptyClipboard();
+                let _ = CloseClipboard();
+                return;
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
     }
 }
 

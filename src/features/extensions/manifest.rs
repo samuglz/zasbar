@@ -193,7 +193,8 @@ fn list(value: &Value) -> Option<&[Value]> {
 }
 
 fn text(value: &Value) -> String {
-    value.as_str().unwrap_or_default().chars().take(MAX_TEXT).collect()
+    // Sin saltos de línea: empujarían el resto del diálogo fuera de la ventana.
+    value.as_str().unwrap_or_default().chars().take(MAX_TEXT).map(|c| if c.is_control() { ' ' } else { c }).collect()
 }
 
 fn required(value: &Value) -> Option<String> {
@@ -228,6 +229,12 @@ mod tests {
 
     const OK: &str = r#"{"api":1,"title":"GitHub","commands":[{"name":"searchRepos","title":"Buscar código"}],
         "network":["api.github.com"],"preferences":[{"name":"token","title":"Token","type":"password"}]}"#;
+
+    #[test]
+    fn el_titulo_no_tiene_saltos_de_linea() {
+        let json = r#"{"api":1,"title":"a\n\n\tb","commands":[{"name":"c","title":"C"}]}"#;
+        assert_eq!(parse("demo", json).unwrap().title, "a   b");
+    }
 
     #[test]
     fn lee_un_manifiesto() {
