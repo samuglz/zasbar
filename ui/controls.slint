@@ -145,14 +145,15 @@ export component TextField inherits Rectangle {
 export component Select inherits VerticalLayout {
     in property <[string]> options;
     in property <int> current;
+    in property <string> placeholder;
     callback chosen(int);
     property <bool> open;
 
     width: 230px;
     spacing: 4px;
 
-    Button {
-        text: (root.current < root.options.length ? root.options[root.current] : "") + "  ▼";
+    main := Button {
+        text: (root.current < root.options.length ? root.options[root.current] : root.placeholder) + "  ▼";
         clicked => { root.open = !root.open; }
     }
     if root.open: VerticalLayout {
@@ -162,6 +163,8 @@ export component Select inherits VerticalLayout {
             active: n == root.current;
             clicked => {
                 root.open = false;
+                // Este botón desaparece: sin esto el teclado se queda sin dueño.
+                main.focus();
                 root.chosen(n);
             }
         }

@@ -27,14 +27,10 @@ export component FormPage inherits Rectangle {
                     font-size: 12px;
                     wrap: word-wrap;
                 }
-                for field[i] in Page.fields: row := FieldInput {
+                for field[i] in Page.fields: FieldInput {
                     field: field;
                     locked: Page.busy;
                     first: i == 0;
-                    focused => {
-                        if (self.y < -list.content-y) { list.content-y = -self.y; }
-                        if (self.y + self.height > list.height - list.content-y) { list.content-y = min(0px, list.height - self.y - self.height - 8px); }
-                    }
                     typed(text) => { Page.typed(i, text); }
                     switched => { Page.switched(i); }
                     chosen(n) => { Page.chosen(i, n); }

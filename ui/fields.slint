@@ -102,10 +102,7 @@ export component FieldInput inherits VerticalLayout {
     callback calendar(int, int);
     callback day-picked(int);
     callback cleared();
-    // La fila ha recibido el foco: el formulario se desplaza hasta ella.
-    callback focused();
     property <bool> picking;
-
     spacing: 4px;
     alignment: start;
 
@@ -140,7 +137,6 @@ export component FieldInput inherits VerticalLayout {
                 if (root.clear-secret && root.field.kind == 2) { self.text = ""; }
             }
             init => { if (root.first) { self.focus(); } }
-            changed has-focus => { if (self.has-focus) { root.focused(); } }
         }
         if line.text == "": Text {
             x: 10px;
@@ -172,7 +168,6 @@ export component FieldInput inherits VerticalLayout {
             accessible-label: root.field.title;
             edited => { root.typed(self.text); }
             init => { if (root.first) { self.focus(); } }
-            changed has-focus => { if (self.has-focus) { root.focused(); } }
         }
     }
     if root.field.kind == 3: HorizontalLayout {
@@ -183,93 +178,96 @@ export component FieldInput inherits VerticalLayout {
             toggled => { if (!root.locked) { root.switched(); } }
         }
     }
-    if root.field.kind == 4: HorizontalLayout {
-        alignment: start;
-        spacing: 6px;
-        Button {
-            text: root.field.text == "" ? @tr("Choose a date") : root.field.text;
-            clicked => {
-                if (!root.locked) {
-                    root.picking = !root.picking;
-                    root.calendar(0, 0);
+    if root.field.kind == 4: VerticalLayout {
+        spacing: 4px;
+        HorizontalLayout {
+            alignment: start;
+            spacing: 6px;
+            date-button := Button {
+                text: root.field.text == "" ? @tr("Choose a date") : root.field.text;
+                clicked => {
+                    if (!root.locked) {
+                        root.picking = !root.picking;
+                        root.calendar(0, 0);
+                    }
                 }
             }
-        }
-        if !root.field.required && root.field.text != "": Button {
-            text: @tr("Clear");
-            clicked => { if (!root.locked) { root.picking = false; root.cleared(); } }
-        }
-    }
-    if root.field.kind == 4 && root.picking: HorizontalLayout {
-        alignment: start;
-        Rectangle {
-            width: 7 * 32px + 12px;
-            height: month.preferred-height;
-            border-radius: 8px;
-            border-width: keys.has-focus ? 1px : 0px;
-            border-color: Theme.accent;
-            forward-focus: keys;
-            keys := FocusScope {
-                init => { self.focus(); root.focused(); }
-                key-pressed(e) => {
-                    if (e.text == Key.LeftArrow) { root.calendar(-1, 0); return accept; }
-                    if (e.text == Key.RightArrow) { root.calendar(1, 0); return accept; }
-                    if (e.text == Key.UpArrow) { root.calendar(-7, 0); return accept; }
-                    if (e.text == Key.DownArrow) { root.calendar(7, 0); return accept; }
-                    if (e.text == Key.PageUp) { root.calendar(0, -1); return accept; }
-                    if (e.text == Key.PageDown) { root.calendar(0, 1); return accept; }
-                    if (e.text == Key.Return && !e.modifiers.control) { root.picking = false; root.day-picked(root.field.cursor); return accept; }
-                    if (e.text == Key.Escape) { root.picking = false; return accept; }
-                    reject
-                }
+            if !root.field.required && root.field.text != "": Button {
+                text: @tr("Clear");
+                clicked => { if (!root.locked) { root.picking = false; date-button.focus(); root.cleared(); } }
             }
-            month := VerticalLayout {
-                padding: 6px;
-                spacing: 4px;
-                HorizontalLayout {
-                    spacing: 6px;
-                    Button { text: "‹"; clicked => { root.calendar(0, -1); } }
-                    Text {
-                        horizontal-stretch: 1;
-                        text: root.field.month;
-                        color: Theme.text;
-                        font-size: 13px;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
+        }
+        if root.picking: HorizontalLayout {
+            alignment: start;
+            Rectangle {
+                width: 7 * 32px + 12px;
+                height: month.preferred-height;
+                border-radius: 8px;
+                border-width: keys.has-focus ? 1px : 0px;
+                border-color: Theme.accent;
+                forward-focus: keys;
+                keys := FocusScope {
+                    init => { self.focus(); }
+                    key-pressed(e) => {
+                        if (e.text == Key.LeftArrow) { root.calendar(-1, 0); return accept; }
+                        if (e.text == Key.RightArrow) { root.calendar(1, 0); return accept; }
+                        if (e.text == Key.UpArrow) { root.calendar(-7, 0); return accept; }
+                        if (e.text == Key.DownArrow) { root.calendar(7, 0); return accept; }
+                        if (e.text == Key.PageUp) { root.calendar(0, -1); return accept; }
+                        if (e.text == Key.PageDown) { root.calendar(0, 1); return accept; }
+                        if (e.text == Key.Return && !e.modifiers.control) { root.picking = false; date-button.focus(); root.day-picked(root.field.cursor); return accept; }
+                        if (e.text == Key.Escape) { root.picking = false; date-button.focus(); return accept; }
+                        reject
                     }
-                    Button { text: "›"; clicked => { root.calendar(0, 1); } }
                 }
-                Rectangle {
-                    height: 20px + ceil(root.field.days.length / 7) * 26px;
-                    for name[n] in [@tr("Mo"), @tr("Tu"), @tr("We"), @tr("Th"), @tr("Fr"), @tr("Sa"), @tr("Su")]: Text {
-                        x: n * 32px;
-                        y: 0px;
-                        width: 32px;
-                        height: 20px;
-                        text: name;
-                        color: Theme.muted;
-                        font-size: 11px;
-                        horizontal-alignment: center;
-                    }
-                    for day[n] in root.field.days: Rectangle {
-                        x: mod(n, 7) * 32px;
-                        y: 20px + floor(n / 7) * 26px;
-                        width: 30px;
-                        height: 24px;
-                        border-radius: 6px;
-                        background: day != "" && day.to-float() == root.field.cursor ? Theme.accent : touch.has-hover && day != "" ? Theme.hover : transparent;
-                        accessible-role: button;
-                        accessible-label: day;
-                        accessible-action-default => { touch.clicked(); }
+                month := VerticalLayout {
+                    padding: 6px;
+                    spacing: 4px;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Button { text: "‹"; clicked => { root.calendar(0, -1); } }
                         Text {
-                            text: day;
-                            color: day != "" && day.to-float() == root.field.cursor ? white : Theme.text;
-                            font-size: 12px;
+                            horizontal-stretch: 1;
+                            text: root.field.month;
+                            color: Theme.text;
+                            font-size: 13px;
                             horizontal-alignment: center;
                             vertical-alignment: center;
                         }
-                        touch := TouchArea {
-                            clicked => { if (day != "") { root.picking = false; root.day-picked(day.to-float()); } }
+                        Button { text: "›"; clicked => { root.calendar(0, 1); } }
+                    }
+                    Rectangle {
+                        height: 20px + ceil(root.field.days.length / 7) * 26px;
+                        for name[n] in [@tr("Mo"), @tr("Tu"), @tr("We"), @tr("Th"), @tr("Fr"), @tr("Sa"), @tr("Su")]: Text {
+                            x: n * 32px;
+                            y: 0px;
+                            width: 32px;
+                            height: 20px;
+                            text: name;
+                            color: Theme.muted;
+                            font-size: 11px;
+                            horizontal-alignment: center;
+                        }
+                        for day[n] in root.field.days: Rectangle {
+                            x: mod(n, 7) * 32px;
+                            y: 20px + floor(n / 7) * 26px;
+                            width: 30px;
+                            height: 24px;
+                            border-radius: 6px;
+                            background: day != "" && day.to-float() == root.field.cursor ? Theme.accent : touch.has-hover && day != "" ? Theme.hover : transparent;
+                            accessible-role: button;
+                            accessible-label: day;
+                            accessible-action-default => { touch.clicked(); }
+                            Text {
+                                text: day;
+                                color: day != "" && day.to-float() == root.field.cursor ? white : Theme.text;
+                                font-size: 12px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            touch := TouchArea {
+                                clicked => { if (day != "") { root.picking = false; date-button.focus(); root.day-picked(day.to-float()); } }
+                            }
                         }
                     }
                 }
@@ -281,6 +279,7 @@ export component FieldInput inherits VerticalLayout {
         Select {
             options: root.field.options;
             current: root.field.chosen;
+            placeholder: @tr("Choose an option");
             chosen(n) => { if (!root.locked) { root.chosen(n); } }
         }
     }

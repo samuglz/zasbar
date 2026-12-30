@@ -842,3 +842,6 @@ msgstr "Octubre"
 
 msgid "August"
 msgstr "Agosto"
+
+msgid "Choose an option"
+msgstr "Elige una opción"
