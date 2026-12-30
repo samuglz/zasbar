@@ -195,7 +195,11 @@ export component Ui inherits Window {
                 return accept;
             }
             if (SettingsState.open) {
-                if (e.text == Key.Escape) { SettingsState.close(); return accept; }
+                if (e.text == Key.Escape) {
+                    // Desde la página de una extensión se vuelve primero a la lista.
+                    if (SettingsState.extension != "") { SettingsState.extension = ""; } else { SettingsState.close(); }
+                    return accept;
+                }
                 return reject;
             }
             if (root.picking) {

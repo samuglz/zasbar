@@ -1,6 +1,9 @@
 //! Peticiones HTTPS con WinHTTP, que ya viene con Windows.
 
-use std::ffi::c_void;
+use std::{
+    ffi::c_void,
+    time::{Duration, Instant},
+};
 use windows::{
     core::{w, HSTRING, PCWSTR},
     Win32::Networking::WinHttp::*,
@@ -55,8 +58,11 @@ fn number(response: &Response, what: u32) -> Option<u32> {
 
 /// A dónde redirige esa dirección, sin seguirla.
 pub fn redirect(host: &str, path: &str) -> Option<String> {
-    let response = get(host, path, false)?;
-    let mut buffer = [0u16; 1024];
+    location(&get(host, path, false)?)
+}
+
+fn location(response: &Response) -> Option<String> {
+    let mut buffer = [0u16; 2048];
     let mut size = std::mem::size_of_val(&buffer) as u32;
     unsafe {
         WinHttpQueryHeaders(response.request.0, WINHTTP_QUERY_LOCATION, PCWSTR::null(), Some(buffer.as_mut_ptr().cast()), &mut size, std::ptr::null_mut()).ok()?;
@@ -87,4 +93,50 @@ pub fn download(host: &str, path: &str) -> Option<Vec<u8>> {
         }
     }
     (content.len() == expected).then_some(content)
+}
+
+/// Lo que responde un servidor, sin haber seguido ninguna redirección.
+pub struct Reply {
+    pub status: u16,
+    pub location: Option<String>,
+    pub body: Vec<u8>,
+}
+
+/// Una petición para una extensión: sin redirecciones, sin cookies, sin iniciar sesión con la
+/// cuenta de Windows, con 15 s de plazo y 5 MB como máximo.
+pub fn request(method: &str, host: &str, path: &str, headers: &[(String, String)], body: &[u8]) -> Option<Reply> {
+    const LIMIT: usize = 5 * 1024 * 1024;
+    const TIMEOUT_MS: i32 = 15_000;
+    let started = Instant::now();
+    let headers: Vec<u16> = headers.iter().map(|(n, v)| format!("{n}: {v}\r\n")).collect::<String>().encode_utf16().collect();
+    unsafe {
+        let session = Handle::new(WinHttpOpen(w!("Zasbar"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0))?;
+        WinHttpSetTimeouts(session.0, TIMEOUT_MS, TIMEOUT_MS, TIMEOUT_MS, TIMEOUT_MS).ok()?;
+        let connection = Handle::new(WinHttpConnect(session.0, &HSTRING::from(host), INTERNET_DEFAULT_HTTPS_PORT, 0))?;
+        let request = Handle::new(WinHttpOpenRequest(connection.0, &HSTRING::from(method), &HSTRING::from(path), PCWSTR::null(), PCWSTR::null(), std::ptr::null(), WINHTTP_FLAG_SECURE))?;
+        let disabled = (WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_REDIRECTS | WINHTTP_DISABLE_AUTHENTICATION).to_ne_bytes();
+        WinHttpSetOption(Some(request.0), WINHTTP_OPTION_DISABLE_FEATURE, Some(&disabled)).ok()?;
+        let never = WINHTTP_AUTOLOGON_SECURITY_LEVEL_HIGH.to_ne_bytes();
+        WinHttpSetOption(Some(request.0), WINHTTP_OPTION_AUTOLOGON_POLICY, Some(&never)).ok()?;
+        let headers = (!headers.is_empty()).then_some(headers.as_slice());
+        let data = (!body.is_empty()).then_some(body.as_ptr().cast::<c_void>());
+        WinHttpSendRequest(request.0, headers, data, body.len() as u32, body.len() as u32, 0).ok()?;
+        WinHttpReceiveResponse(request.0, std::ptr::null_mut()).ok()?;
+        let response = Response { request, _connection: connection, _session: session };
+        let status = number(&response, WINHTTP_QUERY_STATUS_CODE)? as u16;
+        let location = location(&response);
+        let (mut content, mut chunk) = (Vec::new(), vec![0u8; 64 * 1024]);
+        loop {
+            let mut read = 0;
+            WinHttpReadData(response.request.0, chunk.as_mut_ptr().cast(), chunk.len() as u32, &mut read).ok()?;
+            if read == 0 {
+                break;
+            }
+            content.extend_from_slice(&chunk[..read as usize]);
+            if content.len() > LIMIT || started.elapsed() > Duration::from_millis(TIMEOUT_MS as u64) {
+                return None;
+            }
+        }
+        Some(Reply { status, location, body: content })
+    }
 }

@@ -4,7 +4,7 @@ use crate::features::actions::{MenuAction, OPEN};
 use crate::features::marks::Marks;
 use crate::features::system::Action;
 use crate::{
-    features::{self, i18n::tr, update, apps::Apps, clipboard::Clipboard, emoji::Emojis, files::Files, grid, launcher::Launcher, layouts::{Layouts, Spot}, settings::Settings, todo::Todo, usage::Usage, Feature, Item, Notice, Outcome},
+    features::{self, extensions::Extensions, i18n::tr, update, apps::Apps, clipboard::Clipboard, emoji::Emojis, files::Files, grid, launcher::Launcher, layouts::{Layouts, Spot}, settings::Settings, todo::Todo, usage::Usage, Feature, Item, Notice, Outcome},
     platform::{arrange::Snapshot, autostart, hook, icons, instance, keyboard, screen::{self, Screen}, shell, toast, window},
 };
 use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
@@ -38,6 +38,8 @@ struct View {
     /// El menú abierto: sobre qué resultado, sus acciones y cuáles quedan tras filtrar.
     menu: RefCell<(String, Vec<MenuAction>)>,
     menu_shown: RefCell<Vec<usize>>,
+    /// La extensión que espera a que se confirme que se activa.
+    approving: RefCell<Option<features::extensions::manifest::Manifest>>,
     /// La acción que espera a que se confirme.
     pending: RefCell<Option<(String, &'static str)>>,
     /// Posición o disposición que espera a que se confirme sustituir la que ya había.
@@ -138,7 +140,7 @@ fn current() -> Option<Arc<dyn Feature>> {
 /// Textos de la utilidad abierta, en el idioma actual.
 fn retitle(ui: &Ui) {
     let Some(feature) = current() else { return };
-    ui.set_placeholder(feature.placeholder().into());
+    ui.set_placeholder(feature.custom_placeholder().unwrap_or_else(|| feature.placeholder().into()).into());
     ui.set_compact(feature.compact());
     let hints: Vec<Hint> = feature
         .hints()
@@ -379,7 +381,7 @@ fn fill_menu(ui: &Ui, query: &str) {
             let start = top;
             top += if line { 41.0 } else { 32.0 };
             let keys = a.keys.split(' ').filter(|k| !k.is_empty()).map(SharedString::from);
-            ActionRow { label: a.label.into(), keys: ModelRc::new(VecModel::from_iter(keys)), danger: a.danger, line, top: start }
+            ActionRow { label: a.label.as_ref().into(), keys: ModelRc::new(VecModel::from_iter(keys)), danger: a.danger, line, top: start }
         })
         .collect();
     let state = ui.global::<Actions>();
@@ -397,14 +399,14 @@ fn choose(ui: &Ui, key: &str) {
     let menu = view.menu.borrow();
     let id = menu.0.clone();
     let Some(action) = menu.1.iter().find(|a| a.key == key) else { return };
-    let (key, label, danger, confirm) = (action.key, action.label, action.danger, action.confirm);
+    let (key, label, danger, confirm) = (action.key, action.label.clone(), action.danger, action.confirm.clone());
     drop(menu);
     let Some(question) = confirm else { return perform(ui, &id, key) };
     *view.pending.borrow_mut() = Some((id, key));
     let dialog = ui.global::<Dialog>();
-    dialog.set_title(question.into());
+    dialog.set_title(question.as_ref().into());
     dialog.set_message(SharedString::default());
-    dialog.set_action(label.into());
+    dialog.set_action(label.as_ref().into());
     dialog.set_danger(danger);
     dialog.set_key("menu".into());
     dialog.set_close_window(false);
@@ -435,6 +437,9 @@ fn hide(ui: &Ui) {
     ui.global::<Dialog>().set_open(false);
     ui.global::<Tiler>().set_open(false);
     view().focus_watch.stop();
+    if let Some(feature) = current() {
+        feature.closed();
+    }
     let _ = ui.window().hide();
 }
 
@@ -455,7 +460,10 @@ fn show(ui: &Ui, feature: Arc<dyn Feature>) {
     }
     view().focus_watch.stop();
     feature.opened();
-    *view().feature.borrow_mut() = Some(feature);
+    let previous = view().feature.replace(Some(feature.clone()));
+    if let Some(previous) = previous.filter(|p| !Arc::ptr_eq(p, &feature)) {
+        previous.closed();
+    }
     ui.invoke_reset();
     ui.set_filter(0);
     retitle(ui);
@@ -559,7 +567,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let weak = ui.as_weak();
     ui.on_launch(move |n| {
         let (Some(ui), Some(feature)) = (weak.upgrade(), current()) else { return };
-        if let Some(id) = selected_id(n) {
+        // Si lo que hace Enter pide confirmación, se pregunta como desde el menú.
+        if load_menu(&ui, n) && view().menu.borrow().1.first().is_some_and(|a| a.key == OPEN && a.confirm.is_some()) {
+            choose(&ui, OPEN);
+        } else if let Some(id) = selected_id(n) {
             apply(&ui, feature.run(&id));
         }
     });
@@ -639,7 +650,13 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let favorites = Arc::new(Marks::load("favoritos.txt"));
     let hidden = Arc::new(Marks::load("ocultos.txt"));
     *view().layouts.borrow_mut() = Arc::new(Layouts::load());
+    let extensions = Extensions::load();
+    let weak = ui.as_weak();
+    extensions.on_change(Arc::new(move || {
+        let _ = weak.upgrade_in_event_loop(|ui| refresh(&ui));
+    }));
     let launcher: Arc<dyn Feature> = Arc::new(Launcher {
+        extensions: extensions.clone(),
         usage: usage.clone(),
         favorites: favorites.clone(),
         hidden: hidden.clone(),
@@ -685,6 +702,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         todo: todo.clone(),
         hidden,
         favorites,
+        extensions,
     };
     *view().settings.borrow_mut() = Some(services.clone());
     settings::connect(&ui, &tray.as_weak(), services.clone());
@@ -740,6 +758,13 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             let pending = view().pending.borrow_mut().take();
             if let Some((id, key)) = pending {
                 perform(&ui, &id, key);
+            }
+            return;
+        }
+        if name == "extension" {
+            let services = view().settings.borrow().clone();
+            if let Some(services) = services {
+                settings::approve_extension(&ui, &services);
             }
             return;
         }

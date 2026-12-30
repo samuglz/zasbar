@@ -103,6 +103,8 @@ export component MenuEntry inherits Rectangle {
 
 export component TextField inherits Rectangle {
     in property <string> placeholder;
+    // Oculta lo que se escribe.
+    in property <bool> secret;
     callback accepted(string);
 
     height: 30px;
@@ -130,6 +132,7 @@ export component TextField inherits Rectangle {
         selection-foreground-color: white;
         vertical-alignment: center;
         single-line: true;
+        input-type: root.secret ? InputType.password : InputType.text;
         accessible-label: root.placeholder;
         accepted => {
             root.accepted(self.text);

@@ -3,13 +3,13 @@
 use super::{
     hide_on_focus_loss, hwnd,
     hotkeys::Target,
-    view, SettingsState, Shortcut, Theme, Tray, Ui, SavedEntry, WindowCommand, APP_NAME,
+    view, Dialog, ExtensionEntry, ExtensionPreference, SettingsState, Shortcut, Theme, Tray, Ui, SavedEntry, WindowCommand, APP_NAME,
 };
 use crate::{
     features::{
-        clipboard::Clipboard, files::Files, i18n::{self, tr}, launcher::saved_id, layouts, settings::{pixels, Settings, Values, GRIDS}, tiler::{COMMANDS, GAPS}, system::Action, todo::Todo, usage::Usage, marks::Marks,
+        clipboard::Clipboard, extensions::{manifest::{Invalid, Manifest}, Extensions}, files::Files, i18n::{self, tr}, launcher::saved_id, layouts, settings::{pixels, Settings, Values, GRIDS}, tiler::{COMMANDS, GAPS}, system::Action, todo::Todo, usage::Usage, marks::Marks,
     },
-    platform::{appearance, autostart, dialog, keyboard::{self, Chord}, locale},
+    platform::{appearance, autostart, dialog, keyboard::{self, Chord}, locale, shell},
 };
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::{path::PathBuf, sync::Arc};
@@ -24,6 +24,7 @@ pub struct Services {
     pub todo: Arc<Todo>,
     pub hidden: Arc<Marks>,
     pub favorites: Arc<Marks>,
+    pub extensions: Arc<Extensions>,
 }
 
 /// Lo guardado con ese nombre ya no existe: fuera su atajo, su favorito y su oculto.
@@ -168,6 +169,74 @@ fn load(ui: &Ui, services: &Services) {
     state.set_emoji_columns(values.emoji_columns.into());
     state.set_emoji_tone(values.emoji_tone.into());
     show_folders(ui, &services.files.folders());
+    show_extensions(ui, services);
+}
+
+fn show_extensions(ui: &Ui, services: &Services) {
+    services.extensions.rescan();
+    let store = services.extensions.store();
+    let entries: Vec<ExtensionEntry> = services
+        .extensions
+        .all()
+        .into_iter()
+        .map(|found| match found.manifest {
+            Ok(m) => {
+                let saved = store.preferences(&m);
+                let preferences: Vec<ExtensionPreference> = m
+                    .preferences
+                    .iter()
+                    .map(|p| ExtensionPreference {
+                        name: p.name.as_str().into(),
+                        title: p.title.as_str().into(),
+                        secret: p.secret,
+                        saved: saved.contains_key(&p.name),
+                        value: saved.get(&p.name).filter(|_| !p.secret).map(String::as_str).unwrap_or_default().into(),
+                    })
+                    .collect();
+                ExtensionEntry {
+                    enabled: store.enabled(&m),
+                    domains: domains(&m).into(),
+                    problem: SharedString::default(),
+                    preferences: ModelRc::new(VecModel::from(preferences)),
+                    id: found.id.into(),
+                    title: m.title.into(),
+                    description: m.description.into(),
+                }
+            }
+            Err(why) => ExtensionEntry {
+                title: found.id.as_str().into(),
+                id: found.id.into(),
+                problem: match why {
+                    Invalid::Api => tr("Made for another version of Zasbar").into(),
+                    Invalid::Format => tr("The manifest is not valid").into(),
+                },
+                ..Default::default()
+            },
+        })
+        .collect();
+    ui.global::<SettingsState>().set_extensions(ModelRc::new(VecModel::from(entries)));
+}
+
+fn domains(m: &Manifest) -> String {
+    if m.network.is_empty() {
+        tr("It will not connect to the internet.").into()
+    } else {
+        tr("It will be able to connect to {}").replace("{}", &m.network.join(", "))
+    }
+}
+
+/// El manifiesto de la extensión con ese id, si se puede usar.
+fn manifest_of(services: &Services, id: &str) -> Option<Manifest> {
+    services.extensions.all().into_iter().find(|f| f.id == id)?.manifest.ok()
+}
+
+/// Se ha confirmado el diálogo: se aprueba lo que se enseñó, no lo que haya ahora en la carpeta.
+pub fn approve_extension(ui: &Ui, services: &Services) {
+    let shown = view().approving.borrow_mut().take();
+    if let Some(manifest) = shown {
+        services.extensions.store().enable(&manifest);
+    }
+    load(ui, services);
 }
 
 /// Los atajos fijos, en el orden de los números con que se graban (desde 1).
@@ -279,6 +348,7 @@ pub fn open(ui: &Ui, services: &Services) {
     load(ui, services);
     state.set_tab(0);
     state.set_renaming(-1);
+    state.set_extension(SharedString::default());
     state.set_open(true);
     super::center(ui);
 }
@@ -415,6 +485,47 @@ pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
         // La lista que tenía el foco desaparece: se devuelve a la ventana.
         ui.invoke_focus_keys();
         load(&ui, &s);
+    });
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    state.on_toggle_extension(move |id| {
+        let (Some(ui), Some(manifest)) = (weak.upgrade(), manifest_of(&s, &id)) else { return };
+        if s.extensions.store().enabled(&manifest) {
+            s.extensions.store().disable(&id);
+            return load(&ui, &s);
+        }
+        let dialog = ui.global::<Dialog>();
+        dialog.set_title(tr("Turn on {}?").replace("{}", &manifest.title).into());
+        let forgets = s.extensions.store().would_forget(&manifest);
+        let mut message = domains(&manifest).to_string();
+        if forgets {
+            message = format!("{message}\n\n{}", tr("It asks for new domains: its saved settings will be erased."));
+        }
+        dialog.set_message(message.into());
+        dialog.set_action(tr("Turn on").into());
+        dialog.set_danger(forgets);
+        dialog.set_key("extension".into());
+        dialog.set_close_window(false);
+        dialog.set_choice(0);
+        dialog.set_open(true);
+        *view().approving.borrow_mut() = Some(manifest);
+    });
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    state.on_set_preference(move |id, name, value| {
+        let (Some(ui), Some(manifest)) = (weak.upgrade(), manifest_of(&s, &id)) else { return };
+        s.extensions.store().set_preference(&manifest, &name, &value);
+        // El campo que tenía el foco se vuelve a crear.
+        ui.invoke_focus_keys();
+        load(&ui, &s);
+    });
+
+    let s = services.clone();
+    state.on_open_extensions(move || {
+        if let Some(folder) = s.extensions.folder() {
+            let _ = std::fs::create_dir_all(folder);
+            shell::open_uri(&folder.display().to_string());
+        }
     });
 
     let (weak, s) = (ui.as_weak(), services.clone());

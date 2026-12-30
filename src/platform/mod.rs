@@ -12,6 +12,7 @@ pub mod keyboard;
 pub mod locale;
 pub mod power;
 pub mod screen;
+pub mod secret;
 pub mod shell;
 pub mod toast;
 pub mod window;
