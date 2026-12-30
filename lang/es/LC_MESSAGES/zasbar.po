@@ -761,3 +761,6 @@ msgstr "¿Abrir {}?"
 
 msgid "It asks for new domains: its saved settings will be erased."
 msgstr "Pide dominios nuevos: se borrarán sus ajustes guardados."
+
+msgid "The text was too long and has been cut"
+msgstr "El texto era demasiado largo y se ha recortado"

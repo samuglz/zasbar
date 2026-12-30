@@ -163,6 +163,29 @@ pub struct Item {
 pub type Hint = (&'static str, &'static str);
 
 /// Cada utilidad recibe lo que escribes y devuelve resultados que se pueden ejecutar.
+/// Lo que una extensión enseña cuando no es la lista de su comando.
+pub struct Page {
+    /// Con el que se piden sus acciones.
+    pub id: String,
+    /// Cambia con cada vista.
+    pub key: u32,
+    pub title: String,
+    pub content: Content,
+}
+
+pub enum Content {
+    /// Una lista abierta desde otra: las filas de siempre, sin buscar en ella.
+    List,
+    Detail { blocks: Vec<extensions::markdown::Block>, status: String, failed: bool },
+}
+
+/// Qué hacer con un enlace de un detalle.
+pub enum Link {
+    Open,
+    Ask(String),
+    Ignore,
+}
+
 pub trait Feature: Send + Sync {
     fn placeholder(&self) -> &'static str;
     /// Acciones que se muestran al pie, la de Enter primero.
@@ -202,4 +225,14 @@ pub trait Feature: Send + Sync {
     }
     /// Se llama al esconder la ventana o pasar a otra utilidad.
     fn closed(&self) {}
+    fn page(&self) -> Option<Page> {
+        None
+    }
+    /// Vuelve a la vista anterior; `false` si no hay.
+    fn back(&self) -> bool {
+        false
+    }
+    fn link(&self, _url: &str) -> Link {
+        Link::Ignore
+    }
 }

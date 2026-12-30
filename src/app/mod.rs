@@ -4,13 +4,13 @@ use crate::features::actions::{MenuAction, OPEN};
 use crate::features::marks::Marks;
 use crate::features::system::Action;
 use crate::{
-    features::{self, extensions::Extensions, i18n::tr, update, apps::Apps, clipboard::Clipboard, emoji::Emojis, files::Files, grid, launcher::Launcher, layouts::{Layouts, Spot}, settings::Settings, todo::Todo, usage::Usage, Feature, Item, Notice, Outcome},
+    features::{self, extensions::{markdown::Block as Markdown, Extensions}, Content, Link, i18n::tr, update, apps::Apps, clipboard::Clipboard, emoji::Emojis, files::Files, grid, launcher::Launcher, layouts::{Layouts, Spot}, settings::Settings, todo::Todo, usage::Usage, Feature, Item, Notice, Outcome},
     platform::{arrange::Snapshot, autostart, hook, icons, instance, keyboard, screen::{self, Screen}, shell, toast, window},
 };
 use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
 use hotkeys::{Hotkeys, Target};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
+use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, StyledText, VecModel};
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
@@ -35,6 +35,8 @@ struct View {
     launching: slint::Timer,
     /// Huecos sin ventana todavía y ventanas que ya tienen sitio.
     waiting: RefCell<(Vec<Spot>, Vec<isize>)>,
+    /// El enlace de un detalle que espera a que se confirme.
+    link: RefCell<String>,
     /// El menú abierto: sobre qué resultado, sus acciones y cuáles quedan tras filtrar.
     menu: RefCell<(String, Vec<MenuAction>)>,
     menu_shown: RefCell<Vec<usize>>,
@@ -154,6 +156,7 @@ fn retitle(ui: &Ui) {
 fn refresh(ui: &Ui) {
     let Some(feature) = current() else { return };
     let items = feature.search(&ui.get_query());
+    show_page(ui, &*feature);
     ui.set_grid(feature.grid());
     if feature.grid() {
         show_grid(ui, items);
@@ -175,6 +178,50 @@ fn refresh(ui: &Ui) {
         .collect();
     *view().items.borrow_mut() = items;
     ui.set_rows(ModelRc::new(VecModel::from(rows)));
+}
+
+/// La vista de una extensión, si la utilidad tiene una abierta.
+fn show_page(ui: &Ui, feature: &dyn Feature) {
+    let state = ui.global::<Page>();
+    let Some(page) = feature.page() else {
+        state.set_locked(false);
+        state.set_detail(false);
+        return;
+    };
+    state.set_title(page.title.into());
+    state.set_key(page.key as i32);
+    match page.content {
+        Content::List => state.set_detail(false),
+        Content::Detail { blocks, status, failed } => {
+            let blocks: Vec<Block> = blocks.into_iter().map(block).collect();
+            state.set_blocks(ModelRc::new(VecModel::from(blocks)));
+            state.set_status(status.into());
+            state.set_failed(failed);
+            state.set_detail(true);
+        }
+    }
+    state.set_locked(true);
+}
+
+/// El Markdown en línea lo entiende Slint; lo que no (HTML, por ejemplo) se ve tal cual.
+fn rich(text: &str) -> StyledText {
+    StyledText::from_markdown(text).unwrap_or_else(|_| StyledText::from_plain_text(text))
+}
+
+fn block(block: Markdown) -> Block {
+    match block {
+        Markdown::Heading(level, text) => Block { kind: 0, level: level.into(), text: rich(&text), ..Default::default() },
+        Markdown::Text(text) => Block { kind: 1, text: rich(&text), ..Default::default() },
+        Markdown::Code(code) => Block { kind: 2, code: code.into(), ..Default::default() },
+        Markdown::Table { head, rows, widths } => {
+            let row = |cells: Vec<String>, head: bool| TableRow {
+                cells: ModelRc::new(VecModel::from_iter(cells.iter().zip(&widths).map(|(text, &width)| DetailCell { text: rich(text), width }))),
+                head,
+            };
+            let rows: Vec<TableRow> = std::iter::once(row(head, true)).chain(rows.into_iter().map(|r| row(r, false))).collect();
+            Block { kind: 3, rows: ModelRc::new(VecModel::from(rows)), ..Default::default() }
+        }
+    }
 }
 
 /// Las mismas que en `ui/theme.slint`.
@@ -352,6 +399,12 @@ fn apply(ui: &Ui, outcome: Outcome) {
     }
 }
 
+fn open_link(ui: &Ui, url: &str) {
+    if shell::open_uri(url) {
+        hide(ui);
+    }
+}
+
 /// Las acciones del resultado `n`, en un menú. Devuelve si hay alguna.
 fn load_menu(ui: &Ui, n: i32) -> bool {
     let (Some(feature), Some(id)) = (current(), selected_id(n)) else { return false };
@@ -359,7 +412,10 @@ fn load_menu(ui: &Ui, n: i32) -> bool {
     if actions.is_empty() {
         return false;
     }
-    let title = view().items.borrow().get(n as usize).map(|i| i.title.clone()).unwrap_or_default();
+    let title = match feature.page() {
+        Some(page) if matches!(page.content, Content::Detail { .. }) => page.title,
+        _ => view().items.borrow().get(n as usize).map(|i| i.title.clone()).unwrap_or_default(),
+    };
     ui.global::<Actions>().set_title(title.into());
     *view().menu.borrow_mut() = (id, actions);
     true
@@ -420,6 +476,10 @@ fn perform(ui: &Ui, id: &str, key: &str) {
 }
 
 fn selected_id(n: i32) -> Option<String> {
+    // En un detalle no hay filas: las acciones son las de la página.
+    if let Some(page) = current().and_then(|f| f.page()).filter(|p| matches!(p.content, Content::Detail { .. })) {
+        return Some(page.id);
+    }
     view().items.borrow().get(n as usize).map(|i| i.id.clone())
 }
 
@@ -593,6 +653,31 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     let weak = ui.as_weak();
+    ui.global::<Page>().on_back(move || {
+        let (Some(ui), Some(feature)) = (weak.upgrade(), current()) else { return };
+        if feature.back() {
+            refresh(&ui);
+        } else {
+            hide(&ui);
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.global::<Page>().on_link(move |url| {
+        let (Some(ui), Some(feature)) = (weak.upgrade(), current()) else { return };
+        match feature.link(&url) {
+            Link::Ignore => {}
+            Link::Open => open_link(&ui, &url),
+            Link::Ask(question) => {
+                *view().link.borrow_mut() = url.into();
+                let dialog = ui.global::<Dialog>();
+                dialog.invoke_ask(question.into(), SharedString::default(), tr("Open in browser").into(), false, "link".into());
+                ui.invoke_focus_keys();
+            }
+        }
+    });
+
+    let weak = ui.as_weak();
     ui.global::<Actions>().on_search(move |query| {
         if let Some(ui) = weak.upgrade() {
             fill_menu(&ui, &query);
@@ -759,6 +844,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             if let Some((id, key)) = pending {
                 perform(&ui, &id, key);
             }
+            return;
+        }
+        if name == "link" {
+            let url = view().link.take();
+            open_link(&ui, &url);
             return;
         }
         if name == "extension" {

@@ -1,0 +1,103 @@
+import { Theme } from "theme.slint";
+
+export struct DetailCell {
+    text: styled-text,
+    // Fracción del ancho de la tabla.
+    width: float,
+}
+
+export struct TableRow {
+    cells: [DetailCell],
+    head: bool,
+}
+
+// `kind`: 0 título, 1 texto, 2 código, 3 tabla.
+export struct Block {
+    kind: int,
+    level: int,
+    text: styled-text,
+    code: string,
+    rows: [TableRow],
+}
+
+// La vista de una extensión cuando no es la lista del comando. La rellena `app`.
+export global Page {
+    // La caja enseña el título y no se escribe en ella; Esc vuelve atrás.
+    in-out property <bool> locked;
+    in-out property <bool> detail;
+    // Cambia con cada vista, para volver arriba.
+    in property <int> key;
+    in property <string> title;
+    in property <[Block]> blocks;
+    // "Loading…", un error o el aviso de texto recortado.
+    in property <string> status;
+    in property <bool> failed;
+    callback link(string);
+    callback back();
+}
+
+component Rich inherits StyledText {
+    default-color: Theme.text;
+    default-font-size: 14px;
+    link-color: Theme.link;
+    link-clicked(url) => { Page.link(url); }
+}
+
+export component DetailPage inherits Flickable {
+    property <int> shown: Page.key;
+    changed shown => { self.content-y = 0px; }
+    content-height: max(self.height, box.preferred-height);
+
+    public function scroll(by: length) {
+        self.content-y = max(min(0px, self.height - self.content-height), min(0px, self.content-y - by));
+    }
+
+    box := VerticalLayout {
+        padding: 16px;
+        spacing: 10px;
+        alignment: start;
+        if Page.status != "": Text {
+            text: Page.status;
+            color: Page.failed ? Theme.danger-text : Theme.muted;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+        for block in Page.blocks: VerticalLayout {
+            if block.kind == 0: Rich {
+                text: block.text;
+                default-font-size: block.level == 1 ? 20px : block.level == 2 ? 17px : 15px;
+            }
+            if block.kind == 1: Rich { text: block.text; }
+            if block.kind == 2: Rectangle {
+                background: Theme.hover;
+                border-radius: 6px;
+                VerticalLayout {
+                    padding: 10px;
+                    Text {
+                        text: block.code;
+                        color: Theme.text;
+                        font-family: "Consolas";
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+            if block.kind == 3: VerticalLayout {
+                for row in block.rows: Rectangle {
+                    background: row.head ? Theme.selected : transparent;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    HorizontalLayout {
+                        for cell in row.cells: VerticalLayout {
+                            // El ancho fijo de la ventana menos bordes y márgenes: medirlo aquí sería circular.
+                            width: 716px * cell.width;
+                            padding: 6px;
+                            alignment: start;
+                            Rich { text: cell.text; default-font-size: 13px; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
