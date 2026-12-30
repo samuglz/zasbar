@@ -11,6 +11,7 @@ pub mod instance;
 pub mod keyboard;
 pub mod locale;
 pub mod power;
+pub mod process;
 pub mod screen;
 pub mod secret;
 pub mod shell;

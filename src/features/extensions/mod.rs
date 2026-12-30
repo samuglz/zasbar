@@ -213,7 +213,7 @@ impl Extensions {
         let texts = self.found.lock().unwrap().iter().find(|f| f.id == manifest.id).and_then(|f| f.texts.get(i18n::code()).cloned()).unwrap_or_default();
         let language = i18n::code().to_string();
         let values = self.memory.values(&manifest.id, memory::now_ms());
-        let init = Init { network: manifest.network.clone(), preferences: self.store.preferences(&manifest), language, texts, memory: values };
+        let init = Init { network: manifest.network.clone(), preferences: self.store.preferences(&manifest), language, texts, memory: values, programs: Default::default() };
         let changed = self.changed.lock().unwrap().clone().unwrap_or_else(|| Arc::new(|| {}));
         let network = init.network.clone();
         let (kept, extension) = (self.memory.clone(), manifest.id.clone());

@@ -32,6 +32,8 @@ pub struct Init {
     pub network: Vec<String>,
     pub preferences: BTreeMap<String, Value>,
     pub memory: Values,
+    /// Nombre de cada programa declarado → su ruta.
+    pub programs: BTreeMap<String, String>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -59,7 +61,7 @@ pub struct Answer {
 }
 
 pub fn encode_init(init: &Init) -> String {
-    json!({"network": init.network, "preferences": init.preferences, "language": init.language, "texts": init.texts, "memory": init.memory}).to_string()
+    json!({"network": init.network, "preferences": init.preferences, "language": init.language, "texts": init.texts, "memory": init.memory, "programs": init.programs}).to_string()
 }
 
 pub fn decode_init(line: &str) -> Option<Init> {
@@ -69,7 +71,8 @@ pub fn decode_init(line: &str) -> Option<Init> {
     let language = value["language"].as_str()?.into();
     let texts = serde_json::from_value(value["texts"].clone()).ok()?;
     let memory = serde_json::from_value(value["memory"].clone()).unwrap_or_default();
-    Some(Init { network, preferences, language, texts, memory })
+    let programs = serde_json::from_value(value["programs"].clone()).unwrap_or_default();
+    Some(Init { network, preferences, language, texts, memory, programs })
 }
 
 pub fn encode_query(query: &Query) -> String {
@@ -262,7 +265,7 @@ mod tests {
 
     #[test]
     fn el_arranque_va_y_vuelve() {
-        let init = Init { network: vec!["a.com".into()], preferences: Default::default(), language: "es".into(), texts: [("A".into(), "B".into())].into(), memory: [("k".into(), ("v".into(), 7))].into() };
+        let init = Init { network: vec!["a.com".into()], preferences: Default::default(), language: "es".into(), texts: [("A".into(), "B".into())].into(), memory: [("k".into(), ("v".into(), 7))].into(), programs: [("p".into(), "c".into())].into() };
         assert_eq!(decode_init(&encode_init(&init)), Some(init));
     }
 }

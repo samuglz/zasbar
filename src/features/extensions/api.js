@@ -31,6 +31,15 @@ export const memory = Object.freeze({
 });
 export const changes = () => JSON.stringify(made.splice(0));
 
+// Ejecuta un programa declarado en el manifiesto.
+const launch = globalThis.__run;
+delete globalThis.__run;
+export async function run(name, args = [], options = {}) {
+    const env = Object.entries(options.env || {}).map(([key, value]) => [key, String(value)]);
+    const [code, stdout, stderr] = launch(String(name), args.map(String), env, String(options.input ?? ""));
+    return { code: Number(code), stdout, stderr };
+}
+
 export const list = items => ({ type: "list", items });
 export const open = url => ({ type: "open", url: String(url) });
 export const copy = (text, options = {}) => ({ type: "copy", text: String(text), secret: Boolean(options.secret) });
@@ -102,7 +111,7 @@ globalThis.fetch = async (url, options = {}) => {
     };
 };
 
-export async function run(extension, command, query) {
+export async function start(extension, command, query) {
     if (typeof extension[command] !== "function") throw new Error("Missing command: " + command);
     const producer = () => extension[command](query);
     const [entry, view] = open_view(await producer(), producer);

@@ -6,7 +6,7 @@ use super::{
     fetch::Request,
     protocol::{decode_init, decode_query, encode_answer, Answer, Init, Op},
 };
-use crate::platform::http;
+use crate::platform::{http, process};
 use std::{
     fs,
     io::{self, BufRead, Write},
@@ -18,6 +18,8 @@ use std::{
 const MAX_SOURCE: u64 = 2 * 1024 * 1024;
 
 pub fn run(dir: &Path) {
+    // Si este proceso acaba o lo matan, no quedan programas sueltos.
+    process::kill_children_on_exit();
     let (sender, lines) = mpsc::channel();
     thread::spawn(move || {
         for line in io::stdin().lock().lines().map_while(Result::ok) {

@@ -6,10 +6,12 @@ use super::{
     memory::Change,
     protocol::{self, Init},
 };
+use crate::platform::process;
 use serde_json::Value;
 use rquickjs::{CatchResultExt, CaughtError, Context, Ctx, Exception, Function, Module, Object, Persistent, Promise, Runtime};
 use std::{
     cell::RefCell,
+    path::Path,
     rc::Rc,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
@@ -94,7 +96,7 @@ impl Engine {
     }
 
     fn with_limit(source: &str, init: Init, send: Box<Transport<'static>>, limit: Duration) -> Result<Engine, Failure> {
-        let Init { network, preferences, language, texts, memory } = init;
+        let Init { network, preferences, language, texts, memory, programs } = init;
         let failed = |e: rquickjs::Error| Failure::Script(e.to_string());
         let runtime = Runtime::new().map_err(failed)?;
         runtime.set_memory_limit(MEMORY);
@@ -124,6 +126,22 @@ impl Engine {
                     }
                 }
             })?;
+            let timer = clock.clone();
+            let run = Function::new(ctx.clone(), move |ctx: Ctx<'_>, name: String, args: Vec<String>, env: Vec<Vec<String>>, input: String| {
+                let Some(path) = programs.get(&name) else { return Err(Exception::throw_message(&ctx, &format!("Unknown program: {name}"))) };
+                let env: Vec<(String, String)> = env.into_iter().filter_map(|mut e| Some((e.pop()?, e.pop()?))).map(|(value, name)| (name, value)).collect();
+                // Le queda lo que le quede a la llamada.
+                let left = timer.lock().unwrap().deadline.map_or(limit, |d| d.saturating_duration_since(Instant::now()));
+                match process::run(Path::new(path), &args, &env, input.as_bytes(), left) {
+                    Ok(out) => Ok(vec![out.code.to_string(), out.stdout, out.stderr]),
+                    Err(why) => Err(Exception::throw_message(&ctx, match why {
+                        process::RunError::Start => "The program could not be started",
+                        process::RunError::Timeout => "The program took too long",
+                        process::RunError::TooBig => "The program wrote too much",
+                    })),
+                }
+            })?;
+            ctx.globals().set("__run", run)?;
             ctx.globals().set("__send", native)?;
             ctx.globals().set("__preferences", ctx.json_parse(preferences)?)?;
             ctx.globals().set("__language", language)?;
@@ -150,7 +168,7 @@ impl Engine {
     pub fn search(&mut self, command: &str, query: &str) -> Result<Reply, Failure> {
         let reply = self.reply(|engine, ctx| {
             let extension = engine.extension.clone().restore(ctx)?;
-            engine.function(ctx, "run")?.call::<_, Promise>((extension, command, query))?.finish()
+            engine.function(ctx, "start")?.call::<_, Promise>((extension, command, query))?.finish()
         })?;
         // Un comando tiene que enseñar algo.
         if reply.view.is_none() {
@@ -238,7 +256,7 @@ mod tests {
     fn init(preferences: BTreeMap<String, Value>) -> Init {
         let texts = [("Created #{number}".to_string(), "Creada #{number}".to_string())].into();
         let memory = [("old".to_string(), ("v".to_string(), 1))].into();
-        Init { network: vec!["api.github.com".into()], preferences, language: "es".into(), texts, memory }
+        Init { network: vec!["api.github.com".into()], preferences, language: "es".into(), texts, memory, programs: programs() }
     }
 
     #[test]
@@ -258,6 +276,26 @@ mod tests {
         assert!(engine.search("bad", "").is_err());
         assert_eq!(engine.take_memory()[0].name, "b");
         assert!(engine.take_memory().is_empty());
+    }
+
+    fn programs() -> BTreeMap<String, String> {
+        [("cmd".to_string(), crate::platform::shell::system(r"System32\cmd.exe").to_string_lossy().into_owned())].into()
+    }
+
+    #[test]
+    fn solo_ejecuta_los_programas_declarados() {
+        let source = r#"import { list, run } from "zasbar";
+            export async function c() {
+                const out = await run("cmd", ["/d", "/c", "echo", "a b", "%X%"], { env: { X: "y" } });
+                return list([{ title: out.code + " " + out.stdout.trim() }]);
+            }
+            export async function other() { await run("powershell", []); }
+            export async function slow() { await run("cmd", ["/d", "/c", "ping -n 30 127.0.0.1"]); }"#;
+        let mut engine = engine(source).unwrap();
+        assert_eq!(entries(engine.search("c", "").unwrap())[0].title, "0 \"a b\" y");
+        assert_eq!(engine.search("other", ""), Err(Failure::Script("Unknown program: powershell".into())));
+        let started = Instant::now();
+        assert!(engine.search("slow", "").is_err() && started.elapsed() < Duration::from_secs(3));
     }
 
     #[test]
