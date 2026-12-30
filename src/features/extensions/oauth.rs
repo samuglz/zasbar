@@ -59,6 +59,16 @@ pub enum Failed {
 /// POST de un formulario pidiendo JSON: estado y cuerpo.
 pub type Post<'a> = dyn Fn(&str, &[(&str, &str)]) -> Option<(u16, String)> + 'a;
 
+impl Provider {
+    /// Los dominios con los que se habla para iniciar sesión, para enseñarlos.
+    pub fn hosts(&self) -> Vec<String> {
+        let (Start::Browser(start) | Start::Device(start)) = &self.start;
+        let mut hosts: Vec<String> = [start, &self.token].iter().filter_map(|u| fetch::split(u).map(|(host, _)| host)).collect();
+        hosts.dedup();
+        hosts
+    }
+}
+
 /// El proveedor del manifiesto; `None` si no vale, `Some(None)` si no declara ninguno.
 pub fn parse(value: &Value) -> Option<Option<Provider>> {
     if value.is_null() {
@@ -328,6 +338,12 @@ mod tests {
         for (n, value) in bad.iter().enumerate() {
             assert_eq!(parse(value), None, "{n}");
         }
+    }
+
+    #[test]
+    fn dice_con_quien_se_habla() {
+        assert_eq!(provider(json!({})).hosts(), ["a.com"]);
+        assert_eq!(provider(json!({"token": "https://b.com/t"})).hosts(), ["a.com", "b.com"]);
     }
 
     #[test]

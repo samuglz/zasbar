@@ -1,6 +1,6 @@
 import { FieldInput, FormField } from "fields.slint";
 import { Dialog } from "dialog.slint";
-import { AboutSlint, Palette } from "std-widgets.slint";
+import { AboutSlint, Palette, LineEdit } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Switch } from "switch.slint";
 import { KeyHints } from "key_hints.slint";
@@ -37,6 +37,17 @@ export struct ExtensionProgram {
     custom: bool,
 }
 
+export struct ExtensionAccount {
+    // Vacío: la extensión no inicia sesión.
+    name: string,
+    status: string,
+    // El botón de la sesión; vacío, ninguno.
+    action: string,
+    client-id: string,
+    has-secret: bool,
+    custom: bool,
+}
+
 export struct ExtensionEntry {
     id: string,
     title: string,
@@ -51,6 +62,7 @@ export struct ExtensionEntry {
     update: bool,
     removed: bool,
     programs: [ExtensionProgram],
+    account: ExtensionAccount,
 }
 
 export global SettingsState {
@@ -65,6 +77,9 @@ export global SettingsState {
     callback uninstall-extension(string);
     callback choose-program(string, string);
     callback reset-program(string, string);
+    callback account-action(string);
+    // Extensión, ID y clave; con el ID vacío se vuelve a la de la extensión.
+    callback save-app(string, string, string);
     // La extensión cuya página está abierta; vacío es la lista.
     in-out property <string> extension;
     in-out property <bool> open;
@@ -309,6 +324,29 @@ export component SettingsPage inherits Rectangle {
                                         spacing: 8px;
                                         if program.custom: Button { text: @tr("Use the downloaded one"); clicked => { SettingsState.reset-program(entry.id, program.name); } }
                                         Button { text: @tr("Use my own .exe"); clicked => { SettingsState.choose-program(entry.id, program.name); } }
+                                    }
+                                }
+                                if entry.account.name != "": VerticalLayout {
+                                    spacing: 6px;
+                                    padding-top: 10px;
+                                    SettingRow {
+                                        title: entry.account.name;
+                                        note: entry.account.status;
+                                        HorizontalLayout {
+                                            if entry.account.action != "": Button { text: entry.account.action; clicked => { SettingsState.account-action(entry.id); } }
+                                        }
+                                    }
+                                    Text { text: @tr("Use my own app"); color: Theme.muted; font-size: 12px; }
+                                    client := LineEdit { placeholder-text: @tr("Client ID"); text: entry.account.client-id; }
+                                    secret := LineEdit {
+                                        placeholder-text: entry.account.has-secret ? @tr("Client secret (saved)") : @tr("Client secret");
+                                        input-type: InputType.password;
+                                    }
+                                    HorizontalLayout {
+                                        alignment: start;
+                                        spacing: 8px;
+                                        Button { text: @tr("Save"); clicked => { SettingsState.save-app(entry.id, client.text, secret.text); secret.text = ""; } }
+                                        if entry.account.custom: Button { text: @tr("Use the extension's app"); clicked => { client.text = ""; SettingsState.save-app(entry.id, "", ""); } }
                                     }
                                 }
                                 for preference in entry.preferences: VerticalLayout {

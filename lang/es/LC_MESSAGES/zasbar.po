@@ -759,8 +759,8 @@ msgstr "Ajustes de {}"
 msgid "Open {}?"
 msgstr "¿Abrir {}?"
 
-msgid "It asks for new domains: its saved settings will be erased."
-msgstr "Pide dominios nuevos: se borrarán sus ajustes guardados."
+msgid "It asks for something new: its saved settings and session will be erased."
+msgstr "Pide algo nuevo: se borrarán sus ajustes y la sesión guardados."
 
 msgid "The text was too long and has been cut"
 msgstr "El texto era demasiado largo y se ha recortado"
@@ -986,3 +986,48 @@ msgstr "No se ha podido iniciar sesión en {}: pulsa Enter para volver a probar"
 
 msgid "Cancel sign-in"
 msgstr "Cancelar el inicio de sesión"
+
+msgid "Signed in"
+msgstr "Sesión iniciada"
+
+msgid "Sign out"
+msgstr "Cerrar sesión"
+
+msgid "Set your own app first"
+msgstr "Pon antes tu propia app"
+
+msgid "Not signed in"
+msgstr "Sin iniciar sesión"
+
+msgid "Sign in"
+msgstr "Iniciar sesión"
+
+msgid "Enter the code {code} on the page that opened"
+msgstr "Escribe el código {code} en la página que se ha abierto"
+
+msgid "Waiting for the browser…"
+msgstr "Esperando al navegador…"
+
+msgid "The sign-in failed"
+msgstr "El inicio de sesión ha fallado"
+
+msgid "It will sign in to {}"
+msgstr "Iniciará sesión en {}"
+
+msgid "Use my own app"
+msgstr "Usar mi propia app"
+
+msgid "Client ID"
+msgstr "ID de cliente"
+
+msgid "Client secret (saved)"
+msgstr "Clave de cliente (guardada)"
+
+msgid "Client secret"
+msgstr "Clave de cliente"
+
+msgid "Use the extension's app"
+msgstr "Usar la app de la extensión"
+
+msgid "Save"
+msgstr "Guardar"
