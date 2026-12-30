@@ -103,7 +103,7 @@ impl Feature for Launcher {
         // Solo al escribir: sin nada quitarían el sitio a las apps.
         let commands = if query.trim().is_empty() { Vec::new() } else { self.extensions.commands() };
         for row in commands {
-            if typed.score(&row.title, false).or_else(|| typed.score(&row.extension, false)).is_some() {
+            if found_by(&typed, &row) {
                 head.push(extension_row(row));
             }
         }
@@ -390,6 +390,10 @@ fn web_url(id: &str) -> Option<String> {
     Some(format!("{address}{encoded}"))
 }
 
+fn found_by(typed: &Query, row: &CommandRow) -> bool {
+    [&row.title, &row.english, &row.extension, &row.extension_english].iter().any(|t| typed.score(t, false).is_some())
+}
+
 fn extension_row(row: CommandRow) -> Item {
     Item { detail: row.extension, icon: row.picture, ..command(row.id, &row.title, EXTENSION_GLYPH) }
 }
@@ -459,6 +463,22 @@ mod tests {
         assert!(favorite(r"*Z:\no\existe.txt".into(), "existe.txt".into()).is_none());
         assert!(favorite(">ext:no:existe".into(), "x".into()).is_none());
         assert!(runs(Path::new("a.EXE")) && runs(Path::new("services.msc")) && !runs(Path::new("a.txt")));
+    }
+
+    #[test]
+    fn un_comando_de_extension_se_encuentra_en_los_dos_idiomas() {
+        let row = CommandRow {
+            id: "x".into(),
+            title: "Buscar código".into(),
+            english: "Search Code".into(),
+            extension: "Forja".into(),
+            extension_english: "Forge".into(),
+            picture: None,
+        };
+        for typed in ["buscar", "search", "forja", "forge"] {
+            assert!(found_by(&Query::new(typed), &row), "{typed}");
+        }
+        assert!(!found_by(&Query::new("zzz"), &row));
     }
 
     #[test]

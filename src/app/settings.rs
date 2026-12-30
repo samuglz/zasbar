@@ -232,7 +232,7 @@ fn show_extensions(ui: &Ui, services: &Services) {
         .extensions
         .all()
         .into_iter()
-        .map(|found| match found.manifest {
+        .map(|found| match found.translated().ok_or(&found.manifest) {
             Ok(m) => {
                 let saved = store.preferences(&m);
                 let preferences: Vec<ExtensionPreference> = m
@@ -262,8 +262,8 @@ fn show_extensions(ui: &Ui, services: &Services) {
                 title: found.id.as_str().into(),
                 id: found.id.into(),
                 problem: match why {
-                    Invalid::Api => tr("Made for another version of Zasbar").into(),
-                    Invalid::Format => tr("The manifest is not valid").into(),
+                    Err(Invalid::Api) => tr("Made for another version of Zasbar").into(),
+                    _ => tr("The manifest is not valid").into(),
                 },
                 ..Default::default()
             },
@@ -282,7 +282,7 @@ fn domains(m: &Manifest) -> String {
 
 /// El manifiesto de la extensión con ese id, si se puede usar.
 fn manifest_of(services: &Services, id: &str) -> Option<Manifest> {
-    services.extensions.all().into_iter().find(|f| f.id == id)?.manifest.ok()
+    services.extensions.all().into_iter().find(|f| f.id == id)?.translated()
 }
 
 /// Se ha confirmado el diálogo: se aprueba lo que se enseñó, no lo que haya ahora en la carpeta.

@@ -3,7 +3,10 @@
 use super::{
     fields::{self, Field, Kind},
     picture,
+    texts::{self, Texts},
 };
+use crate::features::i18n;
+use std::collections::BTreeMap;
 use serde_json::Value;
 use std::{
     fs,
@@ -16,7 +19,7 @@ pub const API: u64 = 3;
 
 const FILE: &str = "zasbar.json";
 const MAX_FILE: u64 = 64 * 1024;
-const MAX_TEXT: usize = 200;
+pub(super) const MAX_TEXT: usize = 200;
 const MAX_COMMANDS: usize = 20;
 
 /// Nombres de archivo en la carpeta de la extensión, para cada tema.
@@ -36,6 +39,7 @@ pub struct Command {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Manifest {
+    pub api: u64,
     pub id: String,
     pub title: String,
     pub description: String,
@@ -59,6 +63,16 @@ pub struct Found {
     pub id: String,
     pub dir: PathBuf,
     pub manifest: Result<Manifest, Invalid>,
+    /// Sus traducciones, por idioma.
+    pub texts: BTreeMap<&'static str, Texts>,
+}
+
+impl Found {
+    /// El manifiesto en el idioma de Zasbar, si vale.
+    pub fn translated(&self) -> Option<Manifest> {
+        let manifest = self.manifest.as_ref().ok()?;
+        Some(self.texts.get(i18n::code()).map_or_else(|| manifest.clone(), |texts| manifest.translated(texts)))
+    }
 }
 
 /// Las carpetas con `zasbar.json`, ordenadas por id.
@@ -80,7 +94,9 @@ pub fn scan(root: &Path) -> Vec<Found> {
                 keep(&mut manifest.icon);
                 manifest.commands.iter_mut().for_each(|c| keep(&mut c.icon));
             }
-            Some(Found { id, dir, manifest })
+            let new = manifest.as_ref().is_ok_and(|m| m.api >= 3);
+            let texts = i18n::languages().filter(|_| new).map(|(code, _)| (code, texts::load(&dir, code))).collect();
+            Some(Found { id, dir, manifest, texts })
         })
         .collect();
     found.sort_by(|a, b| a.id.cmp(&b.id));
@@ -116,6 +132,7 @@ fn read(id: &str, root: &Value) -> Option<Manifest> {
         .map(|p| preference(p, api))
         .collect::<Option<_>>()?;
     Some(Manifest {
+        api,
         id: id.into(),
         title: required(&root["title"])?,
         description: text(&root["description"]),

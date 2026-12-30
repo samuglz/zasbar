@@ -11,6 +11,7 @@ pub mod picture;
 pub mod protocol;
 pub mod session;
 pub mod store;
+pub mod texts;
 
 use crate::features::{data_file, Feature, PICTURE};
 use feature::ExtensionFeature;
@@ -33,6 +34,9 @@ pub struct CommandRow {
     pub id: String,
     pub title: String,
     pub extension: String,
+    /// Como los escribe la extensión, para encontrarlo también en inglés.
+    pub english: String,
+    pub extension_english: String,
     pub picture: Option<String>,
 }
 
@@ -89,15 +93,17 @@ impl Extensions {
         let found = self.found.lock().unwrap();
         found
             .iter()
-            .filter_map(|f| Some((f, f.manifest.as_ref().ok()?)))
-            .filter(|(_, m)| self.store.enabled(m))
-            .flat_map(|(f, m)| {
-                m.commands.iter().map(move |c| CommandRow {
+            .filter_map(|f| Some((f, f.manifest.as_ref().ok()?, f.translated()?)))
+            .filter(|(_, m, _)| self.store.enabled(m))
+            .flat_map(|(f, m, shown)| {
+                m.commands.iter().zip(&shown.commands).map(|(c, t)| CommandRow {
                     id: format!("{PREFIX}{}:{}", m.id, c.name),
-                    title: c.title.clone(),
-                    extension: m.title.clone(),
+                    title: t.title.clone(),
+                    english: c.title.clone(),
+                    extension: shown.title.clone(),
+                    extension_english: m.title.clone(),
                     picture: c.icon.as_ref().or(m.icon.as_ref()).map(|i| picture(&f.dir, i)),
-                })
+                }).collect::<Vec<_>>()
             })
             .collect()
     }
@@ -118,8 +124,8 @@ impl Extensions {
         let (extension, command) = id.strip_prefix(PREFIX)?.split_once(':')?;
         let found = self.found.lock().unwrap();
         let found = found.iter().find(|f| f.id == extension)?;
-        let manifest = found.manifest.as_ref().ok().filter(|m| self.store.enabled(m))?;
-        manifest.commands.iter().any(|c| c.name == command).then(|| (manifest.clone(), found.dir.clone(), command.into()))
+        let manifest = found.translated().filter(|m| self.store.enabled(m))?;
+        manifest.commands.iter().any(|c| c.name == command).then(|| (manifest, found.dir.clone(), command.into()))
     }
 }
 
