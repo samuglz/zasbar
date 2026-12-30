@@ -260,17 +260,27 @@ fn search(index: &Index, query: &str, usage: &Usage) -> Vec<Item> {
     let path = |entry: &(u32, u32, u32)| {
         index.dirs[entry.0 as usize].join(index.name(entry)).display().to_string()
     };
-    let mut hits: Vec<_> = index
-        .entries
-        .iter()
-        .filter_map(|entry| {
+    // Puntuar es lo que cuesta: se reparte entre los núcleos para no frenar lo que se escribe.
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let part = index.entries.len().div_ceil(cores).max(10_000);
+    let score = |entry: &(u32, u32, u32)| {
+        let name = index.name(entry);
+        query.may_match(name).then(|| query.score(name, false)).flatten()
+    };
+    let scored: Vec<_> = std::thread::scope(|scope| {
+        let workers: Vec<_> = index
+            .entries
+            .chunks(part)
+            .map(|chunk| scope.spawn(|| chunk.iter().filter_map(|entry| Some((score(entry)?, entry))).collect::<Vec<_>>()))
+            .collect();
+        workers.into_iter().flat_map(|w| w.join().unwrap_or_default()).collect()
+    });
+    let mut hits: Vec<_> = scored
+        .into_iter()
+        .map(|(tier, entry)| {
             let name = index.name(entry);
-            if !query.may_match(name) {
-                return None;
-            }
-            let tier = query.score(name, false)?;
             let id = if used.contains(name) { path(entry) } else { String::new() };
-            Some((usage.rank(tier, &id), name.len(), entry))
+            (usage.rank(tier, &id), name.len(), entry)
         })
         .collect();
     if hits.len() > MAX_RESULTS {

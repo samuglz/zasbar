@@ -28,7 +28,7 @@ fn fold(c: char) -> char {
 impl Name {
     fn new(text: &str) -> Self {
         let mut previous = ' ';
-        let (mut chars, mut starts) = (Vec::new(), Vec::new());
+        let (mut chars, mut starts) = (Vec::with_capacity(text.len()), Vec::with_capacity(text.len()));
         for c in text.chars() {
             let start = c.is_alphanumeric()
                 && (!previous.is_alphanumeric()
@@ -45,18 +45,19 @@ impl Name {
         if self.chars.starts_with(word) {
             return Some(PREFIX);
         }
-        let inside: Vec<usize> = self
-            .chars
-            .windows(word.len())
-            .enumerate()
-            .filter_map(|(at, w)| (w == word).then_some(at))
-            .collect();
-        let initials: Vec<char> = (self.chars.iter().zip(&self.starts))
-            .filter_map(|(c, start)| start.then_some(*c))
-            .collect();
-        if inside.iter().any(|&at| self.starts[at]) || initials.starts_with(word) {
+        // Sin listas intermedias: esto corre por cada archivo y cada letra escrita.
+        let mut inside = false;
+        let mut at_start = false;
+        for (at, w) in self.chars.windows(word.len()).enumerate() {
+            if w == word {
+                inside = true;
+                at_start |= self.starts[at];
+            }
+        }
+        let mut initials = self.chars.iter().zip(&self.starts).filter_map(|(c, start)| start.then_some(c));
+        if at_start || word.iter().all(|w| initials.next() == Some(w)) {
             Some(WORD)
-        } else if !inside.is_empty() {
+        } else if inside {
             Some(INSIDE)
         } else if self.jumps(word, 0, None) {
             Some(JUMPS)
