@@ -64,7 +64,7 @@ export async function searchRepos(query) {
 themes. A command without `icon` uses the extension's one.
 
 - A file in the extension folder itself, `.svg` or `.png`, up to 64 KB. PNG up to 128×128.
-- An SVG cannot use `<image>`, `<use>`, `<!DOCTYPE>` or an `href` that does not start with `#`.
+- An SVG cannot use `<image>`, `<use>`, `<marker>`, `<pattern>`, `<!DOCTYPE>` or an `href` that does not start with `#`.
 - A missing or rejected icon leaves the default one.
 
 ## Translations

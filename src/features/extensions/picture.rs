@@ -21,11 +21,11 @@ fn fits(png: &[u8]) -> bool {
     png.starts_with(b"\x89PNG\r\n\x1a\n") && png.get(12..16) == Some(b"IHDR") && [16, 20].into_iter().all(|at| side(at).is_some_and(|n| (1..=MAX_SIDE).contains(&n)))
 }
 
-/// Un SVG que no abre archivos del equipo (el lector lo haría) ni puede multiplicarse con `use`.
+/// Un SVG que no abre archivos del equipo (el lector lo haría) ni puede multiplicarse al pintarlo.
 fn self_contained(svg: &str) -> bool {
     let element = |tag: &str| {
         let name = tag.split(|c: char| c.is_whitespace() || c == '/' || c == '>').next().unwrap_or_default();
-        matches!(name.rsplit(':').next(), Some("image" | "use"))
+        matches!(name.rsplit(':').next(), Some("image" | "use" | "marker" | "pattern"))
     };
     let outside = |after: &str| {
         let value = after.trim_start().strip_prefix('=').map(str::trim_start);
@@ -58,7 +58,7 @@ mod tests {
         assert!(!check("d.png", b"<svg/>"));
         assert!(!check("e.svg", format!("<svg>{}</svg>", " ".repeat(65 * 1024)).as_bytes()));
         for (n, bad) in ["<svg><image/></svg>", "<svg><svg:image/></svg>", "<svg><use href=\"#a\"/></svg>", "<!DOCTYPE svg><svg/>",
-            "<svg><a href=\"a.png\"/></svg>", "<svg><a xlink:href = 'data:x'/></svg>", "<svg><a href/></svg>"]
+            "<svg><a href=\"a.png\"/></svg>", "<svg><marker id=\"a\"/></svg>", "<svg><pattern id=\"a\"/></svg>", "<svg><a xlink:href = 'data:x'/></svg>", "<svg><a href/></svg>"]
         .iter()
         .enumerate()
         {
