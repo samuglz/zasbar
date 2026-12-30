@@ -55,5 +55,5 @@ fn load(dir: &Path, init: Init) -> Result<Engine, Failure> {
     }
     let source = fs::read_to_string(file).map_err(|_| Failure::Script("index.js cannot be read".into()))?;
     let send = Box::new(|r: &Request, host: &str, path: &str| http::request(&r.method, host, path, &r.headers, r.body.as_bytes()));
-    Engine::load(&source, init.network, init.preferences, send)
+    Engine::load(&source, init, send)
 }

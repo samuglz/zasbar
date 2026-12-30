@@ -141,6 +141,9 @@ pub struct Notice {
     pub text: &'static str,
 }
 
+/// Delante de un `Item.icon` que es un archivo de imagen; no vale en una ruta de Windows.
+pub const PICTURE: char = '*';
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Item {
     pub id: String,
@@ -151,7 +154,7 @@ pub struct Item {
     pub detail: String,
     /// Si es un cálculo, la operación: se muestra como tarjeta. En rejilla, la sección.
     pub expression: Option<String>,
-    /// Nombre del shell (ruta o app) cuyo icono se muestra, si tiene.
+    /// Nombre del shell (ruta o app) cuyo icono se muestra, si tiene; o una imagen (`PICTURE`).
     pub icon: Option<String>,
     /// En las tareas, si está hecha: separa las secciones y tacha el texto.
     pub done: Option<bool>,

@@ -3,6 +3,15 @@ const send = globalThis.__send;
 delete globalThis.__send;
 export const preferences = Object.freeze(globalThis.__preferences);
 delete globalThis.__preferences;
+export const language = globalThis.__language;
+const texts = globalThis.__texts;
+delete globalThis.__language;
+delete globalThis.__texts;
+
+// La traducción de la extensión, o el mismo texto, con sus huecos {nombre} rellenos.
+export const t = (text, values = {}) =>
+    String(Object.hasOwn(texts, text) ? texts[text] : text)
+        .replace(/\{(\w+)\}/g, (hole, name) => Object.hasOwn(values, name) ? String(values[name]) : hole);
 
 export const list = items => ({ type: "list", items });
 export const open = url => ({ type: "open", url: String(url) });

@@ -4,7 +4,7 @@ use crate::features::actions::{MenuAction, OPEN};
 use crate::features::marks::Marks;
 use crate::features::system::Action;
 use crate::{
-    features::{self, extensions::{markdown::Block as Markdown, Extensions}, Content, Link, i18n::tr, update, apps::Apps, clipboard::Clipboard, emoji::Emojis, files::Files, grid, launcher::Launcher, layouts::{Layouts, Spot}, settings::Settings, todo::Todo, usage::Usage, Feature, Item, Notice, Outcome},
+    features::{self, extensions::{markdown::Block as Markdown, Extensions}, Content, Link, i18n::tr, update, apps::Apps, clipboard::Clipboard, emoji::Emojis, files::Files, grid, launcher::Launcher, layouts::{Layouts, Spot}, settings::Settings, todo::Todo, usage::Usage, Feature, Item, Notice, Outcome, PICTURE},
     platform::{arrange::Snapshot, autostart, hook, icons, instance, keyboard, screen::{self, Screen}, shell, toast, window},
 };
 use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
@@ -139,6 +139,14 @@ fn icon(id: &str) -> Image {
         .clone()
 }
 
+/// El icono de `Item.icon`: el del shell o, con `PICTURE` delante, la imagen del tema actual.
+pub(crate) fn picture(ui: &Ui, id: &str) -> Image {
+    let Some(files) = id.strip_prefix(PICTURE) else { return icon(id) };
+    let Some((light, dark)) = files.split_once('|') else { return Image::default() };
+    let file = if ui.global::<Theme>().get_light() { light } else { dark };
+    Image::load_from_path(std::path::Path::new(file)).unwrap_or_default()
+}
+
 fn current() -> Option<Arc<dyn Feature>> {
     view().feature.borrow().clone()
 }
@@ -180,7 +188,10 @@ fn refresh(ui: &Ui) {
             let start = top;
             top += ROW_HEIGHT + if section { SECTION_HEIGHT } else { 0.0 };
             let (from, to) = i.detail.split_once('|').unwrap_or_default();
-            Row { glyph: i.glyph.map(String::from).unwrap_or_default().into(), task: i.done.is_some(), done: i.done == Some(true), section, heading: heading.unwrap_or_default().into(), top: start, from: from.into(), to: to.into(), title: i.title.as_str().into(), detail: i.detail.as_str().into(), expression: i.expression.as_deref().unwrap_or_default().into(), icon: i.icon.as_deref().map(icon).unwrap_or_default() }
+            let icon = i.icon.as_deref().map(|id| picture(ui, id)).unwrap_or_default();
+            // La imagen de una extensión ocupa el sitio del símbolo; si no carga, queda este.
+            let glyph = i.glyph.filter(|_| icon.size().width == 0);
+            Row { glyph: glyph.map(String::from).unwrap_or_default().into(), task: i.done.is_some(), done: i.done == Some(true), section, heading: heading.unwrap_or_default().into(), top: start, from: from.into(), to: to.into(), title: i.title.as_str().into(), detail: i.detail.as_str().into(), expression: i.expression.as_deref().unwrap_or_default().into(), icon }
         })
         .collect();
     *view().items.borrow_mut() = items;

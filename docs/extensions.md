@@ -1,6 +1,7 @@
 # Writing Zasbar extensions
 
-An extension adds commands to Zasbar. It is a folder with two files, written in JavaScript.
+An extension adds commands to Zasbar. It is a folder with two files, written in JavaScript, plus
+optional icons and translations.
 A complete example is in [examples/extensions/github](../examples/extensions/github).
 
 ## Install
@@ -13,7 +14,8 @@ you do, and Zasbar shows the domains it will be able to reach.
 
 ```json
 {
-  "api": 2,
+  "api": 3,
+  "icon": "icon.svg",
   "title": "GitHub",
   "description": "Search repositories",
   "version": "1.0.0",
@@ -24,8 +26,9 @@ you do, and Zasbar shows the domains it will be able to reach.
 }
 ```
 
-- `api` is the API version: 2. Version 1 extensions keep working; detail views, forms and typed
-  preferences need 2.
+- `api` is the API version: 3. Older extensions keep working; detail views, forms and typed
+  preferences need 2, icons and translations need 3.
+- `icon`: optional, see [Icons](#icons). A command can have its own.
 - `commands`: 1 to 20. `name` is the function to call: letters, digits and `_`.
 - `network`: exact domain names. No wildcards, ports, IP addresses or `localhost`.
   Changing this list turns the extension off until the user approves it again. Adding a domain also
@@ -55,6 +58,28 @@ export async function searchRepos(query) {
 }
 ```
 
+## Icons
+
+`"icon": "icon.svg"`, or `{ "light": "a.svg", "dark": "b.svg" }` when one file does not read on both
+themes. A command without `icon` uses the extension's one.
+
+- A file in the extension folder itself, `.svg` or `.png`, up to 64 KB. PNG up to 128×128.
+- An SVG cannot use `<image>`, `<use>`, `<marker>`, `<pattern>`, `<!DOCTYPE>` or an `href` that does not start with `#`.
+- A missing or rejected icon leaves the default one.
+
+## Translations
+
+Add `lang/<language>.json` (today `es`), a flat object from your English text to the translation,
+up to 64 KB:
+
+```json
+{ "Search Repositories": "Buscar repositorios", "Created #{number}": "Creada #{number}" }
+```
+
+Zasbar translates the title, description, command titles and preference titles, help and option
+titles by itself. In your code use `t("Created #{number}", { number })`; `language` is the current
+code. What has no translation stays in English.
+
 ## API
 
 | Name | What it does |
@@ -65,6 +90,8 @@ export async function searchRepos(query) {
 | `action(title, fn, { confirm, danger })` | Action: run your code, see below |
 | `detail({ title, markdown, actions })` | A view with a Markdown text |
 | `form({ title, fields, submit, submitTitle })` | A view with fields to fill in |
+| `t(text, values)` | The text in the user's language, with its `{name}` holes filled |
+| `language` | `en`, `es`… |
 | `preferences` | The values the user typed, by name. Missing ones are `undefined` |
 | `fetch(url, { method, headers, body })` | Returns `status`, `ok`, `text()` and `json()` |
 

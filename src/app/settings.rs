@@ -3,11 +3,11 @@
 use super::{
     hide_on_focus_loss, hwnd,
     hotkeys::Target,
-    form, view, Dialog, ExtensionEntry, ExtensionPreference, SettingsState, Shortcut, Theme, Tray, Ui, SavedEntry, WindowCommand, APP_NAME,
+    form, picture, view, Dialog, ExtensionEntry, ExtensionPreference, SettingsState, Shortcut, Theme, Tray, Ui, SavedEntry, WindowCommand, APP_NAME,
 };
 use crate::{
     features::{
-        clipboard::Clipboard, extensions::{fields::Kind, manifest::{Invalid, Manifest}, Extensions}, files::Files, i18n::{self, tr}, launcher::saved_id, layouts, settings::{pixels, Settings, Values, GRIDS}, tiler::{COMMANDS, GAPS}, system::Action, todo::Todo, usage::Usage, marks::Marks,
+        clipboard::Clipboard, extensions::{self, fields::Kind, manifest::{Invalid, Manifest}, Extensions}, files::Files, i18n::{self, tr}, launcher::saved_id, layouts, settings::{pixels, Settings, Values, GRIDS}, tiler::{COMMANDS, GAPS}, system::Action, todo::Todo, usage::Usage, marks::Marks,
     },
     platform::{appearance, autostart, dialog, keyboard::{self, Chord}, locale, shell},
 };
@@ -232,7 +232,7 @@ fn show_extensions(ui: &Ui, services: &Services) {
         .extensions
         .all()
         .into_iter()
-        .map(|found| match found.manifest {
+        .map(|found| match found.translated().ok_or(&found.manifest) {
             Ok(m) => {
                 let saved = store.preferences(&m);
                 let preferences: Vec<ExtensionPreference> = m
@@ -248,6 +248,7 @@ fn show_extensions(ui: &Ui, services: &Services) {
                     })
                     .collect();
                 ExtensionEntry {
+                    icon: m.icon.as_ref().map(|i| picture(ui, &extensions::picture(&found.dir, i))).unwrap_or_default(),
                     enabled: store.enabled(&m),
                     domains: domains(&m).into(),
                     problem: SharedString::default(),
@@ -261,8 +262,8 @@ fn show_extensions(ui: &Ui, services: &Services) {
                 title: found.id.as_str().into(),
                 id: found.id.into(),
                 problem: match why {
-                    Invalid::Api => tr("Made for another version of Zasbar").into(),
-                    Invalid::Format => tr("The manifest is not valid").into(),
+                    Err(Invalid::Api) => tr("Made for another version of Zasbar").into(),
+                    _ => tr("The manifest is not valid").into(),
                 },
                 ..Default::default()
             },
@@ -281,7 +282,7 @@ fn domains(m: &Manifest) -> String {
 
 /// El manifiesto de la extensión con ese id, si se puede usar.
 fn manifest_of(services: &Services, id: &str) -> Option<Manifest> {
-    services.extensions.all().into_iter().find(|f| f.id == id)?.manifest.ok()
+    services.extensions.all().into_iter().find(|f| f.id == id)?.translated()
 }
 
 /// Se ha confirmado el diálogo: se aprueba lo que se enseñó, no lo que haya ahora en la carpeta.
