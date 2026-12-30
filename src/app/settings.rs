@@ -526,7 +526,16 @@ pub fn record(ui: &Ui, services: &Services, chord: Chord) {
     state.set_message(refused.or_else(|| warning(&failed)).unwrap_or_default().into());
     load(ui, services);
 }
+
 pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
+    connect_general(ui, tray, &services);
+    connect_extensions(ui, &services);
+    connect_windows(ui, &services);
+    connect_search(ui, &services);
+}
+
+/// Abrir y cerrar Configuración, los interruptores, el aspecto y la grabación de atajos.
+fn connect_general(ui: &Ui, tray: &slint::Weak<Tray>, services: &Services) {
     let state = ui.global::<SettingsState>();
 
     let (weak, s) = (ui.as_weak(), services.clone());
@@ -622,6 +631,52 @@ pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
     });
 
     let (weak, s) = (ui.as_weak(), services.clone());
+    state.on_set_rem(move |text| {
+        let Some(ui) = weak.upgrade() else { return };
+        let state = ui.global::<SettingsState>();
+        match pixels(&text) {
+            Some(value) => {
+                s.settings.update(|v| v.rem_px = value);
+                state.set_message(SharedString::default());
+            }
+            None => state.set_message(tr("Type a number greater than 0").into()),
+        }
+        load(&ui, &s);
+    });
+
+    let weak = ui.as_weak();
+    state.on_record(move |target| {
+        let Some(ui) = weak.upgrade() else { return };
+        // Soltados mientras se graba, para poder repetir el que ya está puesto.
+        if let Some(hotkeys) = view().hotkeys.borrow_mut().as_mut() {
+            hotkeys.suspend();
+        }
+        let state = ui.global::<SettingsState>();
+        state.set_message(tr("Esc cancels").into());
+        state.set_recording(target);
+        ui.invoke_focus_keys();
+    });
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    ui.on_record_key(move || {
+        if let Some(ui) = weak.upgrade() {
+            record(&ui, &s, keyboard::pressed());
+        }
+    });
+
+    let (weak, s) = (ui.as_weak(), services.clone());
+    ui.on_cancel_record(move || {
+        if let Some(ui) = weak.upgrade() {
+            stop_recording(&ui, &s.settings);
+        }
+    });
+
+}
+
+fn connect_extensions(ui: &Ui, services: &Services) {
+    let state = ui.global::<SettingsState>();
+
+    let (weak, s) = (ui.as_weak(), services.clone());
     state.on_toggle_extension(move |id| {
         let (Some(ui), Some(manifest)) = (weak.upgrade(), manifest_of(&s, &id)) else { return };
         if s.extensions.store().enabled(&manifest) {
@@ -703,6 +758,12 @@ pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
             shell::open_uri(&folder.display().to_string());
         }
     });
+
+}
+
+/// Lo oculto, las posiciones guardadas y cómo se colocan las ventanas.
+fn connect_windows(ui: &Ui, services: &Services) {
+    let state = ui.global::<SettingsState>();
 
     let (weak, s) = (ui.as_weak(), services.clone());
     state.on_unhide(move |n| {
@@ -801,47 +862,11 @@ pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
         ui.invoke_focus_keys();
         load(&ui, &s);
     });
+}
 
-    let (weak, s) = (ui.as_weak(), services.clone());
-    state.on_set_rem(move |text| {
-        let Some(ui) = weak.upgrade() else { return };
-        let state = ui.global::<SettingsState>();
-        match pixels(&text) {
-            Some(value) => {
-                s.settings.update(|v| v.rem_px = value);
-                state.set_message(SharedString::default());
-            }
-            None => state.set_message(tr("Type a number greater than 0").into()),
-        }
-        load(&ui, &s);
-    });
-
-    let weak = ui.as_weak();
-    state.on_record(move |target| {
-        let Some(ui) = weak.upgrade() else { return };
-        // Soltados mientras se graba, para poder repetir el que ya está puesto.
-        if let Some(hotkeys) = view().hotkeys.borrow_mut().as_mut() {
-            hotkeys.suspend();
-        }
-        let state = ui.global::<SettingsState>();
-        state.set_message(tr("Esc cancels").into());
-        state.set_recording(target);
-        ui.invoke_focus_keys();
-    });
-
-    let (weak, s) = (ui.as_weak(), services.clone());
-    ui.on_record_key(move || {
-        if let Some(ui) = weak.upgrade() {
-            record(&ui, &s, keyboard::pressed());
-        }
-    });
-
-    let (weak, s) = (ui.as_weak(), services.clone());
-    ui.on_cancel_record(move || {
-        if let Some(ui) = weak.upgrade() {
-            stop_recording(&ui, &s.settings);
-        }
-    });
+/// Las carpetas donde se busca y lo que se borra del historial.
+fn connect_search(ui: &Ui, services: &Services) {
+    let state = ui.global::<SettingsState>();
 
     let (weak, s) = (ui.as_weak(), services.clone());
     state.on_add_folder(move || {
@@ -916,9 +941,9 @@ pub fn connect(ui: &Ui, tray: &slint::Weak<Tray>, services: Services) {
         }
     });
 
-    let weak = ui.as_weak();
+    let (weak, usage) = (ui.as_weak(), services.usage.clone());
     state.on_clear_usage(move || {
-        services.usage.clear();
+        usage.clear();
         if let Some(ui) = weak.upgrade() {
             ui.global::<SettingsState>().set_message(tr("Order forgotten").into());
         }
