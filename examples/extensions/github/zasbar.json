@@ -8,6 +8,6 @@
     { "name": "searchRepos", "title": "Search GitHub Repositories" },
     { "name": "myPullRequests", "title": "My Pull Requests" }
   ],
-  "network": ["api.github.com"],
+  "network": ["api.github.com", "github.com"],
   "preferences": [{ "name": "token", "title": "Personal access token", "type": "password" }]
 }

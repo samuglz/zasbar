@@ -38,6 +38,7 @@ impl Store {
 
     pub fn enable(&self, m: &Manifest) {
         self.update(&m.id, |entry| {
+            forget_if_moved(entry, m);
             entry.insert("network".into(), json!(m.network));
         });
     }
@@ -61,6 +62,7 @@ impl Store {
             value => Some(value.to_string()),
         };
         self.update(&m.id, |entry| {
+            forget_if_moved(entry, m);
             let preferences = entry.entry("preferences").or_insert_with(|| json!({}));
             if let Some(preferences) = preferences.as_object_mut() {
                 match stored {
@@ -95,6 +97,16 @@ impl Store {
             write_data(file, &Value::Object(values.clone()).to_string());
         }
     }
+}
+
+/// Los ajustes se dieron para unos dominios (`domains`, que sobrevive a desactivar): si la
+/// extensión pide alguno más, se borran todos y hay que volver a escribirlos.
+fn forget_if_moved(entry: &mut Map<String, Value>, m: &Manifest) {
+    let known = entry.get("domains").or_else(|| entry.get("network")).and_then(Value::as_array);
+    if m.network.iter().any(|domain| !known.is_some_and(|k| k.iter().any(|v| v.as_str() == Some(domain.as_str())))) {
+        entry.remove("preferences");
+    }
+    entry.insert("domains".into(), json!(m.network));
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -132,6 +144,17 @@ mod tests {
         again.disable("github");
         assert!(!again.enabled(&m));
         assert_eq!(again.preferences(&m)["token"], "secreto-123"); // desactivar no borra ajustes
-        std::fs::remove_file(&file).unwrap();
+        again.enable(&m);
+        assert_eq!(again.preferences(&m)["token"], "secreto-123"); // los mismos dominios, tampoco
+        again.disable("github");
+        again.enable(&more);
+        assert!(again.preferences(&more).is_empty()); // un dominio nuevo no hereda la contraseña
+        // Guardada sin activar: tampoco pasa a un dominio que no se veía al escribirla.
+        again.disable("github");
+        again.enable(&m);
+        again.disable("github");
+        again.set_preference(&m, "token", "otro");
+        again.enable(&more);
+        assert!(again.preferences(&more).is_empty());        std::fs::remove_file(&file).unwrap();
     }
 }

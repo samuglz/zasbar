@@ -755,3 +755,6 @@ msgstr "Ejecutar"
 
 msgid "Settings of {}"
 msgstr "Ajustes de {}"
+
+msgid "Open {}?"
+msgstr "¿Abrir {}?"

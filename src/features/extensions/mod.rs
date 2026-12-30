@@ -84,9 +84,10 @@ impl Extensions {
         let (manifest, dir, command) = self.command(id)?;
         let init = Init { network: manifest.network.clone(), preferences: self.store.preferences(&manifest) };
         let changed = self.changed.lock().unwrap().clone().unwrap_or_else(|| Arc::new(|| {}));
+        let network = init.network.clone();
         let session = Session::start(&std::env::current_exe().ok()?, &dir, init, changed)?;
         let title = manifest.commands.iter().find(|c| c.name == command)?.title.clone();
-        Some(Arc::new(ExtensionFeature::new(title, command, session)))
+        Some(Arc::new(ExtensionFeature::new(title, command, network, session)))
     }
 
     fn command(&self, id: &str) -> Option<(Manifest, PathBuf, String)> {

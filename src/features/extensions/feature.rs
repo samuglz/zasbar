@@ -22,13 +22,15 @@ pub struct ExtensionFeature {
     /// El título del comando.
     title: String,
     command: String,
+    /// Los dominios aprobados: abrir cualquier otra web se pregunta.
+    network: Vec<String>,
     session: Session,
     asked: Mutex<Option<String>>,
 }
 
 impl ExtensionFeature {
-    pub fn new(title: String, command: String, session: Session) -> Self {
-        Self { title, command, session, asked: Mutex::new(None) }
+    pub fn new(title: String, command: String, network: Vec<String>, session: Session) -> Self {
+        Self { title, command, network, session, asked: Mutex::new(None) }
     }
 
     /// El resultado con ese id, si la lista sigue siendo la misma.
@@ -87,7 +89,10 @@ impl Feature for ExtensionFeature {
             .map(|(n, (a, key))| {
                 let entry = |label: Cow<'static, str>| action(0, key, label, if n == 0 { "↵" } else { "" });
                 match a {
-                    Action::Open(_) => entry(tr("Open in browser").into()),
+                    Action::Open(url) => {
+                        let question = outside(url, &self.network).map(|host| Cow::Owned(tr("Open {}?").replace("{}", &host)));
+                        MenuAction { confirm: question, ..entry(tr("Open in browser").into()) }
+                    }
                     Action::Copy(_) => entry(tr("Copy").into()),
                     Action::Run { title, confirm, danger, .. } => {
                         MenuAction { confirm: confirm.clone().map(Cow::Owned), danger: *danger, ..entry(title.clone().into()) }
@@ -122,6 +127,16 @@ impl ExtensionFeature {
     }
 }
 
+/// El sitio que hay que enseñar antes de abrir `url`: nada si es https a un dominio aprobado.
+/// Una dirección podría llevar el token a otra web. Ante cualquier rareza, se pregunta.
+fn outside(url: &str, network: &[String]) -> Option<String> {
+    let (scheme, rest) = url.split_once("://").unwrap_or(("", url));
+    // El navegador trata `\` como `/`: también corta ahí.
+    let authority = rest.split(['/', '\\', '?', '#']).next().unwrap_or_default();
+    let approved = scheme == "https" && network.iter().any(|d| d.eq_ignore_ascii_case(authority));
+    (!approved).then(|| authority.rsplit('@').next().unwrap_or_default().chars().take(100).collect())
+}
+
 fn describe(failure: &Failure) -> String {
     match failure {
         Failure::Network => tr("Network error").into(),
@@ -133,4 +148,25 @@ fn describe(failure: &Failure) -> String {
 
 fn row(id: String, title: String, detail: String, glyph: char) -> Item {
     Item { id, title, detail, code: String::new(), expression: None, icon: None, done: None, glyph: Some(glyph) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::outside;
+
+    #[test]
+    fn solo_abre_sin_preguntar_las_webs_aprobadas() {
+        let network = vec!["github.com".to_string()];
+        assert_eq!(outside("https://GitHub.com/a?b=https://evil.com", &network), None);
+        for (url, host) in [
+            ("https://evil.com/?t=1", "evil.com"),
+            ("http://github.com/", "github.com"),
+            ("https://github.com.evil.com/", "github.com.evil.com"),
+            ("https://github.com@evil.com/", "evil.com"),
+            ("https://evil.com\\@github.com", "evil.com"),
+            ("https://evil.com#@github.com", "evil.com"),
+        ] {
+            assert_eq!(outside(url, &network).as_deref(), Some(host), "{url}");
+        }
+    }
 }

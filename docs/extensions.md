@@ -27,7 +27,10 @@ you do, and Zasbar shows the domains it will be able to reach.
 - `api` is the API version. This is version 1.
 - `commands`: 1 to 20. `name` is the function to call: letters, digits and `_`.
 - `network`: exact domain names. No wildcards, ports, IP addresses or `localhost`.
-  Changing this list turns the extension off until the user approves it again.
+  Changing this list turns the extension off until the user approves it again. Adding a domain also
+  erases the saved preferences, so a token never reaches a domain the user did not give it to.
+  `open` asks the user first unless the address is `https` on one of these domains, so list the
+  sites you link to.
 - `preferences`: optional settings the user fills in. `"type": "password"` hides the value and
   stores it encrypted for the Windows user.
 
