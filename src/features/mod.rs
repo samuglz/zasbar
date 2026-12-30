@@ -19,7 +19,8 @@ pub mod update;
 pub mod usage;
 
 use std::{
-    fs, io,
+    fs,
+    io::{self, Write},
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
 };
@@ -100,7 +101,9 @@ fn write_data(file: &Path, content: &str) {
     let result = file
         .parent()
         .map_or(Ok(()), fs::create_dir_all)
-        .and_then(|_| fs::write(&temp, content))
+        .and_then(|_| fs::File::create(&temp))
+        // Al disco antes de renombrar: un corte de luz no deja el archivo vacío.
+        .and_then(|mut f| f.write_all(content.as_bytes()).and_then(|_| f.sync_all()))
         .and_then(|_| fs::rename(&temp, file));
     if result.is_err() {
         SAVE_FAILED.store(true, Ordering::Relaxed);
@@ -167,7 +170,6 @@ pub struct Item {
 /// Una acción y sus teclas, separadas por espacios.
 pub type Hint = (&'static str, &'static str);
 
-/// Cada utilidad recibe lo que escribes y devuelve resultados que se pueden ejecutar.
 /// Lo que una extensión enseña cuando no es la lista de su comando.
 pub struct Page {
     /// Con el que se piden sus acciones.
@@ -192,6 +194,7 @@ pub enum Link {
     Ignore,
 }
 
+/// Cada utilidad recibe lo que escribes y devuelve resultados que se pueden ejecutar.
 pub trait Feature: Send + Sync {
     fn placeholder(&self) -> &'static str;
     /// Acciones que se muestran al pie, la de Enter primero.
@@ -249,6 +252,10 @@ pub trait Feature: Send + Sync {
     /// Ya no queda nada que enseñar: la ventana se cierra.
     fn finished(&self) -> bool {
         false
+    }
+    /// La utilidad que sustituye a esta en cuanto puede, sin pulsar nada.
+    fn ready(&self) -> Option<std::sync::Arc<dyn Feature>> {
+        None
     }
     fn link(&self, _url: &str) -> Link {
         Link::Ignore

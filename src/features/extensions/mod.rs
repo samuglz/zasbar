@@ -1,5 +1,6 @@
 //! Extensiones de terceros: JavaScript en un proceso aparte, con permisos declarados.
 
+pub mod approval;
 pub mod catalog;
 pub mod check;
 pub mod engine;
@@ -316,13 +317,14 @@ impl Extensions {
                 _ => {
                     // Aún no está: se (re)intenta y se enseña cómo va en vez de arrancarla.
                     self.prepare(&manifest.id);
-                    return Some(Arc::new(Waiting { extensions: self.clone(), id: id.into() }));
+                    return Some(Arc::new(Waiting { extensions: self.clone(), id: id.into(), renewing: false }));
                 }
             }
         }
+        let renewing = self.needs_renewal(&manifest.id);
         let token = manifest.oauth.as_ref().and_then(|_| self.token(&manifest.id));
         if manifest.oauth.is_some() && token.is_none() {
-            return Some(Arc::new(Waiting { extensions: self.clone(), id: id.into() }));
+            return Some(Arc::new(Waiting { extensions: self.clone(), id: id.into(), renewing }));
         }
         let texts = self.found.lock().unwrap().iter().find(|f| f.id == manifest.id).and_then(|f| f.texts.get(i18n::code()).cloned()).unwrap_or_default();
         let language = i18n::code().to_string();

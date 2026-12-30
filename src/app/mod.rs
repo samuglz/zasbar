@@ -181,6 +181,10 @@ fn refresh(ui: &Ui) {
     if feature.finished() {
         return hide(ui);
     }
+    // Escondida no: aparecería sola.
+    if let Some(next) = ui.window().is_visible().then(|| feature.ready()).flatten() {
+        return show(ui, next);
+    }
     let items = feature.search(&ui.get_query());
     show_page(ui, &*feature);
     ui.set_grid(feature.grid());
@@ -693,6 +697,112 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     ui.set_loading(true);
 
+    connect_window(&ui);
+
+    let emojis = Arc::new(Emojis::new(usage.clone(), config.clone()));
+    let todo = Arc::new(Todo::load());
+    let favorites = Arc::new(Marks::load("favoritos.txt"));
+    let hidden = Arc::new(Marks::load("ocultos.txt"));
+    *view().layouts.borrow_mut() = Arc::new(Layouts::load());
+    let extensions = Extensions::load();
+    let watched = extensions.clone();
+    let weak = ui.as_weak();
+    extensions.on_change(Arc::new(move || {
+        let _ = weak.upgrade_in_event_loop(|ui| {
+            refresh(&ui);
+            let services = view().settings.borrow().clone();
+            if let Some(services) = services.filter(|_| ui.global::<SettingsState>().get_open()) {
+                settings::update_programs(&ui, &services);
+            }
+            // La tienda acaba de instalar una: se pide permiso como desde Configuración.
+            if let Some(id) = current().and_then(|f| f.approval()).filter(|_| ui.window().is_visible()) {
+                ask_approval(&ui, &id);
+            }
+        });
+    }));
+    let shop = Arc::new(Shop::new(extensions.clone(), Arc::new(catalog::fetch)));
+    let launcher: Arc<dyn Feature> = Arc::new(Launcher {
+        extensions: extensions.clone(),
+        shop: shop.clone(),
+        usage: usage.clone(),
+        favorites: favorites.clone(),
+        hidden: hidden.clone(),
+        layouts: view().layouts.borrow().clone(),
+        todo: todo.clone(),
+        emojis: emojis.clone(),
+        apps: apps.clone(),
+        files: files.clone(),
+        clipboard: history.clone(),
+        settings: config.clone(),
+    });
+    for old in OLD_NAMES {
+        if autostart::is_enabled(old) {
+            autostart::set_enabled(old, false);
+            autostart::set_enabled(APP_NAME, true);
+        }
+    }
+    let tray = tray_icon(&ui, launcher.clone())?;
+
+    let (weak, feature) = (ui.as_weak(), shop.clone());
+    ui.global::<SettingsState>().on_open_store(move |id| {
+        let Some(ui) = weak.upgrade() else { return };
+        ui.global::<SettingsState>().set_open(false);
+        show(&ui, feature.clone());
+        if !id.is_empty() {
+            let outcome = feature.run(&id);
+            apply(&ui, outcome);
+        }
+    });
+    let services = settings::Services {
+        settings: config.clone(),
+        clipboard: history.clone(),
+        files,
+        usage,
+        todo: todo.clone(),
+        hidden,
+        favorites,
+        extensions,
+    };
+    *view().settings.borrow_mut() = Some(services.clone());
+    settings::connect(&ui, &tray.as_weak(), services.clone());
+    let (weak, feature, s) = (ui.as_weak(), launcher.clone(), services.clone());
+    tray.on_settings(move || {
+        if let Some(ui) = weak.upgrade() {
+            show(&ui, feature.clone());
+            if !s.settings.pending() {
+                settings::open(&ui, &s);
+            }
+        }
+    });
+
+    let warning = connect_shortcuts(&ui, &services, launcher.clone(), emojis)?;
+    let config_pending = config.pending();
+
+    connect_dialogs(&ui);
+
+    watch_updates(ui.as_weak(), config.clone(), watched);
+
+    start_background(&ui, config, history, apps);
+
+    // La primera vez se pregunta el atajo; si no, y alguno no se pudo registrar, se enseña dónde
+    // cambiarlo.
+    if config_pending {
+        show(&ui, launcher);
+        ui.global::<SettingsState>().set_message(warning.unwrap_or_default().into());
+    } else if let Some(warning) = warning {
+        show(&ui, launcher);
+        settings::open(&ui, &services);
+        let state = ui.global::<SettingsState>();
+        state.set_tab(1);
+        state.set_message(warning.into());
+    }
+
+    slint::run_event_loop_until_quit()?;
+    Ok(())
+}
+
+/// Lo que se hace con el teclado y el ratón en la ventana.
+fn connect_window(ui: &Ui) {
     let weak = ui.as_weak();
     ui.on_edited(move || {
         if let Some(ui) = weak.upgrade() {
@@ -832,52 +942,13 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         view().focus_watch.stop();
         slint::CloseRequestResponse::HideWindow
     });
+}
 
-    let emojis = Arc::new(Emojis::new(usage.clone(), config.clone()));
-    let todo = Arc::new(Todo::load());
-    let favorites = Arc::new(Marks::load("favoritos.txt"));
-    let hidden = Arc::new(Marks::load("ocultos.txt"));
-    *view().layouts.borrow_mut() = Arc::new(Layouts::load());
-    let extensions = Extensions::load();
-    let watched = extensions.clone();
-    let weak = ui.as_weak();
-    extensions.on_change(Arc::new(move || {
-        let _ = weak.upgrade_in_event_loop(|ui| {
-            refresh(&ui);
-            let services = view().settings.borrow().clone();
-            if let Some(services) = services.filter(|_| ui.global::<SettingsState>().get_open()) {
-                settings::update_programs(&ui, &services);
-            }
-            // La tienda acaba de instalar una: se pide permiso como desde Configuración.
-            if let Some(id) = current().and_then(|f| f.approval()).filter(|_| ui.window().is_visible()) {
-                ask_approval(&ui, &id);
-            }
-        });
-    }));
-    let shop = Arc::new(Shop::new(extensions.clone(), Arc::new(catalog::fetch)));
-    let launcher: Arc<dyn Feature> = Arc::new(Launcher {
-        extensions: extensions.clone(),
-        shop: shop.clone(),
-        usage: usage.clone(),
-        favorites: favorites.clone(),
-        hidden: hidden.clone(),
-        layouts: view().layouts.borrow().clone(),
-        todo: todo.clone(),
-        emojis: emojis.clone(),
-        apps: apps.clone(),
-        files: files.clone(),
-        clipboard: history.clone(),
-        settings: config.clone(),
-    });
-    for old in OLD_NAMES {
-        if autostart::is_enabled(old) {
-            autostart::set_enabled(old, false);
-            autostart::set_enabled(APP_NAME, true);
-        }
-    }
+/// El icono de la bandeja y su menú, salvo Configuración.
+fn tray_icon(ui: &Ui, launcher: Arc<dyn Feature>) -> Result<Tray, slint::PlatformError> {
     let tray = Tray::new()?;
     tray.set_autostart(autostart::is_enabled(APP_NAME));
-    let (weak, feature) = (ui.as_weak(), launcher.clone());
+    let (weak, feature) = (ui.as_weak(), launcher);
     tray.on_open(move || {
         if let Some(ui) = weak.upgrade() {
             show(&ui, feature.clone());
@@ -894,46 +965,18 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         let _ = slint::quit_event_loop();
     });
     tray.show()?;
+    Ok(tray)
+}
 
-    let (weak, feature) = (ui.as_weak(), shop.clone());
-    ui.global::<SettingsState>().on_open_store(move |id| {
-        let Some(ui) = weak.upgrade() else { return };
-        ui.global::<SettingsState>().set_open(false);
-        show(&ui, feature.clone());
-        if !id.is_empty() {
-            let outcome = feature.run(&id);
-            apply(&ui, outcome);
-        }
-    });
-    let services = settings::Services {
-        settings: config.clone(),
-        clipboard: history.clone(),
-        files,
-        usage,
-        todo: todo.clone(),
-        hidden,
-        favorites,
-        extensions,
-    };
-    *view().settings.borrow_mut() = Some(services.clone());
-    settings::connect(&ui, &tray.as_weak(), services.clone());
-    let (weak, feature, s) = (ui.as_weak(), launcher.clone(), services.clone());
-    tray.on_settings(move || {
-        if let Some(ui) = weak.upgrade() {
-            show(&ui, feature.clone());
-            if !s.settings.pending() {
-                settings::open(&ui, &s);
-            }
-        }
-    });
-
+/// Los atajos globales y los de la tecla Windows. Devuelve el aviso de los que no se pudieron
+/// registrar.
+fn connect_shortcuts(ui: &Ui, services: &settings::Services, launcher: Arc<dyn Feature>, emojis: Arc<Emojis>) -> Result<Option<String>, Box<dyn std::error::Error>> {
+    let config = &services.settings;
     let hotkeys = Hotkeys::new()?;
     let ids = hotkeys.ids();
     *view().hotkeys.borrow_mut() = Some(hotkeys);
-    let warning = settings::apply_hotkeys(&config);
-    let config_pending = config.pending();
-
-    let (main, clipboard) = (launcher.clone(), history.clone());
+    let warning = settings::apply_hotkeys(config);
+    let (main, clipboard, todo) = (launcher, services.clipboard.clone(), services.todo.clone());
     let act = move |ui: &Ui, target| match target {
         Target::Open => show(ui, main.clone()),
         Target::Clipboard => show(ui, clipboard.clone()),
@@ -962,6 +1005,38 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         Target::System(action) => notify(ui, action.perform()),
     };
 
+    // Combinaciones con la tecla Windows.
+    let (weak, s, on_key) = (ui.as_weak(), services.clone(), act.clone());
+    hook::install(move |chord| {
+        let Some(ui) = weak.upgrade() else { return false };
+        // Fuera del gancho, que debe volver enseguida.
+        if ui.global::<SettingsState>().get_recording() != 0 {
+            let s = s.clone();
+            let _ = weak.upgrade_in_event_loop(move |ui| settings::record(&ui, &s, chord));
+            return true;
+        }
+        let target = view().hotkeys.borrow().as_ref().and_then(|h| h.hooked(&chord.text()));
+        let Some(target) = target else { return false };
+        let act = on_key.clone();
+        let _ = weak.upgrade_in_event_loop(move |ui| act(&ui, target));
+        true
+    });
+
+    let weak = ui.as_weak();
+    GlobalHotKeyEvent::set_event_handler(Some(move |e: GlobalHotKeyEvent| {
+        if e.state != HotKeyState::Pressed {
+            return;
+        }
+        let target = ids.lock().unwrap().iter().find(|(id, _)| *id == e.id).map(|(_, t)| *t);
+        let Some(target) = target else { return };
+        let act = act.clone();
+        let _ = weak.upgrade_in_event_loop(move |ui| act(&ui, target));
+    }));
+    Ok(warning)
+}
+
+/// Los botones del diálogo de confirmación y los del panel de ventanas.
+fn connect_dialogs(ui: &Ui) {
     let weak = ui.as_weak();
     ui.on_run_action(move |name| {
         let Some(ui) = weak.upgrade() else { return };
@@ -1039,37 +1114,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             tiler::draw(&ui, (c0, r0), (c1, r1));
         }
     });
+}
 
-    // Combinaciones con la tecla Windows.
-    let (weak, s, on_key) = (ui.as_weak(), services.clone(), act.clone());
-    hook::install(move |chord| {
-        let Some(ui) = weak.upgrade() else { return false };
-        // Fuera del gancho, que debe volver enseguida.
-        if ui.global::<SettingsState>().get_recording() != 0 {
-            let s = s.clone();
-            let _ = weak.upgrade_in_event_loop(move |ui| settings::record(&ui, &s, chord));
-            return true;
-        }
-        let target = view().hotkeys.borrow().as_ref().and_then(|h| h.hooked(&chord.text()));
-        let Some(target) = target else { return false };
-        let act = on_key.clone();
-        let _ = weak.upgrade_in_event_loop(move |ui| act(&ui, target));
-        true
-    });
-
-    let weak = ui.as_weak();
-    GlobalHotKeyEvent::set_event_handler(Some(move |e: GlobalHotKeyEvent| {
-        if e.state != HotKeyState::Pressed {
-            return;
-        }
-        let target = ids.lock().unwrap().iter().find(|(id, _)| *id == e.id).map(|(_, t)| *t);
-        let Some(target) = target else { return };
-        let act = act.clone();
-        let _ = weak.upgrade_in_event_loop(move |ui| act(&ui, target));
-    }));
-
-    watch_updates(ui.as_weak(), config.clone(), watched);
-
+/// El portapapeles y la lista de apps, fuera del hilo de la interfaz.
+fn start_background(ui: &Ui, config: Arc<Settings>, history: Arc<Clipboard>, apps: Arc<Apps>) {
     let weak = ui.as_weak();
     std::thread::spawn(move || loop {
         // Esta vuelta sirve también para avisar de lo que no se haya podido guardar.
@@ -1092,20 +1140,4 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
             refresh(&ui);
         });
     });
-
-    // La primera vez se pregunta el atajo; si no, y alguno no se pudo registrar, se enseña dónde
-    // cambiarlo.
-    if config_pending {
-        show(&ui, launcher);
-        ui.global::<SettingsState>().set_message(warning.unwrap_or_default().into());
-    } else if let Some(warning) = warning {
-        show(&ui, launcher);
-        settings::open(&ui, &services);
-        let state = ui.global::<SettingsState>();
-        state.set_tab(1);
-        state.set_message(warning.into());
-    }
-
-    slint::run_event_loop_until_quit()?;
-    Ok(())
 }

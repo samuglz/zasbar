@@ -34,15 +34,14 @@ struct Response {
     _session: Handle,
 }
 
-fn get(host: &str, path: &str, follow_redirects: bool) -> Option<Response> {
+/// Sin seguir redirecciones: quien las siga decide a dónde.
+fn get(host: &str, path: &str) -> Option<Response> {
     unsafe {
         let session = Handle::new(WinHttpOpen(w!("Zasbar"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0))?;
         let connection = Handle::new(WinHttpConnect(session.0, &HSTRING::from(host), INTERNET_DEFAULT_HTTPS_PORT, 0))?;
         let request = Handle::new(WinHttpOpenRequest(connection.0, w!("GET"), &HSTRING::from(path), PCWSTR::null(), PCWSTR::null(), std::ptr::null(), WINHTTP_FLAG_SECURE))?;
-        if !follow_redirects {
-            let never = WINHTTP_OPTION_REDIRECT_POLICY_NEVER.to_ne_bytes();
-            WinHttpSetOption(Some(request.0), WINHTTP_OPTION_REDIRECT_POLICY, Some(&never)).ok()?;
-        }
+        let never = WINHTTP_OPTION_REDIRECT_POLICY_NEVER.to_ne_bytes();
+        WinHttpSetOption(Some(request.0), WINHTTP_OPTION_REDIRECT_POLICY, Some(&never)).ok()?;
         WinHttpSendRequest(request.0, None, None, 0, 0, 0).ok()?;
         WinHttpReceiveResponse(request.0, std::ptr::null_mut()).ok()?;
         Some(Response { request, _connection: connection, _session: session })
@@ -59,7 +58,7 @@ fn number(response: &Response, what: u32) -> Option<u32> {
 
 /// A dónde redirige esa dirección, sin seguirla.
 pub fn redirect(host: &str, path: &str) -> Option<String> {
-    location(&get(host, path, false)?)
+    location(&get(host, path)?)
 }
 
 fn location(response: &Response) -> Option<String> {
@@ -74,10 +73,7 @@ fn location(response: &Response) -> Option<String> {
 /// El contenido entero, o nada si no llega completo.
 pub fn download(host: &str, path: &str) -> Option<Vec<u8>> {
     const LIMIT: usize = 200 * 1024 * 1024;
-    let response = get(host, path, true)?;
-    if number(&response, WINHTTP_QUERY_STATUS_CODE)? != 200 {
-        return None;
-    }
+    let response = ok_within_github(host, path)?;
     let expected = number(&response, WINHTTP_QUERY_CONTENT_LENGTH)? as usize;
     let (mut content, mut chunk) = (Vec::new(), vec![0u8; 64 * 1024]);
     loop {
@@ -96,42 +92,46 @@ pub fn download(host: &str, path: &str) -> Option<Vec<u8>> {
     (content.len() == expected).then_some(content)
 }
 
-/// Guarda en `target` un archivo de exactamente `size` bytes. Las redirecciones se siguen solo
-/// dentro de GitHub.
+/// La respuesta 200, siguiendo redirecciones solo dentro de GitHub.
+fn ok_within_github(host: &str, path: &str) -> Option<Response> {
+    let (mut host, mut path) = (host.to_string(), path.to_string());
+    for _ in 0..4 {
+        let response = get(&host, &path)?;
+        let status = number(&response, WINHTTP_QUERY_STATUS_CODE)?;
+        if !(300..400).contains(&status) {
+            return (status == 200).then_some(response);
+        }
+        (host, path) = within_github(&location(&response)?)?;
+    }
+    None
+}
+
+/// Guarda en `target` un archivo de exactamente `size` bytes.
 pub fn save(host: &str, path: &str, target: &Path, size: u64) -> bool {
     write_to(host, path, target, size).is_some()
 }
 
 fn write_to(host: &str, path: &str, target: &Path, size: u64) -> Option<()> {
-    let (mut host, mut path) = (host.to_string(), path.to_string());
-    for _ in 0..4 {
-        let response = get(&host, &path, false)?;
-        let status = number(&response, WINHTTP_QUERY_STATUS_CODE)?;
-        if (300..400).contains(&status) {
-            (host, path) = within_github(&location(&response)?)?;
-            continue;
+    let response = ok_within_github(host, path)?;
+    if u64::from(number(&response, WINHTTP_QUERY_CONTENT_LENGTH)?) != size {
+        return None;
+    }
+    let mut file = File::create(target).ok()?;
+    let (mut written, mut chunk) = (0u64, vec![0u8; 64 * 1024]);
+    loop {
+        let mut read = 0;
+        unsafe {
+            WinHttpReadData(response.request.0, chunk.as_mut_ptr().cast(), chunk.len() as u32, &mut read).ok()?;
         }
-        if status != 200 || u64::from(number(&response, WINHTTP_QUERY_CONTENT_LENGTH)?) != size {
+        if read == 0 {
+            return (written == size).then_some(());
+        }
+        written += u64::from(read);
+        if written > size {
             return None;
         }
-        let mut file = File::create(target).ok()?;
-        let (mut written, mut chunk) = (0u64, vec![0u8; 64 * 1024]);
-        loop {
-            let mut read = 0;
-            unsafe {
-                WinHttpReadData(response.request.0, chunk.as_mut_ptr().cast(), chunk.len() as u32, &mut read).ok()?;
-            }
-            if read == 0 {
-                return (written == size).then_some(());
-            }
-            written += u64::from(read);
-            if written > size {
-                return None;
-            }
-            file.write_all(&chunk[..read as usize]).ok()?;
-        }
+        file.write_all(&chunk[..read as usize]).ok()?;
     }
-    None
 }
 
 /// Host y ruta de una redirección, si sigue en GitHub y por `https`.

@@ -29,8 +29,15 @@ impl Store {
     }
 
     pub fn open(file: Option<PathBuf>) -> Self {
-        let (text, file) = read_data(file);
-        Self { values: Mutex::new(serde_json::from_str(&text).unwrap_or_default()), file }
+        let (text, mut file) = read_data(file);
+        let values = serde_json::from_str(&text).unwrap_or_else(|_| {
+            // Dañado: se aparta para no perderlo; si no se puede, no se guarda encima.
+            if !text.is_empty() && file.as_ref().is_some_and(|f| std::fs::rename(f, f.with_extension("bad")).is_err()) {
+                file = None;
+            }
+            Map::new()
+        });
+        Self { values: Mutex::new(values), file }
     }
 
     /// Aprobada, y con exactamente los dominios que pide ahora.
@@ -287,6 +294,18 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
     use crate::features::extensions::manifest;
+
+    #[test]
+    fn un_archivo_danado_se_aparta_en_vez_de_pisarlo() {
+        let file = std::env::temp_dir().join(format!("zasbar-danado-{}.json", std::process::id()));
+        std::fs::write(&file, "{\"demo\":{\"network\":[").unwrap();
+        let store = Store::open(Some(file.clone()));
+        store.set_installed_from("otra", "abc");
+        assert_eq!(std::fs::read_to_string(file.with_extension("bad")).unwrap(), "{\"demo\":{\"network\":[");
+        assert_eq!(Store::open(Some(file.clone())).installed_from("otra").as_deref(), Some("abc"));
+        std::fs::remove_file(&file).unwrap();
+        std::fs::remove_file(file.with_extension("bad")).unwrap();
+    }
 
     #[test]
     fn la_sesion_se_guarda_cifrada_y_atada_al_proveedor() {

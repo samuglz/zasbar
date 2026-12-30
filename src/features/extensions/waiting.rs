@@ -8,6 +8,8 @@ pub struct Waiting {
     pub extensions: Arc<Extensions>,
     /// El id de la fila del comando.
     pub id: String,
+    /// Solo se esperaba a renovar la sesión: al terminar se abre sola.
+    pub renewing: bool,
 }
 
 impl Waiting {
@@ -28,6 +30,7 @@ impl Waiting {
             SignState::NeedsApp => tr("{} needs your own app: set it in Settings → Extensions"),
             SignState::SignedOut => tr("Press Enter to sign in to {}"),
             SignState::SigningIn(Some((code, _))) => return Some(tr("Enter the code {code} to sign in to {} (copied)").replace("{code}", &code).replace("{}", &name)),
+            SignState::SigningIn(None) if self.renewing => tr("Renewing the session with {}…"),
             SignState::SigningIn(None) => tr("Waiting for you to sign in to {}…"),
             SignState::Failed(oauth::Failed::Network) => tr("No connection to {}: press Enter to try again"),
             SignState::Failed(oauth::Failed::Port) => tr("The port to sign in to {} is busy: press Enter to try again"),
@@ -66,6 +69,11 @@ impl Feature for Waiting {
     fn search(&self, _query: &str) -> Vec<Item> {
         let title = self.status().unwrap_or_else(|| tr("Ready: press Enter").into());
         vec![Item { id: self.id.clone(), title, detail: String::new(), code: String::new(), expression: None, icon: None, done: None, glyph: Some(super::feature::GLYPH) }]
+    }
+
+    fn ready(&self) -> Option<Arc<dyn Feature>> {
+        // Solo si la renovada dura: si no, volvería a renovar sin parar.
+        (self.renewing && self.extensions.fresh(self.extension())).then(|| self.extensions.open(&self.id)).flatten()
     }
 
     fn run(&self, _id: &str) -> Outcome {

@@ -156,10 +156,7 @@ impl Engine {
         });
         let (extension, api) = match loaded {
             Ok(loaded) => loaded,
-            Err(e) if clock.lock().unwrap().expired => {
-                let _ = e;
-                return Err(Failure::Timeout);
-            }
+            Err(_) if clock.lock().unwrap().expired => return Err(Failure::Timeout),
             Err(e) => return Err(Failure::Script(context.with(|ctx| message(&ctx, e)))),
         };
         Ok(Engine { extension, api, context, _runtime: runtime, clock, rejection, limit })

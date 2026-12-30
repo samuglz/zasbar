@@ -86,21 +86,28 @@ impl Extensions {
         }
     }
 
-    /// El token de acceso, si hay uno que sirva. Si ha caducado lo renueva, esperando un par de
-    /// segundos para que lo normal sea abrir sin más.
+    /// El token de acceso, si hay uno que sirva. Si ha caducado, empieza a renovarlo sin esperar.
     pub fn token(self: &Arc<Self>, id: &str) -> Option<String> {
         let manifest = self.signing(id)?;
         if self.sign_state(id) != SignState::Ready {
             return None;
         }
-        if stale(&self.store().tokens(&manifest)?) {
+        let tokens = self.store().tokens(&manifest)?;
+        if stale(&tokens) {
             self.sign_in(id);
-            let started = Instant::now();
-            while matches!(self.sign_state(id), SignState::SigningIn(_)) && started.elapsed() < Duration::from_secs(2) {
-                std::thread::sleep(Duration::from_millis(20));
-            }
+            return None;
         }
-        self.store().tokens(&manifest).filter(|t| !stale(t)).map(|t| t.access)
+        Some(tokens.access)
+    }
+
+    /// Si hay sesión y no toca renovarla.
+    pub fn fresh(&self, id: &str) -> bool {
+        self.sign_state(id) == SignState::Ready && self.signing(id).and_then(|m| self.store().tokens(&m)).is_some_and(|t| !stale(&t))
+    }
+
+    /// Si abrirla ahora solo necesita renovar la sesión.
+    pub fn needs_renewal(&self, id: &str) -> bool {
+        self.signing(id).and_then(|m| self.store().tokens(&m)).is_some_and(|t| t.refresh.is_some() && stale(&t))
     }
 
     /// Renueva la sesión caducada o empieza una; si ya hay una en marcha, no hace nada.
@@ -231,6 +238,8 @@ mod tests {
             if body.is_empty() {
                 return form.contains(&("grant_type", "urn:ietf:params:oauth:grant-type:device_code")).then(|| (200, r#"{"error":"authorization_pending"}"#.into()));
             }
+            // Renovar tarda, como en una red lenta.
+            std::thread::sleep(Duration::from_millis(300));
             Some((200, body))
         });
         let opened = Arc::new(AtomicUsize::new(0));
@@ -278,6 +287,18 @@ mod tests {
         extensions.sign_in("demo");
         assert_eq!(settle(&extensions), SignState::SignedOut);
         assert_eq!(extensions.store().tokens(&manifest), None);
+
+        // Renovar no frena a quien abre; al terminar se pasa solo a la extensión.
+        let old = Tokens { access: "a".into(), refresh: Some("r".into()), expires_ms: Some(1) };
+        extensions.store().set_tokens(&manifest, Some(&old));
+        *answer.lock().unwrap() = r#"{"access_token":"b","expires_in":3600}"#.into();
+        let started = std::time::Instant::now();
+        let waiting = extensions.open(">ext:demo:c").unwrap();
+        assert!(started.elapsed() < Duration::from_millis(200));
+        assert!(waiting.search("")[0].title.contains("Renewing"), "{}", waiting.search("")[0].title);
+        assert!(waiting.ready().is_none());
+        assert_eq!(settle(&extensions), SignState::Ready);
+        assert!(waiting.ready().is_some());
         std::fs::remove_dir_all(&base).unwrap();
     }
 }
