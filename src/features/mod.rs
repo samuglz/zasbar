@@ -129,6 +129,8 @@ pub enum Outcome {
     Window(String),
     /// Abrir el panel de ventanas para poner nombre a la disposición actual.
     SaveLayout,
+    /// Pedir permiso para activar esta extensión.
+    Approve(String),
     /// Preguntar antes de hacerlo.
     Confirm(system::Action),
     /// Seguir en la ventana con otra utilidad.
@@ -239,6 +241,10 @@ pub trait Feature: Send + Sync {
     /// Envía el formulario que se está viendo.
     fn submit(&self, _values: serde_json::Map<String, serde_json::Value>) -> Outcome {
         Outcome::Stay
+    }
+    /// La extensión recién instalada que espera permiso; se entrega una vez.
+    fn approval(&self) -> Option<String> {
+        None
     }
     /// Ya no queda nada que enseñar: la ventana se cierra.
     fn finished(&self) -> bool {

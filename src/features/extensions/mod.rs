@@ -13,10 +13,13 @@ pub mod markdown;
 pub mod picture;
 pub mod protocol;
 pub mod session;
+pub mod shop;
 pub mod store;
 pub mod texts;
 
-use crate::features::{data_file, i18n, Feature, PICTURE};
+use catalog::{Catalog, Fetch, Listing};
+
+use crate::features::{data_file, i18n, write_data, Feature, PICTURE};
 use feature::ExtensionFeature;
 use manifest::{Found, Manifest};
 use protocol::Init;
@@ -54,6 +57,7 @@ pub struct Extensions {
     found: Mutex<Vec<Found>>,
     store: Store,
     changed: Mutex<Option<Changed>>,
+    catalog: Mutex<Option<Catalog>>,
 }
 
 impl Extensions {
@@ -62,7 +66,9 @@ impl Extensions {
     }
 
     fn with(root: Option<PathBuf>, store: Store) -> Arc<Self> {
-        let extensions = Arc::new(Self { root, found: Mutex::default(), store, changed: Mutex::default() });
+        let cached = root.as_ref().and_then(|r| r.parent()).and_then(|data| std::fs::read_to_string(data.join("catalog.json")).ok());
+        let catalog = Mutex::new(cached.and_then(|json| Catalog::parse(&json)));
+        let extensions = Arc::new(Self { root, found: Mutex::default(), store, changed: Mutex::default(), catalog });
         extensions.rescan();
         extensions
     }
@@ -97,7 +103,7 @@ impl Extensions {
         found
             .iter()
             .filter_map(|f| Some((f, f.manifest.as_ref().ok()?, f.translated()?)))
-            .filter(|(_, m, _)| self.store.enabled(m))
+            .filter(|(_, m, _)| self.store.enabled(m) && !self.removed(&m.id))
             .flat_map(|(f, m, shown)| {
                 m.commands.iter().zip(&shown.commands).map(|(c, t)| CommandRow {
                     id: format!("{PREFIX}{}:{}", m.id, c.name),
@@ -109,6 +115,75 @@ impl Extensions {
                 }).collect::<Vec<_>>()
             })
             .collect()
+    }
+
+    /// Pide el catálogo; si no llega o no se entiende, se queda el que había.
+    pub fn refresh(&self, fetch: &Fetch) -> bool {
+        let path = format!("{}/catalog/index.json", catalog::REPOSITORY);
+        let Some(json) = fetch(&path).and_then(|bytes| String::from_utf8(bytes).ok()) else { return false };
+        let Some(found) = Catalog::parse(&json) else { return false };
+        if let Some(file) = self.data("catalog.json") {
+            write_data(&file, &json);
+        }
+        *self.catalog.lock().unwrap() = Some(found);
+        true
+    }
+
+    /// El último catálogo que se entendió.
+    pub fn catalog(&self) -> Option<Catalog> {
+        self.catalog.lock().unwrap().clone()
+    }
+
+    pub fn listing(&self, id: &str) -> Option<Listing> {
+        self.catalog()?.extensions.into_iter().find(|l| l.id == id)
+    }
+
+    /// Retirada de la tienda y venida de ella: no se ejecuta.
+    pub fn removed(&self, id: &str) -> bool {
+        self.store.installed_from(id).is_some() && self.catalog.lock().unwrap().as_ref().is_some_and(|c| c.removed.iter().any(|r| r == id))
+    }
+
+    /// Lo publicado, si es distinto de lo que se instaló desde la tienda.
+    pub fn update_for(&self, id: &str) -> Option<Listing> {
+        let installed = self.store.installed_from(id)?;
+        self.installed(id)?;
+        self.listing(id).filter(|l| l.commit != installed && l.api <= manifest::API)
+    }
+
+    /// El manifiesto de la que hay en la carpeta, valga o no.
+    pub fn installed(&self, id: &str) -> Option<Found> {
+        self.found.lock().unwrap().iter().find(|f| f.id == id).cloned()
+    }
+
+    pub fn install(&self, listing: &Listing, fetch: &Fetch) -> Result<(), install::Failed> {
+        let (Some(root), Some(staging)) = (&self.root, self.data("downloads")) else { return Err(install::Failed::Disk) };
+        install::install(listing, root, &staging, &|path| fetch(path))?;
+        self.store.set_installed_from(&listing.id, &listing.commit);
+        self.rescan();
+        Ok(())
+    }
+
+    pub fn uninstall(&self, id: &str) -> bool {
+        let (Some(root), Some(staging)) = (&self.root, self.data("downloads")) else { return false };
+        let removed = install::remove(id, root, &staging);
+        if removed {
+            self.store.forget(id);
+            self.rescan();
+        }
+        removed
+    }
+
+    /// Algo de la carpeta de datos, al lado de las extensiones.
+    pub fn data(&self, name: &str) -> Option<PathBuf> {
+        Some(self.root.as_ref()?.parent()?.join(name))
+    }
+
+    /// Hay algo nuevo que enseñar.
+    pub fn notify(&self) {
+        let changed = self.changed.lock().unwrap().clone();
+        if let Some(changed) = changed {
+            changed();
+        }
     }
 
     /// El proceso y la lista de ese comando, si su extensión sigue activada.
@@ -129,7 +204,7 @@ impl Extensions {
         let (extension, command) = id.strip_prefix(PREFIX)?.split_once(':')?;
         let found = self.found.lock().unwrap();
         let found = found.iter().find(|f| f.id == extension)?;
-        let manifest = found.translated().filter(|m| self.store.enabled(m))?;
+        let manifest = found.translated().filter(|m| self.store.enabled(m) && !self.removed(&m.id))?;
         manifest.commands.iter().any(|c| c.name == command).then(|| (manifest, found.dir.clone(), command.into()))
     }
 }

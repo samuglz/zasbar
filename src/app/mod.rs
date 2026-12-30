@@ -385,6 +385,7 @@ fn apply(ui: &Ui, outcome: Outcome) {
     let mut typed = None;
     let paste = match outcome {
         Outcome::Stay => return,
+        Outcome::Approve(_) => return,
         Outcome::Switch(next) => return show(ui, next),
         Outcome::Confirm(action) => return ask(ui, action, false),
         Outcome::Tile => return tiler::open(ui),
