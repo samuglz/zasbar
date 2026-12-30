@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     features::{
-        clipboard::Clipboard, extensions::{self, fields::Kind, manifest::{Invalid, Manifest}, Extensions, oauth::App, ProgramState, SignState}, files::Files, i18n::{self, tr}, launcher::saved_id, layouts, settings::{pixels, Settings, Values, GRIDS}, tiler::{COMMANDS, GAPS}, system::Action, todo::Todo, usage::Usage, marks::Marks,
+        clipboard::Clipboard, extensions::{self, fields::Kind, manifest::{Invalid, Manifest}, approval, Extensions, oauth::App, ProgramState, SignState}, files::Files, i18n::{self, tr}, launcher::saved_id, layouts, settings::{pixels, Settings, Values, GRIDS}, tiler::{COMMANDS, GAPS}, system::Action, todo::Todo, usage::Usage, marks::Marks,
     },
     platform::{appearance, autostart, dialog, keyboard::{self, Chord}, locale, shell},
 };
@@ -255,7 +255,7 @@ fn show_extensions(ui: &Ui, services: &Services) {
                     update: services.extensions.update_for(&m.id).is_some(),
                     icon: m.icon.as_ref().map(|i| picture(ui, &extensions::picture(&found.dir, i))).unwrap_or_default(),
                     enabled: store.enabled(&m),
-                    domains: domains(&m).into(),
+                    domains: approval::domains(&m).into(),
                     problem: if removed { tr("Removed from the store").into() } else { SharedString::default() },
                     preferences: ModelRc::new(VecModel::from(preferences)),
                     id: found.id.into(),
@@ -300,13 +300,6 @@ fn account(services: &Services, m: &Manifest) -> ExtensionAccount {
     }
 }
 
-/// Qué cuenta usará y con qué permisos.
-fn sign_in_notice(m: &Manifest) -> String {
-    let Some(p) = &m.oauth else { return String::new() };
-    let scopes: String = p.scopes.iter().map(|s| format!("\n{s}")).collect();
-    format!("{} ({}){scopes}\n\n", tr("It will sign in to {}").replace("{}", &p.name), p.hosts().join(", "))
-}
-
 fn program_rows(services: &Services, m: &Manifest) -> ModelRc<ExtensionProgram> {
     let extensions = &services.extensions;
     let rows: Vec<ExtensionProgram> = m
@@ -341,26 +334,6 @@ pub fn update_programs(ui: &Ui, services: &Services) {
     }
 }
 
-/// Qué se va a bajar y lo que significa.
-fn programs_notice(m: &Manifest) -> String {
-    if m.programs.is_empty() {
-        return String::new();
-    }
-    let list: String = m.programs.iter().map(|p| format!("\n{} · {} · {} MB\n{}", p.name, p.file, p.size.div_ceil(1024 * 1024), p.url)).collect();
-    format!("{}{list}\n\n{}\n\n", tr("It will download and run:"), tr("Programs run with your permissions: the domain limit does not apply to them."))
-}
-
-fn domains(m: &Manifest) -> String {
-    if m.network.is_empty() && !m.programs.is_empty() {
-        // Lo que haga el programa no lo limita nadie: se dice solo del código.
-        tr("Its code will not connect to the internet.").into()
-    } else if m.network.is_empty() {
-        tr("It will not connect to the internet.").into()
-    } else {
-        tr("It will be able to connect to {}").replace("{}", &m.network.join(", "))
-    }
-}
-
 /// El manifiesto de la extensión con ese id, si se puede usar.
 fn manifest_of(services: &Services, id: &str) -> Option<Manifest> {
     services.extensions.all().into_iter().find(|f| f.id == id)?.translated()
@@ -372,16 +345,7 @@ pub fn ask_approval(ui: &Ui, services: &Services, id: &str) {
     let dialog = ui.global::<Dialog>();
     dialog.set_title(tr("Turn on {}?").replace("{}", &manifest.title).into());
     let forgets = services.extensions.store().would_forget(&manifest);
-    // Los programas delante: una lista larga de dominios no los esconde.
-    let mut message = format!("{}{}", programs_notice(&manifest), domains(&manifest));
-    if forgets {
-        message = format!("{message}\n\n{}", tr("It asks for something new: its saved settings and session will be erased."));
-    }
-    // Al final: la lista de permisos puede ser larga y no debe esconder lo demás.
-    if manifest.oauth.is_some() {
-        message = format!("{message}\n\n{}", sign_in_notice(&manifest).trim_end());
-    }
-    dialog.set_message(message.into());
+    dialog.set_message(approval::message(&manifest, forgets).into());
     dialog.set_action(tr("Turn on").into());
     dialog.set_danger(forgets || !manifest.programs.is_empty());
     dialog.set_key("extension".into());
