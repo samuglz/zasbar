@@ -29,6 +29,9 @@ export global Page {
     in-out property <bool> form;
     in property <[FormField]> fields;
     in property <bool> busy;
+    // El último campo de texto usado; al cambiar `refocus` recupera el cursor.
+    in-out property <int> typing;
+    in-out property <int> refocus;
     // Lo que hace Enter en un detalle, o el botón de un formulario.
     in property <string> enter;
     callback submit();

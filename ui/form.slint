@@ -31,6 +31,9 @@ export component FormPage inherits Rectangle {
                     field: field;
                     locked: Page.busy;
                     first: i == 0;
+                    last: i == Page.typing;
+                    refocus: Page.refocus;
+                    used => { Page.typing = i; }
                     typed(text) => { Page.typed(i, text); }
                     switched => { Page.switched(i); }
                     chosen(n) => { Page.chosen(i, n); }

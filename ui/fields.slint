@@ -94,6 +94,9 @@ export component FieldInput inherits VerticalLayout {
     // En los ajustes una contraseña se borra del campo al guardarla.
     in property <bool> clear-secret;
     callback accepted(string);
+    in property <bool> last;
+    in property <int> refocus;
+    callback used();
     callback typed(string);
     callback switched();
     callback chosen(int);
@@ -137,6 +140,9 @@ export component FieldInput inherits VerticalLayout {
                 if (root.clear-secret && root.field.kind == 2) { self.text = ""; }
             }
             init => { if (root.first) { self.focus(); } }
+            changed has-focus => { if (self.has-focus) { root.used(); } }
+            property <int> again: root.refocus;
+            changed again => { if (root.last) { self.focus(); } }
         }
         if line.text == "": Text {
             x: 10px;
@@ -168,6 +174,9 @@ export component FieldInput inherits VerticalLayout {
             accessible-label: root.field.title;
             edited => { root.typed(self.text); }
             init => { if (root.first) { self.focus(); } }
+            changed has-focus => { if (self.has-focus) { root.used(); } }
+            property <int> again: root.refocus;
+            changed again => { if (root.last) { self.focus(); } }
         }
     }
     if root.field.kind == 3: HorizontalLayout {

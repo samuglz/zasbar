@@ -29,6 +29,8 @@ pub struct Snapshot {
     /// Hay una petición sin contestar.
     pub busy: bool,
     pub error: Option<Failure>,
+    /// Un envío cerró la única vista: ya no queda nada que enseñar.
+    pub done: bool,
 }
 
 #[derive(Default)]
@@ -55,6 +57,7 @@ impl Shared {
         self.sent = None;
         self.now.busy = true;
         self.now.error = None;
+        self.now.done = false;
         if *op == Op::Search {
             self.now.stack.clear();
         } else {
@@ -95,6 +98,8 @@ impl Shared {
                     }
                     None => self.now.stack.truncate(depth),
                 }
+                // Solo un envío puede dejar la pila vacía: una consulta siempre trae su vista.
+                self.now.done = depth == 0;
                 self.now.error = None;
             }
             // Las vistas se quedan: un formulario no pierde lo escrito.
@@ -107,7 +112,7 @@ impl Shared {
         let first = !self.dead;
         if first {
             self.dead = true;
-            self.now = Snapshot { stack: Vec::new(), busy: false, error: Some(failure) };
+            self.now = Snapshot { error: Some(failure), ..Snapshot::default() };
         }
         first
     }
@@ -260,6 +265,18 @@ fn stopped() -> Failure {
 mod tests {
     use super::*;
     use crate::features::extensions::engine::Body;
+
+    #[test]
+    fn un_envio_sin_nada_debajo_termina() {
+        let mut shared = Shared::default();
+        shared.begin(&Op::Search);
+        let form = View { id: 1, title: String::new(), body: Body::Form { fields: Vec::new(), submit: String::new() } };
+        shared.apply(Answer { seq: 1, result: Ok(Reply { depth: 1, view: Some(form) }) });
+        assert!(!shared.now.done);
+        let seq = shared.begin(&Op::Submit { view: 1, values: Map::new() }).unwrap();
+        shared.apply(Answer { seq, result: Ok(Reply { depth: 0, view: None }) });
+        assert!(shared.now.done && shared.now.stack.is_empty());
+    }
 
     fn view(id: u32) -> View {
         View { id, title: String::new(), body: Body::List(Vec::new()) }

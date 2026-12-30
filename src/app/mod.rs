@@ -159,6 +159,9 @@ fn retitle(ui: &Ui) {
 
 fn refresh(ui: &Ui) {
     let Some(feature) = current() else { return };
+    if feature.finished() {
+        return hide(ui);
+    }
     let items = feature.search(&ui.get_query());
     show_page(ui, &*feature);
     ui.set_grid(feature.grid());

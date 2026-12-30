@@ -92,7 +92,8 @@ and Zasbar opens it on top; Esc goes back. Up to 8 views can be open.
 - When an action returns a view, that action is called again to refresh it (for example after
   another action runs on it). An action that opens a view must not change anything.
 - When an action returns nothing, the view it was run from is refreshed.
-- When `submit` returns nothing, the form closes and the view below is refreshed. When it throws,
+- When `submit` returns nothing, the form closes and the view below is refreshed; if there is
+  none, the window closes. When it throws,
   the form stays with what the user typed and shows the message.
 
 ### Detail

@@ -109,6 +109,10 @@ impl Feature for ExtensionFeature {
         Outcome::Stay
     }
 
+    fn finished(&self) -> bool {
+        self.session.snapshot().done
+    }
+
     fn link(&self, url: &str) -> Link {
         if !protocol::is_web(url) {
             return Link::Ignore;
@@ -226,7 +230,7 @@ mod tests {
 
     fn snapshot(bodies: Vec<Body>) -> Snapshot {
         let stack = bodies.into_iter().enumerate().map(|(n, body)| View { id: n as u32 + 1, title: String::new(), body }).collect();
-        Snapshot { stack, busy: false, error: None }
+        Snapshot { stack, ..Snapshot::default() }
     }
 
     #[test]

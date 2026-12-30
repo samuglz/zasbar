@@ -30,10 +30,16 @@ pub fn blocks(source: &str) -> (Vec<Block>, bool) {
     let mut n = 0;
     while n < lines.len() {
         // Una cita se lee como texto normal.
+        let quoted = lines[n].trim_start().starts_with('>');
         let line = lines[n].trim_start().trim_start_matches('>').trim();
         let next = lines.get(n + 1).map(|l| l.trim()).unwrap_or_default();
         n += 1;
-        if let Some(fence) = ["```", "~~~"].into_iter().find(|f| line.starts_with(f)) {
+        // Los avisos de GitHub: `> [!WARNING]`.
+        let alert = line.strip_prefix("[!").and_then(|l| l.strip_suffix(']')).filter(|_| quoted);
+        if let Some(title) = alert.and_then(|a| ["Note", "Tip", "Important", "Warning", "Caution"].into_iter().find(|t| t.eq_ignore_ascii_case(a))) {
+            flush(&mut found, &mut paragraph);
+            found.push(Block::Text(format!("**{title}**")));
+        } else if let Some(fence) = ["```", "~~~"].into_iter().find(|f| line.starts_with(f)) {
             flush(&mut found, &mut paragraph);
             let close = lines[n..].iter().position(|l| l.trim_start().starts_with(fence)).unwrap_or(lines.len() - n);
             found.push(Block::Code(lines[n..n + close].join("\n")));
@@ -215,6 +221,11 @@ mod tests {
     fn un_salto_suelto_es_un_espacio() {
         let got = all("uno\ndos  \ntres\\\ncuatro\n\n- a\n  sigue\n- b\n12. c");
         assert_eq!(got, [text("uno dos\ntres\ncuatro"), text("- a sigue\n- b\n12. c")]);
+    }
+
+    #[test]
+    fn los_avisos_de_github_tienen_titulo() {
+        assert_eq!(all("> [!WARNING]\n> Cuidado\n> con esto\n\n[!NOTE]"), [text("**Warning**"), text("Cuidado con esto"), text("[!NOTE]")]);
     }
 
     #[test]

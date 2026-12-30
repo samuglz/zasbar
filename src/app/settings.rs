@@ -215,10 +215,6 @@ fn edit_preference(ui: &Ui, services: &Services, manifest: &Manifest, name: &str
     if secret {
         state.edit(form::Edit::Clear);
     }
-    // Mientras se escribe un texto largo no se toca su fila.
-    if op == 0 && field.kind == Kind::TextArea && saved {
-        return;
-    }
     let row = preference(state, field, saved);
     drop(preferences);
     let entries = ui.global::<SettingsState>().get_extensions();

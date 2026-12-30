@@ -237,6 +237,10 @@ pub trait Feature: Send + Sync {
     fn submit(&self, _values: serde_json::Map<String, serde_json::Value>) -> Outcome {
         Outcome::Stay
     }
+    /// Ya no queda nada que enseñar: la ventana se cierra.
+    fn finished(&self) -> bool {
+        false
+    }
     fn link(&self, _url: &str) -> Link {
         Link::Ignore
     }

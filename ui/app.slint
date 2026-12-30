@@ -133,6 +133,7 @@ export component Ui inherits Window {
         Dialog.open = false;
         if (!yes) {
             if (Dialog.close-window) { root.dismiss(); }
+            else if (Page.form) { Page.refocus += 1; }
         } else if (Dialog.key == "usage") {
             SettingsState.clear-usage();
         } else if (Dialog.key == "clipboard") {
