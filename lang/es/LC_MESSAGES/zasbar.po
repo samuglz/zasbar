@@ -911,3 +911,18 @@ msgstr "Una extensión se ha retirado de la tienda y se ha desactivado"
 
 msgid "Copied; it will be erased in 30 seconds"
 msgstr "Copiado; se borrará en 30 segundos"
+
+msgid "Downloading {}…"
+msgstr "Descargando {}…"
+
+msgid "Could not download {}: press Enter to try again"
+msgstr "No se ha podido descargar {}: pulsa Enter para volver a probar"
+
+msgid "{} is missing: press Enter to try again"
+msgstr "Falta {}: pulsa Enter para volver a probar"
+
+msgid "Preparing the extension…"
+msgstr "Preparando la extensión…"
+
+msgid "Ready: press Enter"
+msgstr "Listo: pulsa Enter"

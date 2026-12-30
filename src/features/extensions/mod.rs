@@ -18,6 +18,7 @@ pub mod session;
 pub mod shop;
 pub mod store;
 pub mod texts;
+pub mod waiting;
 
 use catalog::{Catalog, Fetch, Listing};
 use memory::Memory;
@@ -25,9 +26,12 @@ use memory::Memory;
 use crate::features::{data_file, i18n, write_data, Feature, PICTURE};
 use feature::ExtensionFeature;
 use manifest::{Found, Manifest};
+use programs::Program;
+use waiting::Waiting;
 use protocol::Init;
 use session::Session;
 use std::{
+    collections::{BTreeMap, HashMap},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
@@ -37,6 +41,15 @@ use store::Store;
 pub const PREFIX: &str = ">ext:";
 
 type Changed = Arc<dyn Fn() + Send + Sync>;
+type Download = Arc<dyn Fn(&str, &Path, u64) -> bool + Send + Sync>;
+
+#[derive(Debug, PartialEq)]
+pub enum ProgramState {
+    Ready(PathBuf),
+    Downloading,
+    Failed,
+    Missing,
+}
 
 /// Un comando tal como sale en el buscador.
 pub struct CommandRow {
@@ -62,6 +75,10 @@ pub struct Extensions {
     changed: Mutex<Option<Changed>>,
     catalog: Mutex<Option<Catalog>>,
     memory: Arc<Memory>,
+    /// Los que se están bajando o han fallado: (extensión, programa).
+    downloads: Mutex<HashMap<(String, String), bool>>,
+    /// Cómo se baja; las pruebas ponen otro.
+    download: Download,
 }
 
 impl Extensions {
@@ -70,9 +87,13 @@ impl Extensions {
     }
 
     fn with(root: Option<PathBuf>, store: Store) -> Arc<Self> {
+        Self::downloading_with(root, store, Arc::new(programs::download))
+    }
+
+    fn downloading_with(root: Option<PathBuf>, store: Store, download: Download) -> Arc<Self> {
         let cached = root.as_ref().and_then(|r| r.parent()).and_then(|data| std::fs::read_to_string(data.join("catalog.json")).ok());
         let catalog = Mutex::new(cached.and_then(|json| Catalog::parse(&json)));
-        let extensions = Arc::new(Self { root, found: Mutex::default(), store, changed: Mutex::default(), catalog, memory: Arc::default() });
+        let extensions = Arc::new(Self { root, found: Mutex::default(), store, changed: Mutex::default(), catalog, memory: Arc::default(), downloads: Mutex::default(), download });
         extensions.rescan();
         extensions
     }
@@ -184,6 +205,9 @@ impl Extensions {
         if removed {
             self.store.forget(id);
             self.memory.clear(id);
+            if let Some(dir) = self.programs_of(id) {
+                let _ = std::fs::remove_dir_all(dir);
+            }
             self.rescan();
         }
         removed
@@ -202,6 +226,61 @@ impl Extensions {
         }
     }
 
+    /// Dónde está ese programa, o cómo va su descarga.
+    pub fn program_state(&self, id: &str, program: &Program) -> ProgramState {
+        if let Some(own) = self.store.program_path(id, &program.name) {
+            return if own.is_file() { ProgramState::Ready(own) } else { ProgramState::Missing };
+        }
+        match self.downloads.lock().unwrap().get(&(id.to_string(), program.name.clone())) {
+            Some(true) => return ProgramState::Downloading,
+            Some(false) => return ProgramState::Failed,
+            None => {}
+        }
+        let found = self.programs_of(id).and_then(|dir| programs::installed(program, &dir));
+        found.map_or(ProgramState::Missing, ProgramState::Ready)
+    }
+
+    /// Baja en segundo plano lo que le falte a una activada; cada programa, una vez.
+    pub fn prepare(self: &Arc<Self>, id: &str) {
+        let Some(manifest) = self.installed(id).and_then(|f| f.manifest.ok()).filter(|m| self.store.enabled(m)) else { return };
+        let Some(dir) = self.programs_of(id) else { return };
+        // Las huellas que ya no pide no se guardan.
+        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if !manifest.programs.iter().any(|p| name.starts_with(&p.sha256)) {
+                let _ = std::fs::remove_dir_all(entry.path());
+            }
+        }
+        for program in manifest.programs {
+            let key = (id.to_string(), program.name.clone());
+            {
+                let mut downloads = self.downloads.lock().unwrap();
+                let ready = self.store.program_path(id, &program.name).is_some() || programs::installed(&program, &dir).is_some();
+                if ready || downloads.get(&key) == Some(&true) {
+                    continue;
+                }
+                downloads.insert(key.clone(), true);
+            }
+            let (this, dir) = (self.clone(), dir.clone());
+            std::thread::spawn(move || {
+                let done = programs::ensure(&program, &dir, &|url, target, size| (this.download)(url, target, size)).is_ok();
+                {
+                    let mut downloads = this.downloads.lock().unwrap();
+                    if done {
+                        downloads.remove(&key);
+                    } else {
+                        downloads.insert(key, false);
+                    }
+                }
+                this.notify();
+            });
+        }
+    }
+
+    fn programs_of(&self, id: &str) -> Option<PathBuf> {
+        Some(self.data("programs")?.join(id))
+    }
+
     /// La apaga y olvida lo que tenía en memoria.
     pub fn disable(&self, id: &str) {
         self.store.disable(id);
@@ -209,12 +288,25 @@ impl Extensions {
     }
 
     /// El proceso y la lista de ese comando, si su extensión sigue activada.
-    pub fn open(&self, id: &str) -> Option<Arc<dyn Feature>> {
+    pub fn open(self: &Arc<Self>, id: &str) -> Option<Arc<dyn Feature>> {
         let (manifest, dir, command) = self.command(id)?;
+        let mut programs = BTreeMap::new();
+        for program in &manifest.programs {
+            match self.program_state(&manifest.id, program) {
+                ProgramState::Ready(path) => {
+                    programs.insert(program.name.clone(), path.to_string_lossy().into_owned());
+                }
+                _ => {
+                    // Aún no está: se (re)intenta y se enseña cómo va en vez de arrancarla.
+                    self.prepare(&manifest.id);
+                    return Some(Arc::new(Waiting { extensions: self.clone(), id: id.into() }));
+                }
+            }
+        }
         let texts = self.found.lock().unwrap().iter().find(|f| f.id == manifest.id).and_then(|f| f.texts.get(i18n::code()).cloned()).unwrap_or_default();
         let language = i18n::code().to_string();
         let values = self.memory.values(&manifest.id, memory::now_ms());
-        let init = Init { network: manifest.network.clone(), preferences: self.store.preferences(&manifest), language, texts, memory: values, programs: Default::default() };
+        let init = Init { network: manifest.network.clone(), preferences: self.store.preferences(&manifest), language, texts, memory: values, programs };
         let changed = self.changed.lock().unwrap().clone().unwrap_or_else(|| Arc::new(|| {}));
         let network = init.network.clone();
         let (kept, extension) = (self.memory.clone(), manifest.id.clone());
@@ -238,6 +330,55 @@ impl Extensions {
 mod tests {
     use super::*;
 
+    #[test]
+    fn los_programas_se_bajan_una_vez_y_se_borran_al_desinstalar() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let base = std::env::temp_dir().join(format!("zasbar-prepara-{}", std::process::id()));
+        let root = base.join("extensions");
+        std::fs::create_dir_all(root.join("demo")).unwrap();
+        std::fs::write(base.join("tool"), "programa").unwrap();
+        let hash = crate::platform::hash::sha256(&base.join("tool")).unwrap();
+        let json = format!(r#"{{"api":4,"title":"D","commands":[{{"name":"c","title":"C"}}],"programs":[{{"name":"t","url":"https://github.com/o/r/releases/download/v1/a.exe","sha256":"{hash}","size":8,"file":"a.exe"}}]}}"#);
+        std::fs::write(root.join("demo").join("zasbar.json"), json).unwrap();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let (release, gate) = std::sync::mpsc::channel::<bool>();
+        let (gate, counted, source) = (Mutex::new(gate), calls.clone(), base.join("tool"));
+        let download: Download = Arc::new(move |_, target, _| {
+            counted.fetch_add(1, Ordering::SeqCst);
+            gate.lock().unwrap().recv().unwrap() && std::fs::copy(&source, target).is_ok()
+        });
+        let extensions = Extensions::downloading_with(Some(root), Store::open(None), download);
+        let program = extensions.installed("demo").unwrap().manifest.unwrap().programs[0].clone();
+        let settle = || {
+            for _ in 0..500 {
+                if extensions.program_state("demo", &program) != ProgramState::Downloading {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            extensions.program_state("demo", &program)
+        };
+        // Sin activar no se baja nada.
+        extensions.prepare("demo");
+        assert_eq!(extensions.program_state("demo", &program), ProgramState::Missing);
+        extensions.store().enable(&extensions.installed("demo").unwrap().manifest.unwrap());
+        extensions.prepare("demo");
+        extensions.prepare("demo");
+        assert_eq!(extensions.program_state("demo", &program), ProgramState::Downloading);
+        release.send(false).unwrap();
+        assert_eq!((settle(), calls.load(Ordering::SeqCst)), (ProgramState::Failed, 1));
+        // Al abrirla se reintenta.
+        assert!(extensions.open(">ext:demo:c").is_some());
+        release.send(true).unwrap();
+        assert!(matches!(settle(), ProgramState::Ready(_)));
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+        // Con uno propio no hace falta el descargado.
+        extensions.store().set_program_path("demo", "t", Some(&base.join("tool")));
+        assert_eq!(extensions.program_state("demo", &program), ProgramState::Ready(base.join("tool")));
+        assert!(extensions.uninstall("demo"));
+        assert!(!base.join("programs").join("demo").exists() && base.join("tool").exists());
+        std::fs::remove_dir_all(&base).unwrap();
+    }
     #[test]
     fn solo_las_aprobadas_y_presentes_tienen_comandos() {
         let base = std::env::temp_dir().join(format!("zasbar-extensiones-{}", std::process::id()));
