@@ -10,6 +10,7 @@ pub mod icons;
 pub mod instance;
 pub mod keyboard;
 pub mod locale;
+pub mod hash;
 pub mod power;
 pub mod process;
 pub mod screen;
