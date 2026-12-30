@@ -15,7 +15,7 @@ export const t = (text, values = {}) =>
 
 export const list = items => ({ type: "list", items });
 export const open = url => ({ type: "open", url: String(url) });
-export const copy = text => ({ type: "copy", text: String(text) });
+export const copy = (text, options = {}) => ({ type: "copy", text: String(text), secret: Boolean(options.secret) });
 export const action = (title, run, options = {}) =>
     ({ type: "run", title: String(title), run, confirm: options.confirm, danger: Boolean(options.danger) });
 

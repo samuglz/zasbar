@@ -55,8 +55,46 @@ unsafe fn text_of_open_clipboard() -> Option<String> {
     Some(text)
 }
 
+/// Como `write_text`, pero fuera de los historiales y de la nube. Da la secuencia, para `clear_if`.
+pub fn write_secret(text: &str) -> Option<u32> {
+    write(text, true).then(sequence)
+}
+
+/// Vacía el portapapeles si nadie ha copiado nada desde `written`.
+pub fn clear_if(written: u32) {
+    unsafe {
+        if sequence() == written && OpenClipboard(None).is_ok() {
+            let _ = EmptyClipboard();
+            let _ = CloseClipboard();
+        }
+    }
+}
+
+/// Las marcas que leen el historial de Windows, el de Zasbar y el portapapeles en la nube.
+unsafe fn mark_private() -> Option<()> {
+    for name in [w!("ExcludeClipboardContentFromMonitorProcessing"), w!("CanIncludeInClipboardHistory"), w!("CanUploadToCloudClipboard")] {
+        let memory = GlobalAlloc(GMEM_MOVEABLE, 4).ok()?;
+        let target = GlobalLock(memory) as *mut u32;
+        if target.is_null() {
+            let _ = GlobalFree(Some(memory));
+            return None;
+        }
+        target.write_unaligned(0);
+        let _ = GlobalUnlock(memory);
+        if SetClipboardData(RegisterClipboardFormatW(name), Some(HANDLE(memory.0))).is_err() {
+            let _ = GlobalFree(Some(memory));
+            return None;
+        }
+    }
+    Some(())
+}
+
 /// Debe llamarse con una ventana propia activa: Windows exige un dueño para escribir.
 pub fn write_text(text: &str) -> bool {
+    write(text, false)
+}
+
+fn write(text: &str, private: bool) -> bool {
     let units: Vec<u16> = text.encode_utf16().chain([0]).collect();
     unsafe {
         if OpenClipboard(Some(GetActiveWindow())).is_err() {
@@ -77,9 +115,33 @@ pub fn write_text(text: &str) -> bool {
             if set.is_err() {
                 let _ = GlobalFree(Some(memory));
             }
-            set.ok()
+            set.ok()?;
+            // Sin las marcas no se deja el secreto.
+            if private && mark_private().is_none() {
+                let _ = EmptyClipboard();
+                return None;
+            }
+            Some(())
         })();
         let _ = CloseClipboard();
         written.is_some()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Usa el portapapeles de verdad: solo a mano.
+    #[test]
+    #[ignore]
+    fn un_secreto_no_se_lee_y_se_borra_solo_si_sigue_ahi() {
+        let old = write_secret("secreto").unwrap();
+        assert_eq!(read_text(), Some(None));
+        assert!(write_text("otra cosa"));
+        clear_if(old);
+        assert_eq!(read_text(), Some(Some("otra cosa".into())));
+        clear_if(write_secret("secreto").unwrap());
+        assert_eq!(read_text(), Some(None));
     }
 }

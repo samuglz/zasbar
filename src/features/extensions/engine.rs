@@ -23,7 +23,8 @@ const LIMIT: Duration = Duration::from_secs(20);
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
     Open(String),
-    Copy(String),
+    /// `secret`: fuera de los historiales y se borra solo.
+    Copy { text: String, secret: bool },
     /// Código de la extensión; `id` es su número en la última lista.
     Run { id: u32, title: String, confirm: Option<String>, danger: bool },
 }
@@ -231,6 +232,12 @@ mod tests {
     }
 
     #[test]
+    fn copiar_como_secreto() {
+        let found = run("export const c = () => list([{ title: 'a', actions: [copy('x', { secret: true })] }]);").unwrap();
+        assert_eq!(found[0].actions, [Action::Copy { text: "x".into(), secret: true }]);
+    }
+
+    #[test]
     fn el_codigo_traduce() {
         let source = r#"import { list, t, language } from "zasbar";
             export const c = () => list([t("Created #{number}", { number: 7 }), t("Nope {x}"), t("constructor"), language].map(title => ({ title })));"#;
@@ -331,7 +338,7 @@ mod tests {
         }"#)
         .unwrap();
         assert_eq!(got[0].title, "café 7 tk");
-        assert_eq!(got[0].actions, [Action::Open("https://a.b".into()), Action::Copy("x".into())]);
+        assert_eq!(got[0].actions, [Action::Open("https://a.b".into()), Action::Copy { text: "x".into(), secret: false }]);
     }
 
     #[test]
@@ -455,11 +462,11 @@ mod tests {
 
     #[test]
     fn ida_y_vuelta_del_protocolo() {
-        let entry = Entry { title: "café\nx".into(), detail: "ñ".into(), actions: vec![Action::Copy("a\nb".into()), Action::Open("https://a.b".into())] };
+        let entry = Entry { title: "café\nx".into(), detail: "ñ".into(), actions: vec![Action::Copy { text: "a\nb".into(), secret: false }, Action::Open("https://a.b".into())] };
         let field = fields::parse(&serde_json::json!({"type": "select", "name": "s", "title": "S", "options": ["a"], "value": "a"})).unwrap();
         for body in [
             Body::List(vec![entry]),
-            Body::Detail { markdown: "# m".into(), actions: vec![Action::Copy("c".into())] },
+            Body::Detail { markdown: "# m".into(), actions: vec![Action::Copy { text: "c".into(), secret: false }] },
             Body::Form { fields: vec![field], submit: "Ir".into() },
         ] {
             let answer = Answer { seq: 3, result: Ok(Reply { depth: 2, view: Some(View { id: 7, title: "T".into(), body }) }) };

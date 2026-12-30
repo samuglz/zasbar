@@ -125,7 +125,7 @@ fn encode_actions(actions: &[Action]) -> Vec<Value> {
         .iter()
         .map(|a| match a {
             Action::Open(url) => json!({"type": "open", "url": url}),
-            Action::Copy(text) => json!({"type": "copy", "text": text}),
+            Action::Copy { text, secret } => json!({"type": "copy", "text": text, "secret": secret}),
             Action::Run { id, title, confirm, danger } => {
                 json!({"type": "run", "id": id, "title": title, "confirm": confirm, "danger": danger})
             }
@@ -195,7 +195,7 @@ fn actions(value: &Value) -> Vec<Action> {
     for action in value.as_array().map(Vec::as_slice).unwrap_or_default() {
         let action = match action["type"].as_str() {
             Some("open") => action["url"].as_str().filter(|u| is_web(u)).map(|u| Action::Open(u.into())),
-            Some("copy") => action["text"].as_str().map(|t| Action::Copy(cut(t, MAX_COPY))),
+            Some("copy") => action["text"].as_str().map(|t| Action::Copy { text: cut(t, MAX_COPY), secret: action["secret"] == true }),
             Some("run") => run_action(action),
             _ => None,
         };
@@ -232,6 +232,14 @@ pub fn is_web(url: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn el_secreto_viaja_marcado() {
+        let found = actions(&json!([{"type": "copy", "text": "x", "secret": true}]));
+        assert_eq!(found, [Action::Copy { text: "x".into(), secret: true }]);
+        assert_eq!(actions(&Value::Array(encode_actions(&found))), found);
+        assert_eq!(actions(&json!([{"type": "copy", "text": "x"}])), [Action::Copy { text: "x".into(), secret: false }]);
+    }
 
     #[test]
     fn el_arranque_va_y_vuelve() {

@@ -169,7 +169,7 @@ impl Feature for ExtensionFeature {
                         let question = outside(url, &self.network).map(|host| Cow::Owned(tr("Open {}?").replace("{}", &host)));
                         MenuAction { confirm: question, ..entry(tr("Open in browser").into()) }
                     }
-                    Action::Copy(_) => entry(tr("Copy").into()),
+                    Action::Copy { .. } => entry(tr("Copy").into()),
                     Action::Run { title, confirm, danger, .. } => {
                         MenuAction { confirm: confirm.clone().map(Cow::Owned), danger: *danger, ..entry(title.clone().into()) }
                     }
@@ -192,7 +192,8 @@ impl ExtensionFeature {
         match action {
             Action::Open(url) if shell::open_uri(&url) => Outcome::Close,
             Action::Open(_) => Outcome::Stay,
-            Action::Copy(text) => actions::copy(&text),
+            Action::Copy { text, secret: true } => actions::copy_secret(&text),
+            Action::Copy { text, .. } => actions::copy(&text),
             Action::Run { id: action, .. } => {
                 let view = id.split_once(':').and_then(|(view, _)| view.parse().ok()).unwrap_or_default();
                 self.session.act(&self.command, view, action);
@@ -256,12 +257,12 @@ mod tests {
         let list = || Body::List(Vec::new());
         assert!(page_of(snapshot(vec![list()]), "T").is_none());
         assert!(matches!(page_of(snapshot(vec![list(), list()]), "T"), Some(Page { content: Content::List, .. })));
-        let detail = || Body::Detail { markdown: "# Hola".into(), actions: vec![Action::Copy("x".into())] };
+        let detail = || Body::Detail { markdown: "# Hola".into(), actions: vec![Action::Copy { text: "x".into(), secret: false }] };
         let page = page_of(snapshot(vec![list(), detail()]), "Comando").unwrap();
         assert_eq!((page.id.as_str(), page.title.as_str()), ("2:0", "Comando"));
         assert!(matches!(page.content, Content::Detail { blocks, failed: false, .. } if blocks == [Block::Heading(1, "Hola".into())]));
         let entry = entry_of(snapshot(vec![list(), detail()]), "2:0").unwrap();
-        assert_eq!(entry.actions, [Action::Copy("x".into())]);
+        assert_eq!(entry.actions, [Action::Copy { text: "x".into(), secret: false }]);
         assert!(entry_of(snapshot(vec![detail()]), "9:0").is_none());
         let form = page_of(snapshot(vec![Body::Form { fields: Vec::new(), submit: "Crear".into() }]), "T").unwrap();
         assert!(matches!(form.content, Content::Form { submit, busy: false, .. } if submit == "Crear"));

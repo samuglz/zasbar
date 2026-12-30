@@ -908,3 +908,6 @@ msgstr "Tienda"
 
 msgid "An extension was removed from the store and turned off"
 msgstr "Una extensión se ha retirado de la tienda y se ha desactivado"
+
+msgid "Copied; it will be erased in 30 seconds"
+msgstr "Copiado; se borrará en 30 segundos"
