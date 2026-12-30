@@ -26,6 +26,15 @@ pub struct Card {
     pub commands: Vec<String>,
 }
 
+/// Con quién dice que inicia sesión.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SignIn {
+    pub name: String,
+    pub hosts: Vec<String>,
+    pub client_id: Option<String>,
+    pub scopes: Vec<String>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Listing {
     pub id: String,
@@ -38,6 +47,7 @@ pub struct Listing {
     pub passwords: Vec<String>,
     /// Lo que descargará: nombre, dirección y bytes.
     pub programs: Vec<(String, String, u64)>,
+    pub oauth: Option<SignIn>,
     pub texts: BTreeMap<String, Card>,
     pub icon: Option<Icon>,
     pub files: Vec<(String, u64)>,
@@ -123,7 +133,20 @@ fn listing(value: &Value) -> Option<Listing> {
         .take(MAX_ITEMS)
         .map(|p| Some((text(&p["name"]), p["url"].as_str().filter(|u| valid_url(u))?.to_string(), p["size"].as_u64()?)))
         .collect::<Option<_>>()?;
+    let oauth = match &value["oauth"] {
+        Value::Null => None,
+        o => {
+            let list = |v: &Value| v.as_array().filter(|l| l.len() <= MAX_ITEMS)?.iter().map(|i| i.as_str().map(|_| text(i))).collect::<Option<Vec<_>>>();
+            Some(SignIn {
+                name: o["name"].as_str().map(|_| text(&o["name"]))?,
+                hosts: list(&o["hosts"])?,
+                client_id: o["clientId"].as_str().map(|_| text(&o["clientId"])),
+                scopes: list(&o["scopes"])?,
+            })
+        }
+    };
     Some(Listing {
+        oauth,
         programs,
         id: id.into(),
         api: value["api"].as_u64()?,
@@ -160,6 +183,12 @@ pub(crate) mod tests {
         assert_eq!((c.extensions[0].id.as_str(), c.removed[0].as_str()), ("demo", "gone"));
         assert_eq!(c.extensions[0].card("es").title, "Prueba");
         assert_eq!(c.extensions[0].card("fr").title, "Demo");
+        let mut signs = listing("demo");
+        signs["oauth"] = json!({"name": "N", "hosts": ["a.com"], "clientId": null, "scopes": ["read"]});
+        let parsed = Catalog::parse(&text(vec![signs.clone()], &[])).unwrap();
+        assert_eq!(parsed.extensions[0].oauth.as_ref().unwrap().scopes, ["read"]);
+        signs["oauth"]["hosts"] = "a.com".into();
+        assert!(Catalog::parse(&text(vec![signs], &[])).unwrap().extensions.is_empty());
         let mut with = listing("demo");
         with["programs"] = json!([{"name": "t", "url": "https://github.com/o/r/releases/download/v1/a.zip", "size": 7}]);
         assert_eq!(Catalog::parse(&text(vec![with.clone()], &[])).unwrap().extensions[0].programs[0].2, 7);
