@@ -3,13 +3,12 @@
 use super::{
     fetch::{fetch, Refused, Request, Transport},
     fields::Field,
-    protocol,
+    protocol::{self, Init},
 };
 use serde_json::Value;
 use rquickjs::{CatchResultExt, CaughtError, Context, Ctx, Exception, Function, Module, Object, Persistent, Promise, Runtime};
 use std::{
     cell::RefCell,
-    collections::BTreeMap,
     rc::Rc,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
@@ -88,11 +87,12 @@ pub struct Engine {
 }
 
 impl Engine {
-    pub fn load(source: &str, network: Vec<String>, preferences: BTreeMap<String, Value>, send: Box<Transport<'static>>) -> Result<Engine, Failure> {
-        Self::with_limit(source, network, preferences, send, LIMIT)
+    pub fn load(source: &str, init: Init, send: Box<Transport<'static>>) -> Result<Engine, Failure> {
+        Self::with_limit(source, init, send, LIMIT)
     }
 
-    fn with_limit(source: &str, network: Vec<String>, preferences: BTreeMap<String, Value>, send: Box<Transport<'static>>, limit: Duration) -> Result<Engine, Failure> {
+    fn with_limit(source: &str, init: Init, send: Box<Transport<'static>>, limit: Duration) -> Result<Engine, Failure> {
+        let Init { network, preferences, language, texts } = init;
         let failed = |e: rquickjs::Error| Failure::Script(e.to_string());
         let runtime = Runtime::new().map_err(failed)?;
         runtime.set_memory_limit(MEMORY);
@@ -124,6 +124,8 @@ impl Engine {
             })?;
             ctx.globals().set("__send", native)?;
             ctx.globals().set("__preferences", ctx.json_parse(preferences)?)?;
+            ctx.globals().set("__language", language)?;
+            ctx.globals().set("__texts", ctx.json_parse(serde_json::json!(texts).to_string())?)?;
             let (api, ready) = Module::declare(ctx.clone(), "zasbar", API)?.eval()?;
             ready.finish::<()>()?;
             let (extension, ready) = Module::declare(ctx.clone(), "extension", source)?.eval()?;
@@ -219,15 +221,29 @@ fn describe(reason: Refused) -> (String, Failure) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
     use crate::features::extensions::{fields, protocol::{decode_answer, encode_answer, Answer}};
     use crate::platform::http::Reply as Response;
+
+    fn init(preferences: BTreeMap<String, Value>) -> Init {
+        let texts = [("Created #{number}".to_string(), "Creada #{number}".to_string())].into();
+        Init { network: vec!["api.github.com".into()], preferences, language: "es".into(), texts }
+    }
+
+    #[test]
+    fn el_codigo_traduce() {
+        let source = r#"import { list, t, language } from "zasbar";
+            export const c = () => list([t("Created #{number}", { number: 7 }), t("Nope {x}"), t("constructor"), language].map(title => ({ title })));"#;
+        let titles: Vec<String> = entries(engine(source).unwrap().search("c", "").unwrap()).into_iter().map(|e| e.title).collect();
+        assert_eq!(titles, ["Creada #7", "Nope {x}", "constructor", "es"]);
+    }
 
     fn engine(source: &str) -> Result<Engine, Failure> {
         let preferences = [("token".to_string(), "tk".into())].into();
         let send = Box::new(|_: &crate::features::extensions::fetch::Request, _: &str, _: &str| {
             Some(Response { status: 200, location: None, body: br#"{"n":7}"#.to_vec() })
         });
-        Engine::with_limit(source, vec!["api.github.com".into()], preferences, send, Duration::from_secs(1))
+        Engine::with_limit(source, init(preferences), send, Duration::from_secs(1))
     }
 
     fn run(source: &str) -> Result<Vec<Entry>, Failure> {
@@ -391,7 +407,7 @@ mod tests {
                 Some(Response { status: 200, location: None, body: body.to_vec() })
             });
             let preferences = [("token".to_string(), token.to_string())].into_iter().filter(|p| !p.1.is_empty()).map(|(k, v)| (k, v.into())).collect();
-            Engine::load(source, vec!["api.github.com".into()], preferences, send).unwrap()
+            Engine::load(source, init(preferences), send).unwrap()
         };
         let mut anonymous = load("");
         assert!(entries(anonymous.search("searchRepos", "").unwrap())[0].actions.is_empty());

@@ -13,7 +13,7 @@ pub mod session;
 pub mod store;
 pub mod texts;
 
-use crate::features::{data_file, Feature, PICTURE};
+use crate::features::{data_file, i18n, Feature, PICTURE};
 use feature::ExtensionFeature;
 use manifest::{Found, Manifest};
 use protocol::Init;
@@ -111,7 +111,9 @@ impl Extensions {
     /// El proceso y la lista de ese comando, si su extensión sigue activada.
     pub fn open(&self, id: &str) -> Option<Arc<dyn Feature>> {
         let (manifest, dir, command) = self.command(id)?;
-        let init = Init { network: manifest.network.clone(), preferences: self.store.preferences(&manifest) };
+        let texts = self.found.lock().unwrap().iter().find(|f| f.id == manifest.id).and_then(|f| f.texts.get(i18n::code()).cloned()).unwrap_or_default();
+        let language = i18n::code().to_string();
+        let init = Init { network: manifest.network.clone(), preferences: self.store.preferences(&manifest), language, texts };
         let changed = self.changed.lock().unwrap().clone().unwrap_or_else(|| Arc::new(|| {}));
         let network = init.network.clone();
         let session = Session::start(&std::env::current_exe().ok()?, &dir, init, changed)?;

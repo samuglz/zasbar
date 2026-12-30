@@ -1,6 +1,7 @@
 //! Los mensajes entre Zasbar y el proceso de la extensión: un JSON por línea. Lo que llega del
 //! proceso no es de fiar: se comprueba la forma, los tamaños y las direcciones.
 
+use super::texts::Texts;
 use super::{
     engine::{Action, Body, Entry, Failure, Reply, View},
     fields,
@@ -23,6 +24,9 @@ const MAX_MARKDOWN: usize = 100 * 1024 + 1;
 /// ponga ahora el manifiesto.
 #[derive(Debug, PartialEq)]
 pub struct Init {
+    /// El idioma de Zasbar y lo que la extensión trae traducido a él.
+    pub language: String,
+    pub texts: Texts,
     pub network: Vec<String>,
     pub preferences: BTreeMap<String, Value>,
 }
@@ -50,14 +54,16 @@ pub struct Answer {
 }
 
 pub fn encode_init(init: &Init) -> String {
-    json!({"network": init.network, "preferences": init.preferences}).to_string()
+    json!({"network": init.network, "preferences": init.preferences, "language": init.language, "texts": init.texts}).to_string()
 }
 
 pub fn decode_init(line: &str) -> Option<Init> {
     let value: Value = serde_json::from_str(line).ok()?;
     let network = value["network"].as_array()?.iter().map(|d| d.as_str().map(Into::into)).collect::<Option<_>>()?;
     let preferences = value["preferences"].as_object()?.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-    Some(Init { network, preferences })
+    let language = value["language"].as_str()?.into();
+    let texts = serde_json::from_value(value["texts"].clone()).ok()?;
+    Some(Init { network, preferences, language, texts })
 }
 
 pub fn encode_query(query: &Query) -> String {
@@ -221,4 +227,15 @@ pub fn is_web(url: &str) -> bool {
     url.len() <= MAX_URL
         && !url.chars().any(|c| c <= ' ' || c.is_control() || c == '"')
         && ["https://", "http://"].iter().any(|scheme| url.strip_prefix(scheme).is_some_and(|rest| !rest.is_empty()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn el_arranque_va_y_vuelve() {
+        let init = Init { network: vec!["a.com".into()], preferences: Default::default(), language: "es".into(), texts: [("A".into(), "B".into())].into() };
+        assert_eq!(decode_init(&encode_init(&init)), Some(init));
+    }
 }
