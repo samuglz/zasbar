@@ -1,5 +1,5 @@
 // The docs page is built from docs/extensions.md, which stays the only source.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const DOCS = 'https://github.com/samuglz/zasbar/tree/main/docs/';
@@ -13,5 +13,8 @@ export function toPage(markdown) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const source = new URL('../../docs/extensions.md', import.meta.url);
-  writeFileSync(new URL('../src/content/docs/docs/extensions.md', import.meta.url), toPage(readFileSync(source, 'utf8')));
+  const target = new URL('../src/content/docs/docs/extensions.md', import.meta.url);
+  // A fresh checkout has no such folder: the only file in it is generated.
+  mkdirSync(new URL('.', target), { recursive: true });
+  writeFileSync(target, toPage(readFileSync(source, 'utf8')));
 }
