@@ -4,8 +4,13 @@ import '../styles/home.css';
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const repo = 'https://github.com/samuglz/zasbar';
 const description = 'A lightweight launcher for Windows, written in Rust. Opens apps and files from a keyboard shortcut without wasting memory or depending on external programs.';
-// Measured, never estimated: private working set of a released build.
-const memory = { figure: '10 MB', how: 'of private memory or less while it waits in the tray, measured on Windows 11.' };
+// Measured, never estimated: private working set of released builds.
+const memory = { figure: '10 MB', how: 'of private memory or less in everyday use, measured on Windows 11. Extensions run in their own processes and are not counted.' };
+const shots = [
+  ['calculator', 'Zasbar showing the result of 340 × 1.21'],
+  ['apps', 'Zasbar finding the Paint app from the letters “pa”'],
+  ['emoji', 'The emoji panel of Zasbar'],
+];
 const features = [
   ['Apps and files', 'Search and open them, with favorites and an actions menu (Ctrl+K). No results? Search the web.'],
   ['Window management', 'Halves, thirds, other screens, undo and your own multi-app layouts.'],
@@ -47,6 +52,10 @@ const features = [
         continue, click <strong>More info</strong> and then <strong>Run anyway</strong>. Do this only if you
         downloaded the file from <a class="underline underline-offset-4" href={repo}>the official repository</a>.
       </p>
+
+      <div class="my-10 space-y-6">
+        {shots.map(([name, alt]) => <img class="h-auto w-full rounded-xl border border-dim/30 shadow-lg" src={`${base}/screenshots/${name}.png`} alt={alt} width="748" height="426" loading="lazy" />)}
+      </div>
 
       <ul class="my-10 grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-3">
         {
