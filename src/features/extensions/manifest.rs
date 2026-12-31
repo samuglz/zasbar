@@ -247,6 +247,14 @@ fn valid_domain(domain: &str) -> bool {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn cada_comando_guarda_sus_nombres_en_ingles_y_traducidos() {
+        let json = r#"{"api":3,"title":"Forge","description":"d","commands":[{"name":"a","title":"Search Code"}]}"#;
+        let es = [("Forge", "Forja"), ("Search Code", "Buscar código")].map(|(a, b)| (a.to_string(), b.to_string()));
+        let texts = std::collections::BTreeMap::from([("es", es.into_iter().collect())]);
+        let found = super::names(&super::parse("forge", json).unwrap(), &texts);
+        assert_eq!(found, [["Buscar código", "Forge", "Forja", "Search Code"]]);
+    }
     use super::*;
 
     const OK: &str = r#"{"api":1,"title":"GitHub","commands":[{"name":"searchRepos","title":"Buscar código"}],
