@@ -9,6 +9,7 @@ pub mod files;
 pub mod grid;
 pub mod i18n;
 pub mod launcher;
+pub mod magnifier;
 pub mod layouts;
 pub mod marks;
 mod matching;

@@ -170,6 +170,8 @@ fn load(ui: &Ui, services: &Services) {
     state.set_hibernate_shortcut(readable(&values.hibernate_shortcut));
     state.set_emoji_columns(values.emoji_columns.into());
     state.set_emoji_tone(values.emoji_tone.into());
+    state.set_magnifier_shortcut(readable(&values.magnifier_shortcut));
+    state.set_magnifier_zoom(values.magnifier_zoom.into());
     show_folders(ui, &services.files.folders());
     show_extensions(ui, services);
 }
@@ -375,7 +377,7 @@ pub fn approve_extension(ui: &Ui, services: &Services) {
 }
 
 /// Los atajos fijos, en el orden de los números con que se graban (desde 1).
-const FIXED: [Target; 10] = [
+const FIXED: [Target; 11] = [
     Target::Open,
     Target::Clipboard,
     Target::Emoji,
@@ -386,6 +388,7 @@ const FIXED: [Target; 10] = [
     Target::System(Action::Restart),
     Target::System(Action::Hibernate),
     Target::Tiler,
+    Target::Magnifier,
 ];
 
 /// El atajo que se graba con ese número: los fijos; desde FIRST_COMMAND, cada comando de
@@ -413,6 +416,7 @@ fn slot(values: &mut Values, target: Target) -> &mut String {
         Target::Clipboard => &mut values.clipboard_shortcut,
         Target::Emoji => &mut values.emoji_shortcut,
         Target::Todo => &mut values.todo_shortcut,
+        Target::Magnifier => &mut values.magnifier_shortcut,
         Target::Tiler => &mut values.tiler_shortcut,
         Target::System(Action::Microphone) => &mut values.microphone_shortcut,
         Target::System(Action::Speakers) => &mut values.speakers_shortcut,
@@ -596,6 +600,10 @@ fn connect_general(ui: &Ui, tray: &slint::Weak<Tray>, services: &Services) {
             tone if tone.starts_with("tone-") => {
                 let n = tone[5..].parse().unwrap_or(0);
                 s.settings.update(|v| v.emoji_tone = n);
+            }
+            zoom if zoom.starts_with("zoom-") => {
+                let n = zoom[5..].parse().unwrap_or(2);
+                s.settings.update(|v| v.magnifier_zoom = n);
             }
             "files" => {
                 s.settings.update(|v| v.files = !v.files);

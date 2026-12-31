@@ -1,6 +1,6 @@
 use super::{
     actions::{self, action, MenuAction}, marks::Marks, usage::Usage,
-    apps::Apps, layouts::Layouts, calculator::Calculator, clipboard::Clipboard, emoji::Emojis, files::Files, i18n::{every, tr}, matching::Query, settings::Settings, system::Action, todo::Todo, Feature, Hint, Item, Outcome,
+    apps::Apps, layouts::Layouts, calculator::Calculator, clipboard::Clipboard, emoji::Emojis, files::Files, i18n::{every, tr}, magnifier, matching::Query, settings::Settings, system::Action, todo::Todo, Feature, Hint, Item, Outcome,
 };
 use super::tiler;
 use super::extensions::{shop::Shop, CommandRow, Extensions, PREFIX as EXTENSION};
@@ -31,6 +31,9 @@ const TODO: &str = "Todo List";
 const TODO_ID: &str = ">tareas";
 const WINDOWS: &str = "Window Management";
 const WINDOWS_ID: &str = ">ventanas";
+const MAGNIFIER: &str = "Magnifier";
+const MAGNIFIER_ID: &str = ">lupa";
+const MAGNIFIER_GLYPH: char = '\u{E8A3}';
 /// Delante del id de un comando de ventanas.
 const PLACE: &str = ">ventana:";
 const PLACE_GLYPH: char = '\u{E7F4}';
@@ -94,7 +97,7 @@ impl Feature for Launcher {
         let enabled = self.settings.get();
         let mut head = if enabled.calculator { Calculator { rem_px: enabled.rem_px }.search(query) } else { Vec::new() };
         head.iter_mut().for_each(|i| i.id.insert(0, CALC));
-        let commands = [(HISTORY, COMMAND, '\u{E77F}'), (EMOJIS, EMOJIS_ID, '\u{E76E}'), (TODO, TODO_ID, '\u{E9D5}'), (WINDOWS, WINDOWS_ID, '\u{E7F4}'), (SAVE_LAYOUT, SAVE_LAYOUT_ID, PLACE_GLYPH)];
+        let commands = [(HISTORY, COMMAND, '\u{E77F}'), (EMOJIS, EMOJIS_ID, '\u{E76E}'), (TODO, TODO_ID, '\u{E9D5}'), (WINDOWS, WINDOWS_ID, '\u{E7F4}'), (SAVE_LAYOUT, SAVE_LAYOUT_ID, PLACE_GLYPH), (MAGNIFIER, MAGNIFIER_ID, MAGNIFIER_GLYPH)];
         for (name, id, glyph) in commands {
             if matches_command(query, name) {
                 head.push(command(id.into(), tr(name), glyph));
@@ -242,14 +245,15 @@ impl Feature for Launcher {
             "uninstall" => done(shell::open_uri("ms-settings:appsfeatures")),
             "configure" => Outcome::Configure(match id {
                 UPDATES_ID => 0,
-                SHOP_ID => 10,
+                SHOP_ID => 11,
                 COMMAND => 3,
                 EMOJIS_ID => 4,
                 TODO_ID => 7,
                 WINDOWS_ID | SAVE_LAYOUT_ID => 8,
                 id if id.starts_with(SAVED) => 8,
                 id if id.starts_with(PLACE) => 8,
-                id if id.starts_with(EXTENSION) => 10,
+                id if id.starts_with(EXTENSION) => 11,
+                MAGNIFIER_ID => 9,
                 _ => 6,
             }),
             _ => Outcome::Stay,
@@ -284,6 +288,9 @@ impl Feature for Launcher {
             Outcome::CheckUpdates
         } else if id == WINDOWS_ID {
             Outcome::Tile
+        } else if id == MAGNIFIER_ID {
+            magnifier::toggle(self.settings.get().magnifier_zoom);
+            Outcome::Close
         } else if id == TODO_ID {
             Outcome::Switch(self.todo.clone())
         } else if id == EMOJIS_ID {
@@ -344,6 +351,7 @@ fn known_command(id: &str) -> Option<(&'static str, char)> {
         SAVE_LAYOUT_ID => Some((SAVE_LAYOUT, PLACE_GLYPH)),
         UPDATES_ID => Some((UPDATES, UPDATES_GLYPH)),
         SHOP_ID => Some((SHOP, SHOP_GLYPH)),
+        MAGNIFIER_ID => Some((MAGNIFIER, MAGNIFIER_GLYPH)),
         _ if id.starts_with(PLACE) => window_command(id).map(|c| (c.name, PLACE_GLYPH)),
         _ => {
             let action = Action::ALL.get(id.strip_prefix(SYSTEM)?.parse::<usize>().ok()?)?;

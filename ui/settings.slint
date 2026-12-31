@@ -137,7 +137,9 @@ export global SettingsState {
     in property <Shortcut> hibernate-shortcut;
     in property <int> emoji-columns;
     in property <int> emoji-tone;
-    // 0 nada, 1 abrir, 2 portapapeles, 3 emojis, 4 micrófono, 5 altavoces, 6 tareas, 7 apagar, 8 reiniciar, 9 hibernar, 10 ventanas, 100+ cada comando de ventanas
+    in property <Shortcut> magnifier-shortcut;
+    in property <int> magnifier-zoom;
+    // 0 nada, 1 abrir, 2 portapapeles, 3 emojis, 4 micrófono, 5 altavoces, 6 tareas, 7 apagar, 8 reiniciar, 9 hibernar, 10 ventanas, 11 lupa, 100+ cada comando de ventanas
     in property <int> recording;
     in property <string> message;
 
@@ -201,7 +203,7 @@ export component SettingsPage inherits Rectangle {
                         font-size: 16px;
                         vertical-alignment: center;
                     }
-                    for name[i] in [@tr("General"), @tr("Shortcuts"), @tr("Calculator"), @tr("Clipboard"), @tr("Emojis"), @tr("Files"), @tr("System Actions"), @tr("Tasks"), @tr("Windows"), @tr("Language"), @tr("Extensions"), @tr("About")]: MenuEntry {
+                    for name[i] in [@tr("General"), @tr("Shortcuts"), @tr("Calculator"), @tr("Clipboard"), @tr("Emojis"), @tr("Files"), @tr("System Actions"), @tr("Tasks"), @tr("Windows"), @tr("Magnifier"), @tr("Language"), @tr("Extensions"), @tr("About")]: MenuEntry {
                         text: name;
                         active: SettingsState.tab == i;
                         clicked => { SettingsState.tab = i; SettingsState.extension = ""; }
@@ -267,7 +269,7 @@ export component SettingsPage inherits Rectangle {
                     }
 
                     // Atribución que pide la licencia gratuita de Slint.
-                    if SettingsState.tab == 11: VerticalLayout {
+                    if SettingsState.tab == 12: VerticalLayout {
                         spacing: Theme.gap;
                         // El widget sigue el tema de Windows; aquí manda el de la app.
                         init => { Palette.color-scheme = Theme.light ? ColorScheme.light : ColorScheme.dark; }
@@ -276,7 +278,7 @@ export component SettingsPage inherits Rectangle {
                         AboutSlint { }
                     }
 
-                    if SettingsState.tab == 10: VerticalLayout {
+                    if SettingsState.tab == 11: VerticalLayout {
                         if SettingsState.extension == "" && SettingsState.extensions.length == 0: Text { height: 28px; text: @tr("No extensions installed"); color: Theme.muted; font-size: 12px; vertical-alignment: center; }
                         if SettingsState.extension != "": HorizontalLayout {
                             alignment: start;
@@ -383,7 +385,7 @@ export component SettingsPage inherits Rectangle {
                         }
                     }
 
-                    if SettingsState.tab == 9: HorizontalLayout {
+                    if SettingsState.tab == 10: HorizontalLayout {
                         spacing: 12px;
                         alignment: space-between;
                         VerticalLayout {
@@ -545,6 +547,26 @@ export component SettingsPage inherits Rectangle {
                         }
                     }
 
+                    if SettingsState.tab == 9: VerticalLayout {
+                        ShortcutRow {
+                            title: @tr("Magnifier");
+                            note: @tr("Direct shortcut. Backspace while recording removes it");
+                            shortcut: SettingsState.magnifier-shortcut;
+                            target: 11;
+                        }
+                        SettingRow {
+                            title: @tr("Zoom");
+                            note: @tr("Ctrl + wheel changes it while open; Esc closes it");
+                            HorizontalLayout {
+                                spacing: 6px;
+                                for n in [2, 3, 4, 5]: Button {
+                                    text: n + "×";
+                                    active: SettingsState.magnifier-zoom == n;
+                                    clicked => { SettingsState.toggle("zoom-" + n); }
+                                }
+                            }
+                        }
+                    }
                     if SettingsState.tab == 2: VerticalLayout {
                         SettingRow {
                             title: @tr("Calculator");

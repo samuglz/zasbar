@@ -20,6 +20,7 @@ shortcut without wasting memory or depending on external programs.
 - Calculator with functions, percentages and number bases; converts units, px/rem/em, dates and time zones, all offline
 - Clipboard history
 - Emojis and symbols
+- Magnifier: a round lens that follows the cursor, visible when you share your screen
 - To-do list
 - Mute the microphone and the speakers
 - Shut down, restart and hibernate, with confirmation
