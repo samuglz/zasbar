@@ -2,6 +2,7 @@ pub mod actions;
 pub mod apps;
 pub mod calculator;
 pub mod clipboard;
+mod dates;
 pub mod emoji;
 pub mod extensions;
 pub mod files;
@@ -15,6 +16,7 @@ pub mod settings;
 pub mod system;
 pub mod tiler;
 pub mod todo;
+mod units;
 pub mod update;
 pub mod usage;
 

@@ -3,6 +3,7 @@ pub mod arrange;
 pub mod audio;
 pub mod autostart;
 pub mod clipboard;
+pub mod clock;
 pub mod dialog;
 pub mod hook;
 pub mod http;

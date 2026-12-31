@@ -1,12 +1,13 @@
 use super::i18n::tr;
-use super::{Feature, Hint, Item, Outcome};
+use super::{dates, units, Feature, Hint, Item, Outcome};
 use crate::platform::clipboard;
 
 /// Límite de la expresión; también acota la recursión de los paréntesis.
 const MAX_CHARS: usize = 200;
 
-/// Si lo escrito es una operación, ofrece el resultado. Admite + - * / ^ % y paréntesis,
-/// con coma o punto decimal (sin separador de miles). También convierte entre px, rem y em.
+/// Si lo escrito es una operación, ofrece el resultado. Admite + - * / ^ %, paréntesis y
+/// funciones, con coma o punto decimal (sin separador de miles). También porcentajes escritos,
+/// bases, unidades, px/rem/em, fechas y horas del mundo.
 pub struct Calculator {
     /// Píxeles que mide 1 rem o 1 em.
     pub rem_px: f64,
@@ -22,7 +23,13 @@ impl Feature for Calculator {
     }
 
     fn search(&self, query: &str) -> Vec<Item> {
-        if let Some(item) = convert(query, self.rem_px) {
+        let text = plain(query);
+        let other = convert(query, self.rem_px)
+            .or_else(|| percentage(&text))
+            .or_else(|| base(&text))
+            .or_else(|| units::convert(&text))
+            .or_else(|| dates::answer(&text));
+        if let Some(item) = other {
             return vec![item];
         }
         evaluate(query)
@@ -76,11 +83,92 @@ fn convert(query: &str, rem_px: f64) -> Option<Item> {
     })
 }
 
+/// En minúsculas, sin tildes y con un solo espacio entre palabras.
+fn plain(query: &str) -> String {
+    if query.chars().count() > MAX_CHARS {
+        return String::new();
+    }
+    let lower = query.to_lowercase().replace('á', "a").replace('é', "e").replace('í', "i").replace('ó', "o").replace('ú', "u");
+    lower.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// El número con el que empieza y lo que le sigue.
+pub(super) fn number(text: &str) -> Option<(f64, &str)> {
+    let end = text.char_indices().find(|&(n, c)| !(c.is_ascii_digit() || ".,".contains(c) || (n == 0 && c == '-'))).map_or(text.len(), |(n, _)| n);
+    let value = text[..end].replace(',', ".").parse().ok().filter(|v: &f64| v.is_finite())?;
+    Some((value, text[end..].trim_start()))
+}
+
+fn only_number(text: &str) -> Option<f64> {
+    number(text.trim()).filter(|(_, rest)| rest.is_empty()).map(|(value, _)| value)
+}
+
+/// Unas seis cifras, que en una conversión sobra con eso.
+pub(super) fn short(value: f64) -> Option<String> {
+    if !value.is_finite() {
+        return None;
+    }
+    let magnitude = if value == 0.0 { 0 } else { value.abs().log10().floor() as i32 };
+    let digits = (5 - magnitude).clamp(4, 12) as usize;
+    Some(format(format!("{value:.digits$}").parse().ok()?))
+}
+
+/// La tarjeta: lo que se ha entendido, el resultado y lo que copia Enter.
+pub(super) fn card(expression: String, title: String, copy: String) -> Item {
+    Item { glyph: None, done: None, id: copy, title, detail: String::new(), code: String::new(), expression: Some(expression), icon: None }
+}
+
+/// `20% off 80`, `32% de 5` y `750 as % of 3000`.
+fn percentage(text: &str) -> Option<Item> {
+    let done = |expression: String, value: f64, suffix: &str| {
+        let shown = short(value)?;
+        Some(card(expression, format!("{shown}{suffix}"), shown))
+    };
+    if let Some((part, whole)) = [" as % of ", " como % de "].iter().find_map(|word| text.split_once(word)) {
+        let (part, whole) = (only_number(part)?, only_number(whole)?);
+        return done(text.into(), part / whole * 100.0, "%");
+    }
+    let (percent, rest) = text.split_once('%')?;
+    let (percent, rest) = (only_number(percent)? / 100.0, rest.trim_start());
+    let (factor, amount) = ["off ", "menos de "]
+        .iter()
+        .find_map(|w| Some((1.0 - percent, rest.strip_prefix(w)?)))
+        .or_else(|| ["of ", "de "].iter().find_map(|w| Some((percent, rest.strip_prefix(w)?))))?;
+    done(text.into(), factor * only_number(amount)?, "")
+}
+
+/// `255 to hex`, `0b1010 a dec` y `10 to base 7`.
+fn base(text: &str) -> Option<Item> {
+    let (from, to) = units::TO.iter().find_map(|to| text.split_once(to))?;
+    let radix = match to {
+        "hex" | "hexadecimal" => 16,
+        "bin" | "binary" | "binario" => 2,
+        "oct" | "octal" => 8,
+        "dec" | "decimal" => 10,
+        _ => to.strip_prefix("base ")?.parse().ok().filter(|n| (2..=36).contains(n))?,
+    };
+    let (digits, read) = [("0x", 16), ("0b", 2), ("0o", 8)].iter().find_map(|&(p, r)| Some((from.strip_prefix(p)?, r))).unwrap_or((from, 10));
+    let mut value = u64::from_str_radix(digits, read).ok()?;
+    let mut written = Vec::new();
+    loop {
+        written.push(char::from_digit((value % radix) as u32, radix as u32)?.to_ascii_uppercase());
+        value /= radix;
+        if value == 0 {
+            break;
+        }
+    }
+    let prefix = match radix { 16 => "0x", 2 => "0b", 8 => "0o", _ => "" };
+    let shown = format!("{prefix}{}", written.into_iter().rev().collect::<String>());
+    Some(card(from.into(), shown.clone(), shown))
+}
+
 /// `None` si no es una operación completa: un número suelto tampoco cuenta.
 fn evaluate(text: &str) -> Option<f64> {
-    let chars: Vec<char> = text.chars().filter(|c| !c.is_whitespace()).collect();
+    // En una función, los argumentos se separan con «, » o «;»: la coma sola es la decimal.
+    let chars: Vec<char> = text.to_lowercase().replace(", ", ";").chars().filter(|c| !c.is_whitespace()).collect();
     let has_operator = chars.iter().skip(1).any(|c| "+-*/^%".contains(*c));
-    if !has_operator || chars.len() > MAX_CHARS {
+    let has_function = chars.contains(&'(') && chars.iter().any(|c| c.is_ascii_alphabetic());
+    if !(has_operator || has_function) || chars.len() > MAX_CHARS {
         return None;
     }
     let mut parser = Parser { chars: &chars, at: 0 };
@@ -152,12 +240,48 @@ impl Parser<'_> {
             let value = self.sum()?;
             return self.eat(')').then_some(value);
         }
+        if self.chars.get(self.at).is_some_and(char::is_ascii_alphabetic) {
+            return self.named();
+        }
         let start = self.at;
         while self.chars.get(self.at).is_some_and(|c| c.is_ascii_digit() || ".,".contains(*c)) {
             self.at += 1;
         }
         let number: String = self.chars[start..self.at].iter().collect();
         number.replace(',', ".").parse().ok()
+    }
+
+    /// `pi` o una función con sus argumentos.
+    fn named(&mut self) -> Option<f64> {
+        let start = self.at;
+        while self.chars.get(self.at).is_some_and(char::is_ascii_alphabetic) {
+            self.at += 1;
+        }
+        let name: String = self.chars[start..self.at].iter().collect();
+        if name == "pi" {
+            return Some(std::f64::consts::PI);
+        }
+        if !self.eat('(') {
+            return None;
+        }
+        let mut args = vec![self.sum()?];
+        while self.eat(';') {
+            args.push(self.sum()?);
+        }
+        if !self.eat(')') {
+            return None;
+        }
+        let one = (args.len() == 1).then(|| args[0]);
+        match name.as_str() {
+            "sqrt" | "raiz" => one.map(f64::sqrt),
+            "abs" => one.map(f64::abs),
+            "round" => one.map(f64::round),
+            "floor" => one.map(f64::floor),
+            "ceil" => one.map(f64::ceil),
+            "min" => args.into_iter().reduce(f64::min),
+            "max" => args.into_iter().reduce(f64::max),
+            _ => None,
+        }
     }
 }
 
@@ -207,6 +331,31 @@ mod tests {
         assert_eq!(convert("20px", 10.0).unwrap().title, "2rem");
         for text in ["px", "rem", "system", "12", "12pxx", "a12px", "infpx"] {
             assert_eq!(converted(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn funciones_porcentajes_y_bases() {
+        for (text, expected) in [("sqrt(625)", "25"), ("max(3, 5, 1)+1", "6"), ("min(3,5)*2", "7"), ("round(2,6)", "3"), ("2*pi", "6,2831853072")] {
+            assert_eq!(result(text).as_deref(), Some(expected), "{text}");
+        }
+        for text in ["sqrt(-1)", "sqrt(1, 2)", "nada(3)", "pi", "sqrt"] {
+            assert_eq!(result(text), None, "{text}");
+        }
+        let shown = |q: &str| Calculator { rem_px: 16.0 }.search(q).pop().map(|i| i.title);
+        for (text, expected) in [
+            ("20% off 80", "64"),
+            ("32% de 5", "1,6"),
+            ("750 as % of 3000", "25%"),
+            ("255 to hex", "0xFF"),
+            ("0b1010 a dec", "10"),
+            ("10 to base 7", "13"),
+            ("0 en bin", "0b0"),
+        ] {
+            assert_eq!(shown(text).as_deref(), Some(expected), "{text}");
+        }
+        for text in ["20% off", "a% of 3", "1,5 to hex", "10 to base 99", "go to dec"] {
+            assert_eq!(shown(text), None, "{text}");
         }
     }
 
