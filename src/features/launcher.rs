@@ -1,6 +1,6 @@
 use super::{
     actions::{self, action, MenuAction}, marks::Marks, usage::Usage,
-    apps::Apps, layouts::Layouts, calculator::Calculator, clipboard::Clipboard, emoji::Emojis, files::Files, i18n::{every, tr}, magnifier, matching::Query, pages, settings::Settings, system::Action, todo::Todo, Feature, Hint, Item, Outcome,
+    apps::Apps, layouts::Layouts, calculator::Calculator, clipboard::Clipboard, emoji::Emojis, files::Files, i18n::{every, tr}, magnifier, matching::Query, pages, picker, settings::Settings, system::Action, todo::Todo, Feature, Hint, Item, Outcome,
 };
 use super::tiler;
 use super::extensions::{shop::Shop, CommandRow, Extensions, PREFIX as EXTENSION};
@@ -40,6 +40,11 @@ const PLACE_GLYPH: char = '\u{E7F4}';
 /// Delante del id de una página de Ajustes de Windows.
 const PAGE: &str = ">ajustes:";
 const PAGE_GLYPH: char = '\u{E713}';
+const PICKER: &str = "Pick Color from Screen";
+const PICKER_ID: &str = ">color";
+const COLORS: &str = "Color Picker";
+const COLORS_ID: &str = ">colores";
+const COLORS_GLYPH: char = '\u{E790}';
 /// Cuántos comandos de ventanas caben en una búsqueda sin tapar lo demás.
 const MAX_PLACES: usize = 6;
 
@@ -100,7 +105,7 @@ impl Feature for Launcher {
         let enabled = self.settings.get();
         let mut head = if enabled.calculator { Calculator { rem_px: enabled.rem_px }.search(query) } else { Vec::new() };
         head.iter_mut().for_each(|i| i.id.insert(0, CALC));
-        let commands = [(HISTORY, COMMAND, '\u{E77F}'), (EMOJIS, EMOJIS_ID, '\u{E76E}'), (TODO, TODO_ID, '\u{E9D5}'), (WINDOWS, WINDOWS_ID, '\u{E7F4}'), (SAVE_LAYOUT, SAVE_LAYOUT_ID, PLACE_GLYPH), (MAGNIFIER, MAGNIFIER_ID, MAGNIFIER_GLYPH)];
+        let commands = [(HISTORY, COMMAND, '\u{E77F}'), (EMOJIS, EMOJIS_ID, '\u{E76E}'), (TODO, TODO_ID, '\u{E9D5}'), (WINDOWS, WINDOWS_ID, '\u{E7F4}'), (SAVE_LAYOUT, SAVE_LAYOUT_ID, PLACE_GLYPH), (MAGNIFIER, MAGNIFIER_ID, MAGNIFIER_GLYPH), (PICKER, PICKER_ID, picker::GLYPH), (COLORS, COLORS_ID, COLORS_GLYPH)];
         for (name, id, glyph) in commands {
             if matches_command(query, name) {
                 head.push(command(id.into(), tr(name), glyph));
@@ -261,7 +266,7 @@ impl Feature for Launcher {
                 id if id.starts_with(SAVED) => 8,
                 id if id.starts_with(PLACE) => 8,
                 id if id.starts_with(EXTENSION) => 11,
-                MAGNIFIER_ID => 9,
+                MAGNIFIER_ID | PICKER_ID | COLORS_ID => 9,
                 _ => 6,
             }),
             _ => Outcome::Stay,
@@ -305,6 +310,10 @@ impl Feature for Launcher {
         } else if id == MAGNIFIER_ID {
             magnifier::toggle(self.settings.get().magnifier_zoom);
             Outcome::Close
+        } else if id == PICKER_ID {
+            Outcome::PickColor
+        } else if id == COLORS_ID {
+            Outcome::ColorPanel
         } else if id == TODO_ID {
             Outcome::Switch(self.todo.clone())
         } else if id == EMOJIS_ID {
@@ -374,6 +383,8 @@ fn known_command(id: &str) -> Option<(&'static str, char)> {
         UPDATES_ID => Some((UPDATES, UPDATES_GLYPH)),
         SHOP_ID => Some((SHOP, SHOP_GLYPH)),
         MAGNIFIER_ID => Some((MAGNIFIER, MAGNIFIER_GLYPH)),
+        PICKER_ID => Some((PICKER, picker::GLYPH)),
+        COLORS_ID => Some((COLORS, COLORS_GLYPH)),
         _ if id.starts_with(PLACE) => window_command(id).map(|c| (c.name, PLACE_GLYPH)),
         _ if id.starts_with(PAGE) => windows_page(id).map(|p| (p.name, PAGE_GLYPH)),
         _ => {

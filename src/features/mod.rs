@@ -2,6 +2,7 @@ pub mod actions;
 pub mod apps;
 pub mod calculator;
 pub mod clipboard;
+pub mod color;
 pub mod connector;
 mod dates;
 pub mod emoji;
@@ -14,6 +15,7 @@ pub mod magnifier;
 pub mod layouts;
 pub mod marks;
 mod pages;
+pub mod picker;
 mod matching;
 pub mod settings;
 pub mod system;
@@ -131,6 +133,10 @@ pub enum Outcome {
     Configure(i32),
     /// Abrir el panel de ventanas.
     Tile,
+    /// Cerrar y elegir un color de la pantalla.
+    PickColor,
+    /// Abrir el panel Selector de color.
+    ColorPanel,
     /// Preguntar ahora si hay versión nueva, sin cerrar.
     CheckUpdates,
     /// Cerrar y aplicar este comando de ventanas a la anterior.

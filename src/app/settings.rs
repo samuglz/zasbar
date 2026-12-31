@@ -172,6 +172,8 @@ fn load(ui: &Ui, services: &Services) {
     state.set_lock_shortcut(readable(&values.lock_shortcut));
     state.set_sleep_shortcut(readable(&values.sleep_shortcut));
     state.set_bin_shortcut(readable(&values.bin_shortcut));
+    state.set_picker_shortcut(readable(&values.picker_shortcut));
+    state.set_colors_shortcut(readable(&values.colors_shortcut));
     state.set_emoji_columns(values.emoji_columns.into());
     state.set_emoji_tone(values.emoji_tone.into());
     state.set_magnifier_shortcut(readable(&values.magnifier_shortcut));
@@ -381,7 +383,7 @@ pub fn approve_extension(ui: &Ui, services: &Services) {
 }
 
 /// Los atajos fijos, en el orden de los números con que se graban (desde 1).
-const FIXED: [Target; 14] = [
+const FIXED: [Target; 16] = [
     Target::Open,
     Target::Clipboard,
     Target::Emoji,
@@ -396,6 +398,8 @@ const FIXED: [Target; 14] = [
     Target::System(Action::Lock),
     Target::System(Action::Sleep),
     Target::System(Action::EmptyBin),
+    Target::Picker,
+    Target::Colors,
 ];
 
 /// El atajo que se graba con ese número: los fijos; desde FIRST_COMMAND, cada comando de
@@ -424,6 +428,8 @@ fn slot(values: &mut Values, target: Target) -> &mut String {
         Target::Emoji => &mut values.emoji_shortcut,
         Target::Todo => &mut values.todo_shortcut,
         Target::Magnifier => &mut values.magnifier_shortcut,
+        Target::Picker => &mut values.picker_shortcut,
+        Target::Colors => &mut values.colors_shortcut,
         Target::Tiler => &mut values.tiler_shortcut,
         Target::System(Action::Microphone) => &mut values.microphone_shortcut,
         Target::System(Action::Speakers) => &mut values.speakers_shortcut,

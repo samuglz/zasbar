@@ -1274,3 +1274,24 @@ msgstr "Páginas de Ajustes de Windows"
 
 msgid "Open them from the search box"
 msgstr "Ábrelas desde el buscador"
+
+msgid "Pick Color from Screen"
+msgstr "Elegir color de la pantalla"
+
+msgid "Copied {}"
+msgstr "Copiado {}"
+
+msgid "Could not copy the color"
+msgstr "No se ha podido copiar el color"
+
+msgid "Click copies the color under the cursor; Esc cancels"
+msgstr "El clic copia el color bajo el cursor; Esc cancela"
+
+msgid "Color Picker"
+msgstr "Selector de color"
+
+msgid "Hue"
+msgstr "Tono"
+
+msgid "Opacity"
+msgstr "Opacidad"

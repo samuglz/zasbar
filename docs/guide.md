@@ -127,6 +127,26 @@ screen.
 
 ![The Magnifier settings](images/magnifier.png)
 
+### Pick a color
+
+Run **Pick Color from Screen** to get the same lens with the pixel under the cursor framed. A click copies its
+code, such as `#3A7BD5`, without reaching the window below; `Esc` or the right button cancel. You can
+give it a shortcut in **Settings → Magnifier**. With HDR or Night light on, the code may differ
+slightly from the one the program uses. It cannot hold back clicks on windows run as administrator.
+
+### Color Picker
+
+Run **Color Picker** to open a panel: drag over the square for saturation and brightness, and along
+the bars for hue and opacity. Each format has a button to copy it: HEX, RGBA, HSL and CMYK (CMYK has
+no opacity). You can give it a shortcut in **Settings → Magnifier**.
+
+| Keys | What they do |
+|---|---|
+| Arrows | Move over the square; with `Shift`, bigger steps |
+| `Ctrl` + left and right | Hue |
+| `Ctrl` + up and down | Opacity |
+| `1` to `4` | Copy that format |
+
 ## System actions
 
 | Action | What it does |

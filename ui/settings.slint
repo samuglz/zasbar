@@ -139,6 +139,8 @@ export global SettingsState {
     in property <Shortcut> lock-shortcut;
     in property <Shortcut> sleep-shortcut;
     in property <Shortcut> bin-shortcut;
+    in property <Shortcut> picker-shortcut;
+    in property <Shortcut> colors-shortcut;
     in property <int> emoji-columns;
     in property <int> emoji-tone;
     in property <Shortcut> magnifier-shortcut;
@@ -584,6 +586,18 @@ export component SettingsPage inherits Rectangle {
                             note: @tr("Direct shortcut. Backspace while recording removes it");
                             shortcut: SettingsState.magnifier-shortcut;
                             target: 11;
+                        }
+                        ShortcutRow {
+                            title: @tr("Pick Color from Screen");
+                            note: @tr("Click copies the color under the cursor; Esc cancels");
+                            shortcut: SettingsState.picker-shortcut;
+                            target: 15;
+                        }
+                        ShortcutRow {
+                            title: @tr("Color Picker");
+                            note: @tr("Direct shortcut. Backspace while recording removes it");
+                            shortcut: SettingsState.colors-shortcut;
+                            target: 16;
                         }
                         SettingRow {
                             title: @tr("Zoom");
