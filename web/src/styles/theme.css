@@ -1,0 +1,13 @@
+/* The app's colors, from ui/theme.slint. */
+:root {
+  --sl-color-accent-low: #23264a;
+  --sl-color-accent: #5666e4;
+  --sl-color-accent-high: #c3c9f7;
+  --sl-color-black: #1b1c20;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #dfe2f8;
+  --sl-color-accent: #4a59d6;
+  --sl-color-accent-high: #262f7a;
+  --sl-color-black: #fbfbfc;
+}

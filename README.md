@@ -1,5 +1,7 @@
 # Zasbar
 
+**Website:** <https://samuglz.github.io/zasbar/>
+
 A lightweight launcher for Windows, written in Rust. Opens apps and files from a keyboard
 shortcut without wasting memory or depending on external programs.
 
@@ -89,7 +91,7 @@ pwsh tools/gen_licenses.ps1
 ## Releases
 
 Every change merged into `main` builds a new installer on GitHub and publishes it as a release
-once the owner approves it. Changes to documentation only, or pull requests labelled
+once the owner approves it. Changes to documentation or the website only, or pull requests labelled
 `no-release`, publish nothing. The label `release:minor` or `release:major` raises that part of
 the version; otherwise the last number goes up. A manual run of the *Release* workflow builds the
 installer without publishing while the repository is private.

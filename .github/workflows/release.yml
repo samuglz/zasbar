@@ -41,7 +41,7 @@ jobs:
           $release = $true
           if ($last) {
             # Since the last release, not since the last push: nothing gets lost in between.
-            $code = git diff --name-only $last HEAD | Where-Object { $_ -notmatch '\.md$|^docs/' }
+            $code = git diff --name-only $last HEAD | Where-Object { $_ -notmatch '\.md$|^docs/|^web/|^\.github/' }
             if (-not $code) { $release = $false }
             $commits = git rev-list "$last..HEAD"
           } else {

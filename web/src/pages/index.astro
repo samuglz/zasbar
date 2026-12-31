@@ -1,0 +1,100 @@
+---
+import '../styles/home.css';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const repo = 'https://github.com/samuglz/zasbar';
+const description = 'A lightweight launcher for Windows, written in Rust. Opens apps and files from a keyboard shortcut without wasting memory or depending on external programs.';
+// Measured, never estimated: private working set of released builds.
+const memory = { figure: '10 MB', how: 'of private memory or less in everyday use, measured on Windows 11. Extensions run in their own processes and are not counted.' };
+const features = [
+  ['Apps and files', 'Search and open them, with favorites and an actions menu (Ctrl+K). No results? Search the web.'],
+  ['Window management', 'Halves, thirds, other screens, undo and your own multi-app layouts.'],
+  ['Clipboard history', 'Find and paste what you copied before.'],
+  ['Calculator', 'Sums and px, rem and em conversion as you type.'],
+  ['Emojis, to-dos and system', 'Emoji panel, to-do list, mute, shut down, restart and hibernate.'],
+  ['Yours', 'Expanded or compact, light or dark, several screens, English and Spanish.'],
+];
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Zasbar · A lightweight launcher for Windows</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href={`${base}/icon.png`} />
+  </head>
+  <body class="mx-auto max-w-3xl bg-bg px-5 pt-24 pb-12 font-sans leading-relaxed text-text">
+    <div class="glow" aria-hidden="true"></div>
+
+    <header class="fixed inset-x-0 top-0 z-20 border-b border-dim/20 bg-bg/80 backdrop-blur">
+      <nav class="mx-auto flex max-w-3xl items-center justify-end gap-5 px-5 py-4 font-semibold">
+        <a class="hover:text-brand" href={`${base}/docs/extensions/`}>Docs</a>
+        <a class="hover:text-brand" href={repo} aria-label="GitHub"><svg class="size-6" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+          </svg></a>
+      </nav>
+    </header>
+
+    <div>
+    <div class="text-center">
+      <img class="mx-auto" src={`${base}/icon.png`} alt="" width="72" height="72" />
+      <h1 class="mt-2 text-4xl font-bold">Zasbar</h1>
+      <p class="mt-4 text-dim">{description}</p>
+    </div>
+
+      <p class="my-10 text-center">
+        <strong class="block text-[clamp(3.5rem,16vw,6rem)] leading-tight font-bold text-brand">{memory.figure}</strong>
+        <span class="text-dim">{memory.how}</span>
+      </p>
+    </div>
+
+    <main class="pt-8">
+      <p class="flex flex-wrap items-center justify-center gap-5">
+        <a class="rounded-lg bg-brand px-6 py-3 font-semibold text-white" href={`${repo}/releases/latest`}>Download for Windows</a>
+      </p>
+      <p class="mt-6 border-l-4 border-brand pl-3 text-sm text-dim">
+        Zasbar is not code-signed, so Windows may show <strong>“Windows protected your PC”</strong>. To
+        continue, click <strong>More info</strong> and then <strong>Run anyway</strong>. Do this only if you
+        downloaded the file from <a class="underline underline-offset-4" href={repo}>the official repository</a>.
+      </p>
+
+      <video
+        class="my-16 aspect-video w-full rounded-xl border border-dim/30 shadow-lg"
+        src={`${base}/zasbar.mp4`}
+        poster={`${base}/zasbar.jpg`}
+        controls
+        playsinline
+        preload="none"
+        aria-label="Zasbar in 32 seconds: built-in features and extensions"
+      ></video>
+
+      <ul class="my-10 grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-3">
+        {
+          features.map(([name, text]) => (
+            <li class="rounded-xl bg-card p-4">
+              <h2 class="font-semibold">{name}</h2>
+              <p class="text-dim">{text}</p>
+            </li>
+          ))
+        }
+      </ul>
+
+      <section>
+        <h2 class="font-semibold">Extensions</h2>
+        <p class="text-dim">
+          Add commands written in JavaScript. They run in a separate process, only reach the web domains you
+          approve and can sign in with OAuth. Install reviewed ones from the built-in Extension Store, or
+          <a class="underline underline-offset-4" href={`${base}/docs/extensions/`}>write your own</a>.
+        </p>
+      </section>
+    </main>
+
+    <footer class="mt-12 flex items-center justify-center gap-8">
+      <a class="underline underline-offset-4" href={`${repo}/blob/main/LICENSE`}>MIT license</a>
+      <a href="https://slint.dev">
+        <img class="h-10" src="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png" alt="Made with Slint" />
+      </a>
+    </footer>
+  </body>
+</html>
