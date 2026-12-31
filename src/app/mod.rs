@@ -822,6 +822,7 @@ pub fn run(updated: bool) -> Result<(), Box<dyn std::error::Error>> {
     });
 
     let warning = connect_shortcuts(&ui, &services, launcher.clone(), emojis)?;
+    connect_requests(&ui, launcher.clone(), config.clone());
     let config_pending = config.pending();
 
     connect_dialogs(&ui);
@@ -1018,6 +1019,20 @@ fn tray_icon(ui: &Ui, launcher: Arc<dyn Feature>) -> Result<Tray, slint::Platfor
     });
     tray.show()?;
     Ok(tray)
+}
+
+/// Lo que pide el conector de Claude Code, que es otro proceso.
+fn connect_requests(ui: &Ui, launcher: Arc<dyn Feature>, config: Arc<Settings>) {
+    let weak = ui.as_weak();
+    instance::listen(&instance::event(instance::OPEN), move || {
+        let launcher = launcher.clone();
+        let _ = weak.upgrade_in_event_loop(move |ui| show(&ui, launcher));
+    });
+    let weak = ui.as_weak();
+    instance::listen(&instance::event(instance::MAGNIFIER), move || {
+        let config = config.clone();
+        let _ = weak.upgrade_in_event_loop(move |_| magnifier::toggle(config.get().magnifier_zoom));
+    });
 }
 
 /// Los atajos globales y los de la tecla Windows. Devuelve el aviso de los que no se pudieron

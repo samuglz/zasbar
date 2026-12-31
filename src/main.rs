@@ -17,6 +17,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("{report:#}");
         std::process::exit(if ok { 0 } else { 1 });
     }
+    if first.as_ref().is_some_and(|a| a == "--mcp") {
+        // El conector de Claude Code: tampoco es la instancia única.
+        features::connector::run();
+        return Ok(());
+    }
     if first.as_ref().is_some_and(|a| a == "--extension") {
         // El proceso de una extensión: ni interfaz ni instancia única.
         if let Some(dir) = args.next() {

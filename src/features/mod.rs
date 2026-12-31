@@ -2,6 +2,7 @@ pub mod actions;
 pub mod apps;
 pub mod calculator;
 pub mod clipboard;
+pub mod connector;
 mod dates;
 pub mod emoji;
 pub mod extensions;

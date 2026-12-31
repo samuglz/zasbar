@@ -24,6 +24,7 @@ shortcut without wasting memory or depending on external programs.
 - Emojis and symbols
 - Magnifier: a round lens that follows the cursor, visible when you share your screen
 - To-do list
+- Connector for [Claude Code](https://samuglz.github.io/zasbar/docs/guide/claude-code/): arrange windows, open apps and files, manage tasks
 - Mute the microphone and the speakers
 - Lock, sleep and empty the recycle bin
 - Shut down, restart and hibernate, with confirmation

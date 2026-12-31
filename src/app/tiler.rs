@@ -21,8 +21,7 @@ fn settings() -> Values {
 /// Los márgenes elegidos, en píxeles de ese monitor.
 fn gaps(area: &Area) -> tiler::Gaps {
     let values = settings();
-    let pixels = |points: u8| (u32::from(points) * area.dpi / 96) as i32;
-    tiler::Gaps { screen: pixels(values.screen_gap), window: pixels(values.window_gap) }
+    tiler::Gaps::scaled(values.screen_gap, values.window_gap, area.dpi)
 }
 
 /// Cambia la ventana del lanzador por el panel, centrado en el monitor de la que se va a mover.
@@ -310,7 +309,7 @@ fn act(target: isize, key: &str) -> Result<(), &'static str> {
 fn apply(target: isize, saved: &Saved) -> Result<(), &'static str> {
     if !saved.is_layout() {
         let Some(spot) = saved.spots.first() else { return Ok(()) };
-        return change(target, |_, area| put(target, spot, area));
+        return change(target, |_, area| layouts::put(target, spot, area));
     }
     let mut missing = saved.spots.clone();
     let mut used = Vec::new();
@@ -366,16 +365,11 @@ fn place_open(pending: &mut Vec<Spot>, used: &mut Vec<isize>) {
         used.push(window);
         let Some(area) = screens.get(spot.screen.min(screens.len().saturating_sub(1))) else { continue };
         // Las de administrador no se dejan mover: se pasa a la siguiente.
-        let _ = change(window, |_, _| put(window, &spot, area));
+        let _ = change(window, |_, _| layouts::put(window, &spot, area));
         arrange::raise(window);
     }
 }
 
-fn put(window: isize, spot: &Spot, area: &Area) -> bool {
-    let [x, y, w, h] = spot.part.map(f64::from);
-    // Primero al sitio, también si va maximizada: así se maximiza en su monitor.
-    arrange::place(window, tiler::rect([x, y, w, h], area, tiler::Gaps::default())) && (!spot.maximized || arrange::maximize(window))
-}
 /// Hace un cambio en la ventana y, si sale, apunta cómo estaba.
 fn change(target: isize, apply: impl FnOnce(&Snapshot, &Area) -> bool) -> Result<(), &'static str> {
     let before = arrange::snapshot(target).ok_or_else(|| tr("There is no window to move"))?;

@@ -1,7 +1,8 @@
 //! Posiciones y disposiciones guardadas, en `disposiciones.txt`: una línea por ventana, con los
 //! campos separados por tabuladores.
 
-use super::{data_file, read_data, write_data};
+use super::{data_file, read_data, tiler, write_data};
+use crate::platform::{arrange, screen::Area};
 use std::{path::{Path, PathBuf}, sync::Mutex};
 
 /// Dónde va una ventana.
@@ -115,6 +116,13 @@ pub fn label(app: &str) -> String {
 /// Un nombre que quepa en el archivo y en el de ajustes.
 pub fn clean(name: &str) -> String {
     name.replace(['\t', '\n', '\r', '='], " ").trim().into()
+}
+
+/// Pone una ventana donde dice un hueco.
+pub fn put(window: isize, spot: &Spot, area: &Area) -> bool {
+    let part = spot.part.map(f64::from);
+    // Primero al sitio, también si va maximizada: así se maximiza en su monitor.
+    arrange::place(window, tiler::rect(part, area, tiler::Gaps::default())) && (!spot.maximized || arrange::maximize(window))
 }
 
 /// Junta lo que falta de una disposición nueva con lo que aún se espera: de las apps que están
