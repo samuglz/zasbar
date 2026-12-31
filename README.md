@@ -13,10 +13,12 @@ shortcut without wasting memory or depending on external programs.
 ## Features
 
 - Search and open apps and files, with favorites
+- Commands are found in English and Spanish, whatever the language of the interface
 - No results? Search the text on Google or DuckDuckGo
 - Actions menu (`Ctrl+K` or right click): run as administrator, show in Explorer, copy path, hide…
 - Window management (`Alt+Shift+W`): halves, thirds, another screen and undo, with keyboard or
-  mouse; margins, direct shortcuts and search commands; your own positions and multi-app layouts
+  mouse; switch window from the panel (`Ctrl+Tab`); margins, direct shortcuts and search commands;
+  your own positions and multi-app layouts
 - Calculator with functions, percentages and number bases; converts units, px/rem/em, dates and time zones, all offline
 - Clipboard history
 - Emojis and symbols
