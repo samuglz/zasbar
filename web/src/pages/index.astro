@@ -1,0 +1,89 @@
+---
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const repo = 'https://github.com/samuglz/zasbar';
+const description = 'A lightweight launcher for Windows, written in Rust. Opens apps and files from a keyboard shortcut without wasting memory or depending on external programs.';
+// Measured, never estimated: private working set of a released build.
+const memory = { figure: '10 MB', how: 'of private memory or less while it waits in the tray, measured on Windows 11.' };
+const features = [
+  ['Apps and files', 'Search and open them, with favorites and an actions menu (Ctrl+K). No results? Search the web.'],
+  ['Window management', 'Halves, thirds, other screens, undo and your own multi-app layouts.'],
+  ['Clipboard history', 'Find and paste what you copied before.'],
+  ['Calculator', 'Sums and px, rem and em conversion as you type.'],
+  ['Emojis, to-dos and system', 'Emoji panel, to-do list, mute, shut down, restart and hibernate.'],
+  ['Yours', 'Expanded or compact, light or dark, several screens, English and Spanish.'],
+];
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Zasbar · A lightweight launcher for Windows</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href={`${base}/icon.png`} />
+  </head>
+  <body>
+    <header>
+      <img src={`${base}/icon.png`} alt="" width="72" height="72" />
+      <h1>Zasbar</h1>
+      <p>{description}</p>
+    </header>
+
+    <main>
+      <p class="memory"><strong>{memory.figure}</strong><span>{memory.how}</span></p>
+
+      <p class="actions">
+        <a class="button" href={`${repo}/releases/latest`}>Download for Windows</a>
+        <a href={`${base}/docs/extensions/`}>Write an extension</a>
+        <a href={repo}>GitHub</a>
+      </p>
+      <p class="note">
+        Zasbar is not code-signed, so Windows may show <strong>“Windows protected your PC”</strong>. To
+        continue, click <strong>More info</strong> and then <strong>Run anyway</strong>. Do this only if you
+        downloaded the file from <a href={repo}>the official repository</a>.
+      </p>
+
+      <ul>
+        {features.map(([name, text]) => <li><h2>{name}</h2><p>{text}</p></li>)}
+      </ul>
+
+      <section>
+        <h2>Extensions</h2>
+        <p>
+          Add commands written in JavaScript. They run in a separate process, only reach the web domains you
+          approve and can sign in with OAuth. Install reviewed ones from the built-in Extension Store, or
+          <a href={`${base}/docs/extensions/`}>write your own</a>.
+        </p>
+      </section>
+    </main>
+
+    <footer>
+      <a href={`${repo}/blob/main/LICENSE`}>MIT license</a>
+      <a href="https://slint.dev">
+        <img src="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png" alt="Made with Slint" height="40" />
+      </a>
+    </footer>
+  </body>
+</html>
+
+<style>
+  :root { color-scheme: light dark; --bg: #fbfbfc; --card: #f0f0f3; --text: #1b1c20; --dim: #5c5e66; --accent: #4a59d6; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1b1c20; --card: #25262b; --text: #ececef; --dim: #a5a7b0; --accent: #5666e4; }
+  }
+  body { margin: 0 auto; max-width: 52rem; padding: 3rem 1.25rem; background: var(--bg); color: var(--text); font: 1rem/1.6 'Inter', 'Segoe UI', system-ui, sans-serif; }
+  header, .memory, .actions, footer { text-align: center; }
+  h1 { font-size: 2.5rem; margin: 0.5rem 0 0; }
+  h2 { font-size: 1.05rem; margin: 0 0 0.25rem; }
+  a { color: inherit; text-underline-offset: 3px; }
+  header p, .memory span, .note, li p { color: var(--dim); }
+  .memory { margin: 2.5rem 0; }
+  .memory strong { display: block; font-size: clamp(3.5rem, 16vw, 6rem); line-height: 1.1; color: var(--accent); }
+  .actions { display: flex; flex-wrap: wrap; gap: 1.25rem; justify-content: center; align-items: center; }
+  .button { background: var(--accent); color: white; padding: 0.7rem 1.4rem; border-radius: 8px; text-decoration: none; font-weight: 600; }
+  .note { font-size: 0.875rem; border-left: 3px solid var(--accent); padding-left: 0.75rem; }
+  ul { list-style: none; padding: 0; margin: 2.5rem 0; display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
+  li { background: var(--card); border-radius: 10px; padding: 1rem; }
+  li p { margin: 0; }
+  footer { margin-top: 3rem; display: flex; justify-content: center; gap: 2rem; align-items: center; }
+</style>
