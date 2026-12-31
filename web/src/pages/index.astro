@@ -64,6 +64,16 @@ const features = [
         downloaded the file from <a class="underline underline-offset-4" href={repo}>the official repository</a>.
       </p>
 
+      <video
+        class="mt-16 aspect-video w-full rounded-xl border border-dim/30 shadow-lg"
+        src={`${base}/zasbar.mp4`}
+        poster={`${base}/zasbar.jpg`}
+        controls
+        playsinline
+        preload="none"
+        aria-label="Zasbar in 32 seconds: built-in features and extensions"
+      ></video>
+
       <div class="my-16 space-y-8">
         {shots.map(([name, alt]) => <img class="shot h-auto w-full rounded-xl border border-dim/30 shadow-lg" src={`${base}/screenshots/${name}.png`} alt={alt} width="748" height="426" loading="lazy" />)}
       </div>
