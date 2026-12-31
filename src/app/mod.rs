@@ -4,7 +4,7 @@ use crate::features::actions::{MenuAction, OPEN};
 use crate::features::marks::Marks;
 use crate::features::system::Action;
 use crate::{
-    features::{self, extensions::{catalog, markdown::Block as Markdown, shop::Shop, Extensions}, Content, Link, i18n::tr, update, apps::Apps, clipboard::Clipboard, emoji::Emojis, files::Files, grid, launcher::Launcher, layouts::{Layouts, Spot}, settings::Settings, todo::Todo, usage::Usage, Feature, Item, Notice, Outcome, PICTURE},
+    features::{self, extensions::{catalog, markdown::Block as Markdown, shop::Shop, Extensions}, Content, Link, i18n::tr, update, apps::Apps, clipboard::Clipboard, emoji::Emojis, files::Files, grid, launcher::Launcher, magnifier, layouts::{Layouts, Spot}, settings::Settings, todo::Todo, usage::Usage, Feature, Item, Notice, Outcome, PICTURE},
     platform::{arrange::Snapshot, autostart, hook, icons, instance, keyboard, screen::{self, Screen}, shell, toast, window},
 };
 use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
@@ -1023,11 +1023,13 @@ fn connect_shortcuts(ui: &Ui, services: &settings::Services, launcher: Arc<dyn F
     *view().hotkeys.borrow_mut() = Some(hotkeys);
     let warning = settings::apply_hotkeys(config);
     let (main, clipboard, todo) = (launcher, services.clipboard.clone(), services.todo.clone());
+    let lens_settings = config.clone();
     let act = move |ui: &Ui, target| match target {
         Target::Open => show(ui, main.clone()),
         Target::Clipboard => show(ui, clipboard.clone()),
         Target::Emoji => show(ui, emojis.clone()),
         Target::Todo => show(ui, todo.clone()),
+        Target::Magnifier => magnifier::toggle(lens_settings.get().magnifier_zoom),
         Target::Window(command) => {
             // Con el lanzador delante, la ventana es la que había antes de abrirlo.
             let window = if window::we_have_focus() { view().previous.get() } else { window::foreground() };

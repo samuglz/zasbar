@@ -1127,3 +1127,12 @@ msgstr "Ventanas minimizadas en el selector"
 
 msgid "Choosing one restores it"
 msgstr "Al elegir una se restaura"
+
+msgid "Magnifier"
+msgstr "Lupa"
+
+msgid "Zoom"
+msgstr "Aumento"
+
+msgid "Ctrl + wheel changes it while open; Esc closes it"
+msgstr "Ctrl + rueda lo cambia mientras está abierta; Esc la cierra"

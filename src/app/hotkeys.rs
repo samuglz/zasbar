@@ -10,6 +10,7 @@ pub enum Target {
     Clipboard,
     Emoji,
     Todo,
+    Magnifier,
     Tiler,
     /// Un comando de ventanas, por su id.
     Window(&'static str),

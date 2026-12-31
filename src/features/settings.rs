@@ -1,5 +1,6 @@
 //! Ajustes del usuario, en `config.txt` (una línea `clave=valor` por ajuste).
 
+use super::magnifier::ZOOMS;
 use super::{data_file, read_data, write_data};
 use std::{
     collections::BTreeMap,
@@ -42,6 +43,9 @@ pub struct Values {
     /// Atajo directo de cada comando de ventanas, por su id.
     pub window_shortcuts: BTreeMap<String, String>,
     pub emoji_columns: u8,
+    /// Abre y cierra la lupa; puede estar vacío.
+    pub magnifier_shortcut: String,
+    pub magnifier_zoom: u8,
     /// 0 amarillo, 1 a 5 de más claro a más oscuro.
     pub emoji_tone: u8,
     /// Abrir solo con la barra de búsqueda hasta que se escriba.
@@ -82,6 +86,8 @@ impl Default for Values {
             restart_shortcut: String::new(),
             hibernate_shortcut: String::new(),
             emoji_columns: 8,
+            magnifier_shortcut: String::new(),
+            magnifier_zoom: 2,
             emoji_tone: 0,
             compact: false,
             screen: "primary".into(),
@@ -161,6 +167,8 @@ fn parse(text: &str) -> Values {
             "atajo_micro" => values.microphone_shortcut = value.into(),
             "atajo_altavoces" => values.speakers_shortcut = value.into(),
             "atajo_tareas" => values.todo_shortcut = value.into(),
+            "atajo_lupa" => values.magnifier_shortcut = value.into(),
+            "aumentos_lupa" => values.magnifier_zoom = value.parse().ok().filter(|n| ZOOMS.contains(n)).unwrap_or(2),
             "atajo_ventanas" => values.tiler_shortcut = value.into(),
             "margen_pantalla" => values.screen_gap = value.parse().unwrap_or(0).min(32),
             "margen_ventanas" => values.window_gap = value.parse().unwrap_or(0).min(32),
@@ -198,7 +206,7 @@ pub fn pixels(text: &str) -> Option<f64> {
 fn serialize(values: &Values) -> String {
     let yes = |on| if on { "si" } else { "no" };
     format!(
-        "atajo_abrir={}\natajo_portapapeles={}\ncalculadora={}\narchivos={}\nguardar_portapapeles={}\nocultos={}\natajo_emojis={}\ncolumnas_emojis={}\ntono_emojis={}\nidioma={}\npx_por_rem={}\natajo_micro={}\natajo_altavoces={}\natajo_tareas={}\ntema={}\nmonitor={}\natajo_apagar={}\natajo_reiniciar={}\natajo_hibernar={}\ncompacto={}\natajo_ventanas={}\ncasillas_ventanas={}\nmargen_pantalla={}\nmargen_ventanas={}\nbuscar_actualizaciones={}\nventanas_minimizadas={}\n{}",
+        "atajo_abrir={}\natajo_portapapeles={}\ncalculadora={}\narchivos={}\nguardar_portapapeles={}\nocultos={}\natajo_emojis={}\ncolumnas_emojis={}\ntono_emojis={}\nidioma={}\npx_por_rem={}\natajo_micro={}\natajo_altavoces={}\natajo_tareas={}\ntema={}\nmonitor={}\natajo_apagar={}\natajo_reiniciar={}\natajo_hibernar={}\ncompacto={}\natajo_ventanas={}\ncasillas_ventanas={}\nmargen_pantalla={}\nmargen_ventanas={}\nbuscar_actualizaciones={}\nventanas_minimizadas={}\natajo_lupa={}\naumentos_lupa={}\n{}",
         values.open_shortcut,
         values.clipboard_shortcut,
         yes(values.calculator),
@@ -225,6 +233,8 @@ fn serialize(values: &Values) -> String {
         values.window_gap,
         yes(values.check_updates),
         yes(values.tiler_minimized),
+        values.magnifier_shortcut,
+        values.magnifier_zoom,
         values.window_shortcuts.iter().filter(|(_, keys)| !keys.is_empty()).map(|(id, keys)| format!("atajo_ventana_{id}={keys}\n")).collect::<String>(),
     )
 }
@@ -271,6 +281,8 @@ mod tests {
             window_gap: 4,
             window_shortcuts: [("left-half".to_string(), "Ctrl+Alt+Left".to_string())].into(),
             emoji_columns: 6,
+            magnifier_shortcut: "Alt+Shift+L".into(),
+            magnifier_zoom: 4,
             shutdown_shortcut: "Ctrl+Alt+P".into(),
             restart_shortcut: "Ctrl+Alt+R".into(),
             hibernate_shortcut: "Ctrl+Alt+H".into(),
@@ -281,6 +293,7 @@ mod tests {
         assert_eq!(parse(&serialize(&values)), values);
         assert!(GRIDS.iter().all(|&(n, columns, rows)| n == columns * rows));
         assert_eq!(parse("casillas_ventanas=7").tiler_cells, 24);
+        assert_eq!(parse("aumentos_lupa=9").magnifier_zoom, 2);
         assert_eq!(parse("basura\natajo_abrir=\n"), Values::default());
     }
 }

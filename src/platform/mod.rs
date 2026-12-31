@@ -10,6 +10,7 @@ pub mod http;
 pub mod icons;
 pub mod instance;
 pub mod keyboard;
+pub mod lens;
 pub mod locale;
 pub mod hash;
 pub mod power;
