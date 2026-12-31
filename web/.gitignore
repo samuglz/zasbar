@@ -20,5 +20,5 @@ pnpm-debug.log*
 # macOS-specific files
 .DS_Store
 
-# generated from docs/extensions.md
+# generated from docs/
 src/content/docs/docs/

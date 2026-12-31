@@ -58,7 +58,7 @@ the check off in Settings, or ask at any moment with the **Check for Updates** c
 | `Ctrl+K` | Actions for the selected result (launcher open) |
 | `Ctrl+,` | Settings (launcher open) |
 
-You can change them in Settings.
+You can change them in Settings. Every feature and key is in the [user guide](docs/guide.md).
 
 ## Installer
 

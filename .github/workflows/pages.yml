@@ -3,10 +3,10 @@ name: Website
 on:
   push:
     branches: [main]
-    paths: ['web/**', 'docs/extensions.md', '.github/workflows/pages.yml']
+    paths: ['web/**', 'docs/guide.md', 'docs/images/**', 'docs/extensions.md', '.github/workflows/pages.yml']
   pull_request:
     branches: [main]
-    paths: ['web/**', 'docs/extensions.md', '.github/workflows/pages.yml']
+    paths: ['web/**', 'docs/guide.md', 'docs/images/**', 'docs/extensions.md', '.github/workflows/pages.yml']
 
 permissions:
   contents: read

@@ -14,7 +14,14 @@ export default defineConfig({
       favicon: '/icon.png',
       customCss: ['./src/styles/global.css', './src/styles/theme.css'],
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/samuglz/zasbar' }],
-      sidebar: [{ label: 'Extensions API', slug: 'docs/extensions' }],
+      sidebar: [
+        { label: 'Start here', items: ['docs/guide', 'docs/guide/launcher', 'docs/guide/appearance-language-and-startup', 'docs/guide/updates'] },
+        {
+          label: 'Tools',
+          items: ['docs/guide/calculator', 'docs/guide/window-management', 'docs/guide/clipboard-history', 'docs/guide/emojis-and-symbols', 'docs/guide/to-do-list', 'docs/guide/magnifier', 'docs/guide/system-actions', 'docs/guide/files'],
+        },
+        { label: 'Extensions', items: ['docs/guide/extensions', { label: 'Extensions API', slug: 'docs/extensions' }] },
+      ],
     }),
   ],
 });
