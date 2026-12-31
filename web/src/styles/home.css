@@ -28,18 +28,15 @@
 
 @media (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: view()) {
-    .glow, .hero, .shot {
+    .glow, .hero {
       animation-duration: auto;
       animation-timing-function: linear;
       animation-fill-mode: both;
     }
     .glow { animation-name: drift-up; animation-timeline: scroll(); }
     .hero { animation-name: sink; animation-timeline: scroll(); animation-range: 0 30rem; }
-    /* The screenshots only rise into place: moving at different speeds looked wrong. */
-    .shot { animation-name: rise; animation-timeline: view(); animation-range: entry 0% entry 70%; }
   }
 }
 
 @keyframes drift-up { to { transform: translateY(-80vh); } }
 @keyframes sink { to { transform: translateY(14rem) scale(0.85); opacity: 0; } }
-@keyframes rise { from { transform: translateY(2.5rem); opacity: 0; } }
