@@ -17,7 +17,7 @@ shortcut without wasting memory or depending on external programs.
 - Actions menu (`Ctrl+K` or right click): run as administrator, show in Explorer, copy path, hide…
 - Window management (`Alt+Shift+W`): halves, thirds, another screen and undo, with keyboard or
   mouse; margins, direct shortcuts and search commands; your own positions and multi-app layouts
-- Calculator and px, rem and em converter
+- Calculator with functions, percentages and number bases; converts units, px/rem/em, dates and time zones, all offline
 - Clipboard history
 - Emojis and symbols
 - To-do list
