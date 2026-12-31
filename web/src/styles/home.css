@@ -14,3 +14,35 @@
   --color-dim: var(--dim);
   --color-brand: var(--brand);
 }
+
+/* Parallax with scroll-driven animations, no script. Where they are missing (Firefox) the page stays still.
+   Longhands: the `animation` shorthand would reset the timeline. */
+.glow {
+  position: fixed;
+  inset: -20vh 0 auto;
+  height: 80vh;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(45% 55% at 50% 40%, color-mix(in srgb, var(--brand) 30%, transparent), transparent 70%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .glow, .hero, .shot {
+      animation-duration: auto;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+    }
+    .glow { animation-name: drift-up; animation-timeline: scroll(); }
+    .hero { animation-name: sink; animation-timeline: scroll(); animation-range: 0 30rem; }
+    .shot { animation-name: float; animation-timeline: view(); --depth: 2rem; }
+    .shot:nth-child(even) { --depth: 4.5rem; }
+  }
+}
+
+@keyframes drift-up { to { transform: translateY(-45vh); } }
+@keyframes sink { to { transform: translateY(8rem); opacity: 0.15; } }
+@keyframes float {
+  from { transform: translateY(var(--depth)) scale(0.94); }
+  to { transform: translateY(calc(var(--depth) * -1)) scale(1); }
+}

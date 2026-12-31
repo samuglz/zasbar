@@ -30,7 +30,9 @@ const features = [
     <link rel="icon" href={`${base}/icon.png`} />
   </head>
   <body class="mx-auto max-w-3xl bg-bg px-5 py-12 font-sans leading-relaxed text-text">
-    <header class="text-center">
+    <div class="glow" aria-hidden="true"></div>
+
+    <header class="hero text-center">
       <img class="mx-auto" src={`${base}/icon.png`} alt="" width="72" height="72" />
       <h1 class="mt-2 text-4xl font-bold">Zasbar</h1>
       <p class="mt-4 text-dim">{description}</p>
@@ -53,8 +55,8 @@ const features = [
         downloaded the file from <a class="underline underline-offset-4" href={repo}>the official repository</a>.
       </p>
 
-      <div class="my-10 space-y-6">
-        {shots.map(([name, alt]) => <img class="h-auto w-full rounded-xl border border-dim/30 shadow-lg" src={`${base}/screenshots/${name}.png`} alt={alt} width="748" height="426" loading="lazy" />)}
+      <div class="my-24 space-y-16">
+        {shots.map(([name, alt]) => <img class="shot h-auto w-full rounded-xl border border-dim/30 shadow-lg" src={`${base}/screenshots/${name}.png`} alt={alt} width="748" height="426" loading="lazy" />)}
       </div>
 
       <ul class="my-10 grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-3">
