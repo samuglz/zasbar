@@ -1,0 +1,16 @@
+@import 'tailwindcss';
+
+/* The app's colors, from ui/theme.slint; they follow the system theme. */
+:root { color-scheme: light dark; --bg: #fbfbfc; --card: #f0f0f3; --text: #1b1c20; --dim: #5c5e66; --brand: #4a59d6; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #1b1c20; --card: #25262b; --text: #ececef; --dim: #a5a7b0; --brand: #5666e4; }
+}
+
+@theme inline {
+  --font-sans: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --color-bg: var(--bg);
+  --color-card: var(--card);
+  --color-text: var(--text);
+  --color-dim: var(--dim);
+  --color-brand: var(--brand);
+}
