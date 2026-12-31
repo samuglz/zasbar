@@ -20,6 +20,14 @@ pub struct Gaps {
     pub window: i32,
 }
 
+impl Gaps {
+    /// De puntos lógicos a los píxeles de un monitor.
+    pub fn scaled(screen: u8, window: u8, dpi: u32) -> Self {
+        let pixels = |points: u8| (u32::from(points) * dpi / 96) as i32;
+        Self { screen: pixels(screen), window: pixels(window) }
+    }
+}
+
 /// Los márgenes que se pueden elegir, en puntos lógicos.
 pub const GAPS: [u8; 7] = [0, 4, 8, 12, 16, 24, 32];
 

@@ -73,6 +73,13 @@ unsafe fn describe(monitor: HMONITOR) -> Area {
     Area { left: work.left, top: work.top, width: work.right - work.left, height: work.bottom - work.top, middle: (full.top + full.bottom) / 2, dpi }
 }
 
+/// Para medir en píxeles de verdad sin una interfaz que ya lo pida.
+pub fn dpi_aware() {
+    unsafe {
+        let _ = windows::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    }
+}
+
 /// Todos los monitores, de izquierda a derecha.
 pub fn areas() -> Vec<Area> {
     unsafe extern "system" fn collect(monitor: HMONITOR, _: HDC, _: *mut RECT, list: LPARAM) -> BOOL {

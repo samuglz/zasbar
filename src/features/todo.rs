@@ -2,7 +2,7 @@
 
 use super::i18n::tr;
 use super::{actions::{self, MenuAction}, data_file, read_data, write_data, Feature, Hint, Item, Outcome};
-use std::{path::PathBuf, sync::Mutex};
+use std::{path::PathBuf, sync::{Mutex, MutexGuard}};
 
 #[derive(Debug, PartialEq)]
 struct Task {
@@ -10,7 +10,8 @@ struct Task {
     text: String,
 }
 
-// Marcas de los ids: añadir el texto que sigue, o la tarea con ese número.
+// Marcas de los ids: añadir el texto que sigue, o la tarea con ese estado (`0` o `1`) y texto.
+// Por número no: la lista puede haber cambiado desde que se pintó.
 const ADD: char = '+';
 const TASK: char = 't';
 
@@ -32,8 +33,27 @@ impl Todo {
         self.change(|tasks| tasks.retain(|t| !t.done));
     }
 
-    fn change(&self, change: impl FnOnce(&mut Vec<Task>)) {
+    /// Con la más nueva primero.
+    pub fn list(&self) -> Vec<(bool, String)> {
+        self.tasks().iter().map(|t| (t.done, t.text.clone())).collect()
+    }
+
+    pub fn add(&self, text: &str) {
+        self.change(|tasks| tasks.insert(0, Task { done: false, text: text.into() }));
+    }
+
+    /// El conector de Claude Code escribe el mismo archivo: se relee antes de usarlo.
+    // shortcut: sin cerrojo entre procesos; si los dos guardan a la vez, gana el último.
+    fn tasks(&self) -> MutexGuard<'_, Vec<Task>> {
         let mut tasks = self.tasks.lock().unwrap();
+        if let Some(Ok(text)) = self.file.as_ref().map(std::fs::read_to_string) {
+            *tasks = parse(&text);
+        }
+        tasks
+    }
+
+    fn change(&self, change: impl FnOnce(&mut Vec<Task>)) {
+        let mut tasks = self.tasks();
         change(&mut tasks);
         if let Some(file) = &self.file {
             write_data(file, &serialize(&tasks));
@@ -56,26 +76,25 @@ impl Feature for Todo {
         let wanted = query.to_lowercase();
         let item = |id: String, title: String, done| Item { glyph: None, done, id, title, detail: String::new(), code: String::new(), expression: None, icon: None };
         let add = (!query.is_empty()).then(|| item(format!("{ADD}{query}"), format!("＋  {}", tr("Add “{}”").replace("{}", query)), None));
-        let tasks = self.tasks.lock().unwrap();
+        let tasks = self.tasks();
         let listed = |done: bool| {
             let wanted = &wanted;
             tasks
                 .iter()
-                .enumerate()
-                .filter(move |(_, t)| t.done == done && t.text.to_lowercase().contains(wanted.as_str()))
-                .map(move |(n, t)| item(format!("{TASK}{n}"), t.text.clone(), Some(done)))
+                .filter(move |t| t.done == done && t.text.to_lowercase().contains(wanted.as_str()))
+                .map(move |t| item(format!("{TASK}{}{}", u8::from(done), t.text), t.text.clone(), Some(done)))
         };
         add.into_iter().chain(listed(false)).chain(listed(true)).collect()
     }
 
     fn run(&self, id: &str) -> Outcome {
         if let Some(text) = id.strip_prefix(ADD) {
-            self.change(|tasks| tasks.insert(0, Task { done: false, text: text.into() }));
+            self.add(text);
             return Outcome::Refresh { clear: true };
         }
-        if let Some(n) = number(id) {
+        if id.starts_with(TASK) {
             self.change(|tasks| {
-                if let Some(task) = tasks.get_mut(n) {
+                if let Some(task) = position(tasks, id).and_then(|n| tasks.get_mut(n)) {
                     task.done = !task.done;
                 }
             });
@@ -84,16 +103,18 @@ impl Feature for Todo {
     }
 
     fn actions(&self, id: &str) -> Vec<MenuAction> {
-        if number(id).is_none() {
+        if !id.starts_with(TASK) {
             return vec![actions::open(tr("Add task"))];
         }
         vec![actions::open(tr("Check or uncheck")), actions::delete(tr("Delete this task?"))]
     }
 
     fn act(&self, id: &str, key: &str) -> Outcome {
-        let Some(n) = number(id).filter(|_| key == "delete") else { return Outcome::Stay };
+        if key != "delete" || !id.starts_with(TASK) {
+            return Outcome::Stay;
+        }
         self.change(|tasks| {
-            if n < tasks.len() {
+            if let Some(n) = position(tasks, id) {
                 tasks.remove(n);
             }
         });
@@ -105,8 +126,10 @@ impl Feature for Todo {
     }
 }
 
-fn number(id: &str) -> Option<usize> {
-    id.strip_prefix(TASK)?.parse().ok()
+/// Las repetidas son iguales: vale cualquiera.
+fn position(tasks: &[Task], id: &str) -> Option<usize> {
+    let id = id.strip_prefix(TASK)?;
+    tasks.iter().position(|t| id.strip_prefix(if t.done { '1' } else { '0' }) == Some(t.text.as_str()))
 }
 
 fn parse(text: &str) -> Vec<Task> {
@@ -134,7 +157,7 @@ mod tests {
         todo.run("+Leche");
         assert_eq!(titles(""), [("Leche".into(), false), ("pan".into(), false)]);
 
-        todo.run("t0");
+        todo.run("t0Leche");
         assert_eq!(titles(""), [("pan".into(), false), ("Leche".into(), true)]);
         assert_eq!(titles(" LEC ").len(), 2);
         assert_eq!(todo.search(" LEC ")[0].id, "+LEC");
@@ -145,8 +168,8 @@ mod tests {
 
         todo.clear_done();
         assert_eq!(titles(""), [("pan".into(), false)]);
-        todo.act("t0", "delete");
-        todo.act("t9", "delete");
+        todo.act("t0pan", "delete");
+        todo.act("t0no existe", "delete");
         assert!(titles("").is_empty());
     }
 }

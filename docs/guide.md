@@ -164,6 +164,30 @@ Zasbar appears, English or Spanish, and whether it starts with Windows.
 
 ![The General settings](images/appearance.png)
 
+## Claude Code
+
+[Claude Code](https://claude.com/claude-code) can use Zasbar through a connector (an MCP server) built
+into the program. Register it once, in PowerShell:
+
+```powershell
+claude mcp add --scope user zasbar -- "$env:LOCALAPPDATA\Programs\Zasbar\zasbar.exe" --mcp
+```
+
+Then ask for things like “put the editor on the left and the browser on the right”, “apply my
+*Work* layout” or “add a task: call the bank”.
+
+| It can | It cannot |
+|---|---|
+| List windows, move them, apply saved layouts | Shut down, restart, lock or sleep |
+| Search and open apps | Empty the recycle bin |
+| Search files and open folders, documents, images and videos | Run programs or scripts from a path |
+| Read and add tasks | Read the clipboard history |
+| Show the magnifier and the search bar (with Zasbar running) | |
+
+What Claude Code reads this way (window titles, file names, tasks) is sent to the model, like the
+rest of the conversation. The connector only runs while Claude Code is using it; updating Zasbar
+closes it, so reconnect it with `/mcp` afterwards.
+
 ## Updates
 
 Once a day Zasbar asks GitHub whether there is a newer version and shows it in the lower left
