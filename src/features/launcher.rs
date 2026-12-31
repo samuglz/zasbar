@@ -190,7 +190,7 @@ impl Feature for Launcher {
         let file = id.strip_prefix(FILE);
         if !command {
             let path = target(id);
-            if path.as_deref().is_some_and(runs) {
+            if path.as_deref().is_some_and(runs) || (path.is_none() && shell::store_app_as_admin(id, false)) {
                 list.push(action(0, "admin", tr("Run as administrator"), "Ctrl Shift ↵"));
             }
             if path.is_some() {
@@ -218,7 +218,7 @@ impl Feature for Launcher {
     fn act(&self, id: &str, key: &str) -> Outcome {
         let done = |ok: bool| if ok { Outcome::Close } else { Outcome::Stay };
         match key {
-            "admin" => done(target(id).is_some_and(|p| shell::run_as_admin(&p))),
+            "admin" => done(target(id).map_or_else(|| shell::store_app_as_admin(id, true), |p| shell::run_as_admin(&p))),
             "reveal" => done(target(id).is_some_and(|p| shell::reveal(&p))),
             "copy_path" => target(id).map_or(Outcome::Stay, |p| actions::copy(&p.display().to_string())),
             "copy_name" => actions::copy(&self.title(id)),
