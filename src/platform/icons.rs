@@ -7,13 +7,12 @@ use windows::{
     },
 };
 
-pub const SIZE_PX: u32 = 48;
-
-/// Icono de un archivo o app (nombre del shell) como RGBA premultiplicado de SIZE_PX x SIZE_PX.
+/// Icono de un archivo o app (nombre del shell) como RGBA premultiplicado de `size` x `size`. Se
+/// pide al tamaño en que se pinta: Slint no suaviza al encoger una imagen y salen dentados.
 /// Debe llamarse desde un hilo con COM inicializado (el de la interfaz lo está).
-pub fn icon(name: &str) -> Option<Vec<u8>> {
+pub fn icon(name: &str, size: u32) -> Option<Vec<u8>> {
     let path = HSTRING::from(name);
-    let side = SIZE_PX as i32;
+    let side = size as i32;
     unsafe {
         let factory: IShellItemImageFactory = SHCreateItemFromParsingName(&path, None).ok()?;
         let bitmap = factory.GetImage(SIZE { cx: side, cy: side }, SIIGBF_ICONONLY).ok()?;
@@ -30,13 +29,13 @@ pub fn icon(name: &str) -> Option<Vec<u8>> {
             },
             ..Default::default()
         };
-        let mut pixels = vec![0u8; (SIZE_PX * SIZE_PX * 4) as usize];
+        let mut pixels = vec![0u8; (size * size * 4) as usize];
         let dc = GetDC(None);
         let lines = GetDIBits(
             dc,
             bitmap,
             0,
-            SIZE_PX,
+            size,
             Some(pixels.as_mut_ptr().cast()),
             &mut info,
             DIB_RGB_COLORS,

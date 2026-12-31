@@ -54,7 +54,7 @@ struct View {
     items: RefCell<Vec<Item>>,
     // shortcut: el icono se carga al mostrarlo por primera vez, en el hilo de la interfaz;
     // moverlo a otro hilo si se nota al escribir.
-    icons: RefCell<HashMap<String, Image>>,
+    icons: RefCell<HashMap<(String, u32), Image>>,
     focus_watch: slint::Timer,
     /// Utilidad abierta y ventana a la que volver al pegar.
     feature: RefCell<Option<Arc<dyn Feature>>>,
@@ -131,7 +131,7 @@ fn watch_updates(ui: slint::Weak<Ui>, settings: Arc<Settings>, extensions: Arc<E
 }
 
 
-fn icon(id: &str) -> Image {
+fn icon(id: &str, side: u32) -> Image {
     // Cada archivo tiene su entrada: se vacía para que no crezca sin límite.
     if view().icons.borrow().len() > 200 {
         view().icons.borrow_mut().clear();
@@ -139,10 +139,9 @@ fn icon(id: &str) -> Image {
     view()
         .icons
         .borrow_mut()
-        .entry(id.to_owned())
+        .entry((id.to_owned(), side))
         .or_insert_with(|| {
-            icons::icon(id).map_or_else(Image::default, |rgba| {
-                let side = icons::SIZE_PX;
+            icons::icon(id, side).map_or_else(Image::default, |rgba| {
                 let buffer = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&rgba, side, side);
                 Image::from_rgba8_premultiplied(buffer)
             })
@@ -152,7 +151,10 @@ fn icon(id: &str) -> Image {
 
 /// El icono de `Item.icon`: el del shell o, con `PICTURE` delante, la imagen del tema actual.
 pub(crate) fn picture(ui: &Ui, id: &str) -> Image {
-    let Some(files) = id.strip_prefix(PICTURE) else { return icon(id) };
+    let Some(files) = id.strip_prefix(PICTURE) else {
+        // Se pinta a 24 lógicos (result_row.slint, controls.slint): cambia con la escala del monitor.
+        return icon(id, (24.0 * ui.window().scale_factor()).round() as u32);
+    };
     let Some((light, dark)) = files.split_once('|') else { return Image::default() };
     let file = if ui.global::<Theme>().get_light() { light } else { dark };
     Image::load_from_path(std::path::Path::new(file)).unwrap_or_default()
