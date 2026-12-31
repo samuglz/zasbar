@@ -1,0 +1,194 @@
+import { Theme } from "theme.slint";
+import { Button } from "controls.slint";
+import { Keycap, KeyHints } from "key_hints.slint";
+
+// El panel Selector de color. Los textos de cada formato los pone `app`.
+export global ColorPanel {
+    in-out property <bool> open;
+    // Se vino del buscador: `Esc` vuelve a él.
+    in property <bool> nested;
+    // Tono de 0 a 360; lo demás de 0 a 1.
+    in-out property <float> hue: 215;
+    in-out property <float> saturation: 0.73;
+    in-out property <float> value: 0.84;
+    in-out property <float> alpha: 1;
+    // HEX, RGBA, HSL y CMYK.
+    in property <[string]> values;
+    // Ha cambiado el color.
+    callback changed();
+    callback copy(int);
+
+    function limit(n: float) -> float { return max(0, min(1, n)); }
+
+    public function pick(s: float, v: float) {
+        self.saturation = self.limit(s);
+        self.value = self.limit(v);
+        self.changed();
+    }
+    public function set-hue(h: float) {
+        self.hue = max(0, min(360, h));
+        self.changed();
+    }
+    public function set-alpha(a: float) {
+        self.alpha = self.limit(a);
+        self.changed();
+    }
+}
+
+// Una barra que se arrastra, con su marca en `at` (de 0 a 1).
+component Bar inherits Rectangle {
+    in property <float> at;
+    in property <string> label;
+    callback moved(float);
+    height: 16px;
+    accessible-role: slider;
+    accessible-label: label;
+    accessible-value: round(at * 100);
+
+    Rectangle {
+        x: root.at * (parent.width - self.width);
+        width: 6px;
+        border-radius: 3px;
+        border-width: 1px;
+        border-color: black;
+        background: white;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        moved => { root.moved(self.mouse-x / self.width); }
+        pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.moved(self.mouse-x / self.width); } }
+    }
+}
+
+export component ColorPickerPanel inherits Rectangle {
+    background: Theme.background;
+    property <color> chosen: hsv(ColorPanel.hue, ColorPanel.saturation, ColorPanel.value, ColorPanel.alpha);
+    TouchArea { }
+
+    Text {
+        x: 12px;
+        y: 0px;
+        width: parent.width - 80px;
+        height: 36px;
+        text: @tr("Color Picker");
+        color: Theme.muted;
+        font-size: 12px;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+    Rectangle {
+        x: parent.width - self.width - 12px;
+        y: 8px;
+        width: 48px;
+        height: 20px;
+        border-radius: 4px;
+        border-width: 1px;
+        border-color: Theme.border;
+        background: root.chosen;
+    }
+
+    // Saturación hacia la derecha y brillo hacia arriba.
+    square := Rectangle {
+        x: 12px;
+        y: 36px;
+        width: parent.width - 24px;
+        height: 180px;
+        background: hsv(ColorPanel.hue, 1, 1);
+        clip: true;
+        Rectangle { background: @linear-gradient(90deg, #ffffff 0%, #ffffff00 100%); }
+        Rectangle { background: @linear-gradient(180deg, #00000000 0%, #000000 100%); }
+        Rectangle {
+            x: ColorPanel.saturation * parent.width - 7px;
+            y: (1 - ColorPanel.value) * parent.height - 7px;
+            width: 14px;
+            height: 14px;
+            border-radius: 7px;
+            border-width: 2px;
+            border-color: ColorPanel.value > 0.6 && ColorPanel.saturation < 0.5 ? black : white;
+        }
+        TouchArea {
+            function choose() { ColorPanel.pick(self.mouse-x / self.width, 1 - self.mouse-y / self.height); }
+            mouse-cursor: crosshair;
+            moved => { self.choose(); }
+            pointer-event(e) => { if (e.kind == PointerEventKind.down) { self.choose(); } }
+        }
+    }
+
+    Bar {
+        x: 12px;
+        y: 226px;
+        width: parent.width - 24px;
+        label: @tr("Hue");
+        at: ColorPanel.hue / 360;
+        background: @linear-gradient(90deg, #ff0000 0%, #ffff00 16.6%, #00ff00 33.3%, #00ffff 50%, #0000ff 66.6%, #ff00ff 83.3%, #ff0000 100%);
+        moved(n) => { ColorPanel.set-hue(n * 360); }
+    }
+    Bar {
+        x: 12px;
+        y: 250px;
+        width: parent.width - 24px;
+        label: @tr("Opacity");
+        at: ColorPanel.alpha;
+        background: @linear-gradient(90deg, hsv(ColorPanel.hue, ColorPanel.saturation, ColorPanel.value, 0) 0%, hsv(ColorPanel.hue, ColorPanel.saturation, ColorPanel.value) 100%);
+        border-width: 1px;
+        border-color: Theme.border;
+        moved(n) => { ColorPanel.set-alpha(n); }
+    }
+
+    for name[i] in ["HEX", "RGBA", "HSL", "CMYK"]: Rectangle {
+        x: 12px;
+        y: 276px + i * 38px;
+        width: parent.width - 24px;
+        height: 32px;
+        Text {
+            x: 0px;
+            width: 52px;
+            text: name;
+            color: Theme.muted;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+        Text {
+            x: 56px;
+            width: parent.width - 56px - button.width - 40px;
+            text: i < ColorPanel.values.length ? ColorPanel.values[i] : "";
+            color: Theme.text;
+            font-size: 14px;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+        // Su tecla, junto al botón.
+        Keycap {
+            x: button.x - 30px;
+            y: 5px;
+            width: 22px;
+            height: 22px;
+            text: i + 1;
+        }
+        button := Button {
+            x: parent.width - self.width;
+            y: 2px;
+            width: 84px;
+            text: @tr("Copy");
+            accessible-label: self.text + " " + name;
+            clicked => { ColorPanel.copy(i); }
+        }
+    }
+
+    // El pie de los demás paneles.
+    Rectangle {
+        y: 434px;
+        height: 1px;
+        background: Theme.divider;
+    }
+    KeyHints {
+        x: 12px;
+        y: 435px;
+        height: 34px;
+        hints: [
+            { label: @tr("Move"), keys: ["←↑↓→"] },
+            { label: @tr("Hue"), keys: ["Ctrl", "←→"] },
+            { label: ColorPanel.nested ? @tr("Back") : @tr("Close"), keys: ["Esc"] },
+        ];
+    }
+}

@@ -1,6 +1,6 @@
 //! Qué hace cada tecla en cada panel: el reparto vive en `ui/app.slint`.
 
-use super::{Actions, Dialog, Tiler, Ui};
+use super::{Actions, ColorPanel, Dialog, Tiler, Ui};
 use slint::{
     platform::{Key, WindowEvent},
     ComponentHandle, SharedString,
@@ -74,6 +74,24 @@ fn en_el_panel_de_ventanas() {
     tiler.set_switching(true);
     assert!(press(&ui, &seen, &[], Key::Escape).is_empty());
     assert!(!tiler.get_switching());
+    assert_eq!(press(&ui, &seen, &[], Key::Escape), ["dismiss"]);
+}
+
+#[test]
+fn en_el_selector_de_color() {
+    let (ui, seen) = window();
+    let panel = ui.global::<ColorPanel>();
+    let copied = seen.clone();
+    panel.on_copy(move |n| copied.borrow_mut().push(n.to_string()));
+    panel.set_open(true);
+    panel.set_saturation(0.5);
+    panel.set_hue(100.0);
+    ui.invoke_focus_keys();
+    press(&ui, &seen, &[Key::Shift], Key::RightArrow);
+    assert!((panel.get_saturation() - 0.6).abs() < 1e-4);
+    press(&ui, &seen, &[Key::Control], Key::LeftArrow);
+    assert_eq!(panel.get_hue(), 99.0);
+    assert_eq!(press(&ui, &seen, &[], "3"), ["2"]);
     assert_eq!(press(&ui, &seen, &[], Key::Escape), ["dismiss"]);
 }
 

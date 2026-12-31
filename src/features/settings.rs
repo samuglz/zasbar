@@ -35,6 +35,10 @@ pub struct Values {
     pub lock_shortcut: String,
     pub sleep_shortcut: String,
     pub bin_shortcut: String,
+    /// Abre el selector de color; puede estar vacío.
+    pub picker_shortcut: String,
+    /// Abre el panel Selector de color; puede estar vacío.
+    pub colors_shortcut: String,
     /// Abre la lista de tareas; puede estar vacío.
     pub todo_shortcut: String,
     /// Abre el panel de ventanas; puede estar vacío.
@@ -95,6 +99,8 @@ impl Default for Values {
             lock_shortcut: String::new(),
             sleep_shortcut: String::new(),
             bin_shortcut: String::new(),
+            picker_shortcut: String::new(),
+            colors_shortcut: String::new(),
             emoji_columns: 8,
             magnifier_shortcut: String::new(),
             magnifier_zoom: 2,
@@ -191,6 +197,8 @@ fn parse(text: &str) -> Values {
             "atajo_bloquear" => values.lock_shortcut = value.into(),
             "atajo_suspender" => values.sleep_shortcut = value.into(),
             "atajo_papelera" => values.bin_shortcut = value.into(),
+            "atajo_color" => values.picker_shortcut = value.into(),
+            "atajo_selector" => values.colors_shortcut = value.into(),
             "compacto" => values.compact = value == "si",
             "tema" if !value.is_empty() => values.theme = value.into(),
             "monitor" if !value.is_empty() => values.screen = value.into(),
@@ -220,7 +228,7 @@ pub fn pixels(text: &str) -> Option<f64> {
 fn serialize(values: &Values) -> String {
     let yes = |on| if on { "si" } else { "no" };
     format!(
-        "atajo_abrir={}\natajo_portapapeles={}\ncalculadora={}\narchivos={}\nguardar_portapapeles={}\nocultos={}\natajo_emojis={}\ncolumnas_emojis={}\ntono_emojis={}\nidioma={}\npx_por_rem={}\natajo_micro={}\natajo_altavoces={}\natajo_tareas={}\ntema={}\nmonitor={}\natajo_apagar={}\natajo_reiniciar={}\natajo_hibernar={}\ncompacto={}\natajo_ventanas={}\ncasillas_ventanas={}\nmargen_pantalla={}\nmargen_ventanas={}\nbuscar_actualizaciones={}\nventanas_minimizadas={}\natajo_lupa={}\naumentos_lupa={}\natajo_bloquear={}\natajo_suspender={}\natajo_papelera={}\npaginas_windows={}\n{}",
+        "atajo_abrir={}\natajo_portapapeles={}\ncalculadora={}\narchivos={}\nguardar_portapapeles={}\nocultos={}\natajo_emojis={}\ncolumnas_emojis={}\ntono_emojis={}\nidioma={}\npx_por_rem={}\natajo_micro={}\natajo_altavoces={}\natajo_tareas={}\ntema={}\nmonitor={}\natajo_apagar={}\natajo_reiniciar={}\natajo_hibernar={}\ncompacto={}\natajo_ventanas={}\ncasillas_ventanas={}\nmargen_pantalla={}\nmargen_ventanas={}\nbuscar_actualizaciones={}\nventanas_minimizadas={}\natajo_lupa={}\naumentos_lupa={}\natajo_bloquear={}\natajo_suspender={}\natajo_papelera={}\npaginas_windows={}\natajo_color={}\natajo_selector={}\n{}",
         values.open_shortcut,
         values.clipboard_shortcut,
         yes(values.calculator),
@@ -253,6 +261,8 @@ fn serialize(values: &Values) -> String {
         values.sleep_shortcut,
         values.bin_shortcut,
         yes(values.windows_pages),
+        values.picker_shortcut,
+        values.colors_shortcut,
         values.window_shortcuts.iter().filter(|(_, keys)| !keys.is_empty()).map(|(id, keys)| format!("atajo_ventana_{id}={keys}\n")).collect::<String>(),
     )
 }
@@ -308,6 +318,8 @@ mod tests {
             lock_shortcut: "Ctrl+Alt+L".into(),
             sleep_shortcut: "Ctrl+Alt+S".into(),
             bin_shortcut: "Ctrl+Alt+B".into(),
+            picker_shortcut: "Ctrl+Alt+C".into(),
+            colors_shortcut: "Ctrl+Alt+K".into(),
             emoji_tone: 2,
             record_clipboard: false,
             check_updates: false,

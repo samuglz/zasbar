@@ -4,7 +4,7 @@ use crate::features::actions::{MenuAction, OPEN};
 use crate::features::marks::Marks;
 use crate::features::system::Action;
 use crate::{
-    features::{self, extensions::{catalog, markdown::Block as Markdown, shop::Shop, Extensions}, Content, Link, i18n::tr, update, apps::Apps, clipboard::Clipboard, emoji::Emojis, files::Files, grid, launcher::Launcher, magnifier, layouts::{Layouts, Spot}, settings::Settings, todo::Todo, usage::Usage, Feature, Item, Notice, Outcome, PICTURE},
+    features::{self, extensions::{catalog, markdown::Block as Markdown, shop::Shop, Extensions}, Content, Link, i18n::tr, update, apps::Apps, clipboard::Clipboard, emoji::Emojis, files::Files, grid, launcher::Launcher, magnifier, picker, layouts::{Layouts, Spot}, settings::Settings, todo::Todo, usage::Usage, Feature, Item, Notice, Outcome, PICTURE},
     platform::{arrange::Snapshot, autostart, hook, icons, instance, keyboard, screen::{self, Screen}, shell, toast, window},
 };
 use global_hotkey::{GlobalHotKeyEvent, HotKeyState};
@@ -19,6 +19,7 @@ use std::{
     time::Duration,
 };
 
+mod color;
 mod form;
 mod hotkeys;
 mod settings;
@@ -416,6 +417,14 @@ fn apply(ui: &Ui, outcome: Outcome) {
         Outcome::Approve(id) => return ask_approval(ui, &id),
         Outcome::Switch(next) => return switch(ui, next),
         Outcome::Confirm(action) => return ask(ui, action, false),
+        Outcome::PickColor => {
+            hide(ui);
+            return pick_color(ui);
+        }
+        Outcome::ColorPanel => {
+            view().back.borrow_mut().extend(current());
+            return color::open(ui);
+        }
         Outcome::Tile => {
             view().back.borrow_mut().extend(current());
             return tiler::open(ui);
@@ -601,6 +610,7 @@ fn hide(ui: &Ui) {
     ui.global::<Actions>().set_open(false);
     ui.global::<Dialog>().set_open(false);
     ui.global::<Tiler>().set_open(false);
+    ui.global::<ColorPanel>().set_open(false);
     view().focus_watch.stop();
     if let Some(feature) = current() {
         feature.closed();
@@ -631,6 +641,7 @@ fn open(ui: &Ui, feature: Arc<dyn Feature>, back: Vec<Arc<dyn Feature>>) {
     end_recording(ui);
     ui.global::<Dialog>().set_open(false);
     ui.global::<Tiler>().set_open(false);
+    ui.global::<ColorPanel>().set_open(false);
     follow_theme(ui);
     // Con un formulario a medias se vuelve a él tal como estaba.
     if form::keep() && ui.show().is_ok() {
@@ -826,6 +837,7 @@ pub fn run(updated: bool) -> Result<(), Box<dyn std::error::Error>> {
     let config_pending = config.pending();
 
     connect_dialogs(&ui);
+    color::connect(&ui);
 
     watch_updates(ui.as_weak(), config.clone(), watched);
 
@@ -1021,6 +1033,15 @@ fn tray_icon(ui: &Ui, launcher: Arc<dyn Feature>) -> Result<Tray, slint::Platfor
     Ok(tray)
 }
 
+/// La lupa para elegir un color; al hacer clic se copia y se avisa.
+fn pick_color(ui: &Ui) {
+    let zoom = view().settings.borrow().as_ref().map_or(2, |s| s.settings.get().magnifier_zoom);
+    let weak = ui.as_weak();
+    picker::start(zoom, move |color| {
+        let _ = weak.upgrade_in_event_loop(move |ui| notify(&ui, picker::copy(&color)));
+    });
+}
+
 /// Lo que pide el conector de Claude Code, que es otro proceso.
 fn connect_requests(ui: &Ui, launcher: Arc<dyn Feature>, config: Arc<Settings>) {
     let weak = ui.as_weak();
@@ -1051,6 +1072,11 @@ fn connect_shortcuts(ui: &Ui, services: &settings::Services, launcher: Arc<dyn F
         Target::Emoji => show(ui, emojis.clone()),
         Target::Todo => show(ui, todo.clone()),
         Target::Magnifier => magnifier::toggle(lens_settings.get().magnifier_zoom),
+        Target::Picker => pick_color(ui),
+        Target::Colors => {
+            show(ui, main.clone());
+            color::open(ui);
+        }
         Target::Window(command) => {
             // Con el lanzador delante, la ventana es la que había antes de abrirlo.
             let window = if window::we_have_focus() { view().previous.get() } else { window::foreground() };
