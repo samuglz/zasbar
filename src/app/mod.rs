@@ -58,6 +58,8 @@ struct View {
     focus_watch: slint::Timer,
     /// Utilidad abierta y ventana a la que volver al pegar.
     feature: RefCell<Option<Arc<dyn Feature>>>,
+    /// Desde dónde se ha ido entrando: `Esc` vuelve allí. Vacía si se abrió con un atajo.
+    back: RefCell<Vec<Arc<dyn Feature>>>,
     previous: Cell<isize>,
     /// Reparto de la rejilla que se está mostrando.
     lines: RefCell<Vec<grid::Line>>,
@@ -172,6 +174,8 @@ fn retitle(ui: &Ui) {
     let hints: Vec<Hint> = feature
         .hints()
         .into_iter()
+        // Si se puede volver, `Esc` no cierra.
+        .map(|(label, keys)| if keys == "Esc" && !view().back.borrow().is_empty() { (tr("Back"), keys) } else { (label, keys) })
         .map(|(label, keys)| Hint { label: label.into(), keys: ModelRc::new(VecModel::from_iter(keys.split(' ').map(SharedString::from))) })
         .collect();
     ui.set_hints(ModelRc::new(VecModel::from(hints)));
@@ -185,7 +189,8 @@ fn refresh(ui: &Ui) {
     }
     // Escondida no: aparecería sola.
     if let Some(next) = ui.window().is_visible().then(|| feature.ready()).flatten() {
-        return show(ui, next);
+        let back = view().back.take();
+        return open(ui, next, back);
     }
     let items = feature.search(&ui.get_query());
     show_page(ui, &*feature);
@@ -404,16 +409,22 @@ fn apply(ui: &Ui, outcome: Outcome) {
     let paste = match outcome {
         Outcome::Stay => return,
         Outcome::Approve(id) => return ask_approval(ui, &id),
-        Outcome::Switch(next) => return show(ui, next),
+        Outcome::Switch(next) => return switch(ui, next),
         Outcome::Confirm(action) => return ask(ui, action, false),
-        Outcome::Tile => return tiler::open(ui),
+        Outcome::Tile => {
+            view().back.borrow_mut().extend(current());
+            return tiler::open(ui);
+        }
         Outcome::CheckUpdates => return check_now(ui),
         Outcome::Window(command) => {
             // Primero se oculta: la ventana a mover recupera el foco.
             hide(ui);
             return tiler::run(ui, &command, view().previous.get());
         }
-        Outcome::SaveLayout => return tiler::open_to_save_layout(ui),
+        Outcome::SaveLayout => {
+            view().back.borrow_mut().extend(current());
+            return tiler::open_to_save_layout(ui);
+        }
         Outcome::Configure(tab) => {
             let services = view().settings.borrow().clone();
             if let Some(services) = services {
@@ -468,7 +479,16 @@ fn go_back(ui: &Ui) {
     if current().is_some_and(|f| f.back()) {
         refresh(ui);
     } else {
-        hide(ui);
+        dismiss(ui);
+    }
+}
+
+/// `Esc`: vuelve a lo de antes, o cierra si no se vino de ningún sitio.
+fn dismiss(ui: &Ui) {
+    let mut back = view().back.take();
+    match back.pop() {
+        Some(previous) => open(ui, previous, back),
+        None => hide(ui),
     }
 }
 
@@ -528,6 +548,11 @@ fn choose(ui: &Ui, key: &str) {
     let menu = view.menu.borrow();
     let id = menu.0.clone();
     let Some(action) = menu.1.iter().find(|a| a.key == key) else { return };
+    if id == tiler::MENU {
+        let key = action.key;
+        drop(menu);
+        return tiler::chosen(ui, key);
+    }
     let (key, label, danger, confirm) = (action.key, action.label.clone(), action.danger, action.confirm.clone());
     drop(menu);
     let Some(question) = confirm else { return perform(ui, &id, key) };
@@ -565,6 +590,7 @@ fn end_recording(ui: &Ui) {
 }
 
 fn hide(ui: &Ui) {
+    view().back.borrow_mut().clear();
     form::drop_it();
     end_recording(ui);
     ui.global::<Actions>().set_open(false);
@@ -584,7 +610,19 @@ fn hwnd(ui: &Ui) -> Option<isize> {
     }
 }
 
+/// Abre una utilidad desde fuera de la ventana: un atajo o la bandeja.
 fn show(ui: &Ui, feature: Arc<dyn Feature>) {
+    open(ui, feature, Vec::new());
+}
+
+/// Entra en otra utilidad desde la que se está viendo.
+fn switch(ui: &Ui, next: Arc<dyn Feature>) {
+    let mut back = view().back.take();
+    back.extend(current());
+    open(ui, next, back);
+}
+
+fn open(ui: &Ui, feature: Arc<dyn Feature>, back: Vec<Arc<dyn Feature>>) {
     end_recording(ui);
     ui.global::<Dialog>().set_open(false);
     ui.global::<Tiler>().set_open(false);
@@ -597,6 +635,7 @@ fn show(ui: &Ui, feature: Arc<dyn Feature>) {
         return hide_on_focus_loss(ui);
     }
     form::drop_it();
+    *view().back.borrow_mut() = back;
     if !window::we_have_focus() {
         view().previous.set(window::foreground());
     }
@@ -749,7 +788,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     ui.global::<SettingsState>().on_open_store(move |id| {
         let Some(ui) = weak.upgrade() else { return };
         ui.global::<SettingsState>().set_open(false);
-        show(&ui, feature.clone());
+        switch(&ui, feature.clone());
         if !id.is_empty() {
             let outcome = feature.run(&id);
             apply(&ui, outcome);
@@ -936,7 +975,7 @@ fn connect_window(ui: &Ui) {
     let weak = ui.as_weak();
     ui.on_dismiss(move || {
         if let Some(ui) = weak.upgrade() {
-            hide(&ui);
+            dismiss(&ui);
         }
     });
     // Alt+F4 solo oculta; se sale desde la bandeja.
@@ -1102,6 +1141,18 @@ fn connect_dialogs(ui: &Ui) {
     ui.global::<Tiler>().on_press(move |key| {
         if let Some(ui) = weak.upgrade() {
             tiler::press(&ui, &key);
+        }
+    });
+    let weak = ui.as_weak();
+    ui.global::<Tiler>().on_menu(move || {
+        if let Some(ui) = weak.upgrade() {
+            tiler::menu(&ui);
+        }
+    });
+    let weak = ui.as_weak();
+    ui.global::<Tiler>().on_choose_grid(move |n| {
+        if let Some(ui) = weak.upgrade() {
+            tiler::choose_grid(&ui, n);
         }
     });
     let weak = ui.as_weak();

@@ -31,7 +31,7 @@ export component Ui inherits Window {
     out property <length> window-width: Tiler.open || SettingsState.welcome ? 460px : SettingsState.open ? 860px : 750px;
     // Alto útil del monitor donde se muestra: la configuración se desplaza si no cabe.
     in property <length> screen-height: 10000px;
-    out property <length> window-height: min(screen-height, SettingsState.welcome ? 260px : Tiler.open ? 490px : SettingsState.open ? 600px : full-height);
+    out property <length> window-height: min(screen-height, SettingsState.welcome ? 260px : Tiler.open ? 440px : SettingsState.open ? 600px : full-height);
     width: window-width;
     // En modo compacto y sin nada escrito solo queda la barra.
     in property <bool> compact;
@@ -101,7 +101,10 @@ export component Ui inherits Window {
 
     property <bool> menu-open: Actions.open;
     changed menu-open => {
-        if (!self.menu-open && !SettingsState.open) { if (Page.locked) { if (!Page.form) { keys.focus(); } } else { search.focus-input(); } }
+        if (Tiler.open) {
+            // Si se está pidiendo un nombre, el cursor es del campo.
+            if (!self.menu-open && Tiler.naming == 0) { keys.focus(); }
+        } else if (!self.menu-open && !SettingsState.open) { if (Page.locked) { if (!Page.form) { keys.focus(); } } else { search.focus-input(); } }
     }
 
     // Al volver de la configuración, el cursor regresa al buscador.
@@ -170,6 +173,15 @@ export component Ui inherits Window {
             if (Tiler.open) {
                 if (Tiler.naming != 0) {
                     if (e.text == Key.Escape) { Tiler.naming = 0; keys.focus(); return accept; }
+                    return reject;
+                }
+                if (e.modifiers.control && (e.text == "k" || e.text == "K")) { Tiler.menu(); return accept; }
+                if (Actions.open) {
+                    if (e.text == Key.Escape) { Actions.open = false; return accept; }
+                    if (e.text == Key.DownArrow) { Actions.chosen = max(0, min(Actions.chosen + 1, Actions.rows.length - 1)); return accept; }
+                    if (e.text == Key.UpArrow) { Actions.chosen = max(Actions.chosen - 1, 0); return accept; }
+                    if (e.text == Key.Return) { Actions.run(Actions.chosen); return accept; }
+                    // Lo demás es para su buscador.
                     return reject;
                 }
                 if (e.modifiers.control || e.modifiers.alt || e.modifiers.meta) { return accept; }
