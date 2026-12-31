@@ -143,7 +143,7 @@ fn icon(id: &str, side: u32) -> Image {
         .or_insert_with(|| {
             icons::icon(id, side).map_or_else(Image::default, |rgba| {
                 let buffer = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&rgba, side, side);
-                Image::from_rgba8_premultiplied(buffer)
+                Image::from_rgba8(buffer)
             })
         })
         .clone()

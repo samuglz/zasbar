@@ -7,7 +7,8 @@ use windows::{
     },
 };
 
-/// Icono de un archivo o app (nombre del shell) como RGBA premultiplicado de `size` x `size`. Se
+/// Icono de un archivo o app (nombre del shell) como RGBA de `size` x `size`, sin premultiplicar
+/// (así lo da el shell: tratado como premultiplicado, los bordes salen verdes o rosas). Se
 /// pide al tamaño en que se pinta: Slint no suaviza al encoger una imagen y salen dentados.
 /// Debe llamarse desde un hilo con COM inicializado (el de la interfaz lo está).
 pub fn icon(name: &str, size: u32) -> Option<Vec<u8>> {
