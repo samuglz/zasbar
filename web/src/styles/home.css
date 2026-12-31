@@ -19,11 +19,11 @@
    Longhands: the `animation` shorthand would reset the timeline. */
 .glow {
   position: fixed;
-  inset: -20vh 0 auto;
-  height: 80vh;
+  inset: -10vh 0 auto;
+  height: 90vh;
   z-index: -1;
   pointer-events: none;
-  background: radial-gradient(45% 55% at 50% 40%, color-mix(in srgb, var(--brand) 30%, transparent), transparent 70%);
+  background: radial-gradient(45% 55% at 50% 40%, color-mix(in srgb, var(--brand) 55%, transparent), transparent 70%);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -35,14 +35,14 @@
     }
     .glow { animation-name: drift-up; animation-timeline: scroll(); }
     .hero { animation-name: sink; animation-timeline: scroll(); animation-range: 0 30rem; }
-    .shot { animation-name: float; animation-timeline: view(); --depth: 2rem; }
-    .shot:nth-child(even) { --depth: 4.5rem; }
+    .shot { animation-name: float; animation-timeline: view(); --depth: 5rem; }
+    .shot:nth-child(even) { --depth: 9rem; }
   }
 }
 
-@keyframes drift-up { to { transform: translateY(-45vh); } }
-@keyframes sink { to { transform: translateY(8rem); opacity: 0.15; } }
+@keyframes drift-up { to { transform: translateY(-80vh); } }
+@keyframes sink { to { transform: translateY(14rem) scale(0.85); opacity: 0; } }
 @keyframes float {
-  from { transform: translateY(var(--depth)) scale(0.94); }
+  from { transform: translateY(var(--depth)) scale(0.82); }
   to { transform: translateY(calc(var(--depth) * -1)) scale(1); }
 }

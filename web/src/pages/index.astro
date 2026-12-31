@@ -32,18 +32,20 @@ const features = [
   <body class="mx-auto max-w-3xl bg-bg px-5 py-12 font-sans leading-relaxed text-text">
     <div class="glow" aria-hidden="true"></div>
 
-    <header class="hero text-center">
+    <div class="hero">
+    <header class="text-center">
       <img class="mx-auto" src={`${base}/icon.png`} alt="" width="72" height="72" />
       <h1 class="mt-2 text-4xl font-bold">Zasbar</h1>
       <p class="mt-4 text-dim">{description}</p>
     </header>
 
-    <main>
       <p class="my-10 text-center">
         <strong class="block text-[clamp(3.5rem,16vw,6rem)] leading-tight font-bold text-brand">{memory.figure}</strong>
         <span class="text-dim">{memory.how}</span>
       </p>
+    </div>
 
+    <main class="relative bg-bg pt-8">
       <p class="flex flex-wrap items-center justify-center gap-5">
         <a class="rounded-lg bg-brand px-6 py-3 font-semibold text-white" href={`${repo}/releases/latest`}>Download for Windows</a>
         <a class="underline underline-offset-4" href={`${base}/docs/extensions/`}>Write an extension</a>
@@ -55,7 +57,7 @@ const features = [
         downloaded the file from <a class="underline underline-offset-4" href={repo}>the official repository</a>.
       </p>
 
-      <div class="my-24 space-y-16">
+      <div class="my-32 space-y-24">
         {shots.map(([name, alt]) => <img class="shot h-auto w-full rounded-xl border border-dim/30 shadow-lg" src={`${base}/screenshots/${name}.png`} alt={alt} width="748" height="426" loading="lazy" />)}
       </div>
 
