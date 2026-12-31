@@ -135,6 +135,9 @@ export global SettingsState {
     in property <Shortcut> shutdown-shortcut;
     in property <Shortcut> restart-shortcut;
     in property <Shortcut> hibernate-shortcut;
+    in property <Shortcut> lock-shortcut;
+    in property <Shortcut> sleep-shortcut;
+    in property <Shortcut> bin-shortcut;
     in property <int> emoji-columns;
     in property <int> emoji-tone;
     in property <Shortcut> magnifier-shortcut;
@@ -453,6 +456,24 @@ export component SettingsPage inherits Rectangle {
                             note: @tr("Asks for confirmation. Backspace while recording removes it");
                             shortcut: SettingsState.hibernate-shortcut;
                             target: 9;
+                        }
+                        ShortcutRow {
+                            title: @tr("Lock");
+                            note: @tr("Direct shortcut. Backspace while recording removes it");
+                            shortcut: SettingsState.lock-shortcut;
+                            target: 12;
+                        }
+                        ShortcutRow {
+                            title: @tr("Sleep");
+                            note: @tr("Direct shortcut. Backspace while recording removes it");
+                            shortcut: SettingsState.sleep-shortcut;
+                            target: 13;
+                        }
+                        ShortcutRow {
+                            title: @tr("Empty Recycle Bin");
+                            note: @tr("Asks for confirmation. Backspace while recording removes it");
+                            shortcut: SettingsState.bin-shortcut;
+                            target: 14;
                         }
                     }
 

@@ -2,6 +2,7 @@ pub mod appearance;
 pub mod arrange;
 pub mod audio;
 pub mod autostart;
+pub mod bin;
 pub mod clipboard;
 pub mod clock;
 pub mod dialog;

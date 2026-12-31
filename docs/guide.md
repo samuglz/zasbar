@@ -15,7 +15,7 @@ These work from any application.
 | `Alt+Shift+W` | Window management |
 
 You can change them in **Settings → Shortcuts** or in the section of each tool. The to-do list,
-the magnifier, muting, shut down, restart, hibernate and every window command have no shortcut
+the magnifier, the system actions and every window command have no shortcut
 until you give them one.
 
 ![The Shortcuts settings](images/shortcuts.png)
@@ -129,8 +129,16 @@ screen.
 
 ## System actions
 
-**Toggle Microphone Mute**, **Toggle Speaker Mute**, **Shut Down**, **Restart** and **Hibernate**.
-The last three appear when you start typing their name, and always ask for confirmation.
+| Action | What it does |
+|---|---|
+| **Toggle Microphone Mute**, **Toggle Speaker Mute** | Mutes or unmutes |
+| **Lock** | Locks the session |
+| **Sleep** | Suspends the computer, at once |
+| **Empty Recycle Bin** | Deletes its files for good, after confirming |
+| **Shut Down**, **Restart**, **Hibernate** | After confirming |
+
+Lock, Sleep, Shut Down, Restart and Hibernate appear when you start typing their name. You can give
+any of them a shortcut in **Settings → System Actions**.
 
 ![Confirmation before restarting](images/system.png)
 

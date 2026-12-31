@@ -1,7 +1,8 @@
-//! Acciones del sistema: silenciar el micrófono y los altavoces, apagar, reiniciar e hibernar.
+//! Acciones del sistema: silenciar el micrófono y los altavoces, apagar, reiniciar, hibernar,
+//! bloquear, suspender y vaciar la papelera.
 
 use super::{i18n::tr, Notice};
-use crate::platform::{audio, power};
+use crate::platform::{audio, bin, power};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Action {
@@ -10,6 +11,9 @@ pub enum Action {
     Shutdown,
     Restart,
     Hibernate,
+    Lock,
+    Sleep,
+    EmptyBin,
 }
 
 /// Lo que hay que preguntar antes de una acción; `danger` si se puede perder trabajo.
@@ -21,8 +25,11 @@ pub struct Question {
 }
 
 impl Action {
-    pub const ALL: [Action; 5] =
-        [Action::Microphone, Action::Speakers, Action::Shutdown, Action::Restart, Action::Hibernate];
+    /// Las nuevas, al final: los favoritos guardan la posición.
+    pub const ALL: [Action; 8] = [
+        Action::Microphone, Action::Speakers, Action::Shutdown, Action::Restart, Action::Hibernate, Action::Lock, Action::Sleep,
+        Action::EmptyBin,
+    ];
 
     /// Nombre en inglés; se traduce al mostrarlo.
     pub fn name(self) -> &'static str {
@@ -32,6 +39,9 @@ impl Action {
             Action::Shutdown => "Shut Down",
             Action::Restart => "Restart",
             Action::Hibernate => "Hibernate",
+            Action::Lock => "Lock",
+            Action::Sleep => "Sleep",
+            Action::EmptyBin => "Empty Recycle Bin",
         }
     }
 
@@ -42,12 +52,15 @@ impl Action {
             Action::Shutdown => '\u{E7E8}',
             Action::Restart => '\u{E777}',
             Action::Hibernate => '\u{E708}',
+            Action::Lock => '\u{E72E}',
+            Action::Sleep => '\u{EC46}',
+            Action::EmptyBin => '\u{E74D}',
         }
     }
 
-    /// Cierran o suspenden el equipo.
+    /// Cierran, suspenden o bloquean el equipo: hay que nombrarlas para que salgan.
     pub fn is_power(self) -> bool {
-        matches!(self, Action::Shutdown | Action::Restart | Action::Hibernate)
+        matches!(self, Action::Shutdown | Action::Restart | Action::Hibernate | Action::Lock | Action::Sleep)
     }
 
     pub fn question(self) -> Option<Question> {
@@ -57,7 +70,9 @@ impl Action {
             Action::Restart => (tr("Restart the computer?"), lost, true),
             // Al volver todo sigue como estaba.
             Action::Hibernate => (tr("Hibernate the computer?"), "", false),
-            Action::Microphone | Action::Speakers => return None,
+            Action::EmptyBin => (tr("Empty the recycle bin?"), tr("Its files are deleted for good."), true),
+            // No se pierde nada.
+            Action::Microphone | Action::Speakers | Action::Lock | Action::Sleep => return None,
         };
         Some(Question { title, message, action: tr(self.name()), danger })
     }
@@ -69,11 +84,22 @@ impl Action {
             Action::Shutdown => self.power(&["/s", "/t", "0"], tr("Shutting down…"), tr("Could not shut down")),
             Action::Restart => self.power(&["/r", "/t", "0"], tr("Restarting…"), tr("Could not restart")),
             Action::Hibernate => self.power(&["/h"], tr("Hibernating…"), tr("Hibernation is not available")),
+            Action::Lock => self.result(power::lock(), tr("Locking…"), tr("Could not lock")),
+            Action::Sleep => self.result(power::sleep(), tr("Going to sleep…"), tr("Sleep is not available")),
+            Action::EmptyBin => match bin::empty() {
+                Some(true) => self.result(true, tr("Recycle bin emptied"), ""),
+                Some(false) => self.result(true, tr("The recycle bin is already empty"), ""),
+                None => self.result(false, "", tr("Could not empty the recycle bin")),
+            },
         }
     }
 
     fn power(self, args: &[&str], done: &'static str, failed: &'static str) -> Notice {
-        if power::shutdown(args) {
+        self.result(power::shutdown(args), done, failed)
+    }
+
+    fn result(self, ok: bool, done: &'static str, failed: &'static str) -> Notice {
+        if ok {
             Notice { glyph: self.glyph(), text: done }
         } else {
             Notice { glyph: '\u{E783}', text: failed }
@@ -115,5 +141,9 @@ mod tests {
         assert_eq!(danger(Action::Restart), Some(true));
         assert_eq!(danger(Action::Hibernate), Some(false));
         assert_eq!(danger(Action::Microphone), None);
+        // Vaciar no tiene vuelta atrás; bloquear y suspender no pierden nada.
+        assert_eq!(danger(Action::EmptyBin), Some(true));
+        assert_eq!(danger(Action::Lock), None);
+        assert_eq!(danger(Action::Sleep), None);
     }
 }

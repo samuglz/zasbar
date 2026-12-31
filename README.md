@@ -25,6 +25,7 @@ shortcut without wasting memory or depending on external programs.
 - Magnifier: a round lens that follows the cursor, visible when you share your screen
 - To-do list
 - Mute the microphone and the speakers
+- Lock, sleep and empty the recycle bin
 - Shut down, restart and hibernate, with confirmation
 - Expanded or compact mode, light or dark theme, multiple screens, English and Spanish
 
