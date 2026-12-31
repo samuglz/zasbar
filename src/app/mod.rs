@@ -723,7 +723,7 @@ fn hide_on_focus_loss(ui: &Ui) {
     });
 }
 
-pub fn run() -> Result<(), Box<dyn std::error::Error>> {
+pub fn run(updated: bool) -> Result<(), Box<dyn std::error::Error>> {
     let data = std::env::var("LOCALAPPDATA").unwrap_or_default();
     if !instance::only_one(&format!("zasbar {data}")) {
         return Ok(());
@@ -841,6 +841,12 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         let state = ui.global::<SettingsState>();
         state.set_tab(1);
         state.set_message(warning.into());
+    } else if updated {
+        show(&ui, launcher);
+    }
+    if updated {
+        let text = tr("Zasbar has been updated to version {}").replace("{}", VERSION);
+        notify(&ui, Notice { glyph: '\u{E73E}', text: text.leak() });
     }
 
     slint::run_event_loop_until_quit()?;
