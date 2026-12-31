@@ -1139,3 +1139,39 @@ msgstr "Ctrl + rueda lo cambia mientras está abierta; Esc la cierra"
 
 msgid "Zasbar has been updated to version {}"
 msgstr "Zasbar se ha actualizado a la versión {}"
+
+msgid "Lock"
+msgstr "Bloquear"
+
+msgid "Sleep"
+msgstr "Suspender"
+
+msgid "Empty Recycle Bin"
+msgstr "Vaciar la papelera"
+
+msgid "Empty the recycle bin?"
+msgstr "¿Vaciar la papelera?"
+
+msgid "Its files are deleted for good."
+msgstr "Sus archivos se borran definitivamente."
+
+msgid "Locking…"
+msgstr "Bloqueando…"
+
+msgid "Could not lock"
+msgstr "No se ha podido bloquear"
+
+msgid "Going to sleep…"
+msgstr "Suspendiendo…"
+
+msgid "Sleep is not available"
+msgstr "La suspensión no está disponible"
+
+msgid "Recycle bin emptied"
+msgstr "Papelera vaciada"
+
+msgid "The recycle bin is already empty"
+msgstr "La papelera ya está vacía"
+
+msgid "Could not empty the recycle bin"
+msgstr "No se ha podido vaciar la papelera"

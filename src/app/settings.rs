@@ -168,6 +168,9 @@ fn load(ui: &Ui, services: &Services) {
     state.set_shutdown_shortcut(readable(&values.shutdown_shortcut));
     state.set_restart_shortcut(readable(&values.restart_shortcut));
     state.set_hibernate_shortcut(readable(&values.hibernate_shortcut));
+    state.set_lock_shortcut(readable(&values.lock_shortcut));
+    state.set_sleep_shortcut(readable(&values.sleep_shortcut));
+    state.set_bin_shortcut(readable(&values.bin_shortcut));
     state.set_emoji_columns(values.emoji_columns.into());
     state.set_emoji_tone(values.emoji_tone.into());
     state.set_magnifier_shortcut(readable(&values.magnifier_shortcut));
@@ -377,7 +380,7 @@ pub fn approve_extension(ui: &Ui, services: &Services) {
 }
 
 /// Los atajos fijos, en el orden de los números con que se graban (desde 1).
-const FIXED: [Target; 11] = [
+const FIXED: [Target; 14] = [
     Target::Open,
     Target::Clipboard,
     Target::Emoji,
@@ -389,6 +392,9 @@ const FIXED: [Target; 11] = [
     Target::System(Action::Hibernate),
     Target::Tiler,
     Target::Magnifier,
+    Target::System(Action::Lock),
+    Target::System(Action::Sleep),
+    Target::System(Action::EmptyBin),
 ];
 
 /// El atajo que se graba con ese número: los fijos; desde FIRST_COMMAND, cada comando de
@@ -423,6 +429,9 @@ fn slot(values: &mut Values, target: Target) -> &mut String {
         Target::System(Action::Shutdown) => &mut values.shutdown_shortcut,
         Target::System(Action::Restart) => &mut values.restart_shortcut,
         Target::System(Action::Hibernate) => &mut values.hibernate_shortcut,
+        Target::System(Action::Lock) => &mut values.lock_shortcut,
+        Target::System(Action::Sleep) => &mut values.sleep_shortcut,
+        Target::System(Action::EmptyBin) => &mut values.bin_shortcut,
         Target::Window(id) => values.window_shortcuts.entry(id.into()).or_default(),
         Target::Saved(n) => values.window_shortcuts.entry(saved_key(n).unwrap_or_default()).or_default(),
     }
