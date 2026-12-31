@@ -17,12 +17,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("{report:#}");
         std::process::exit(if ok { 0 } else { 1 });
     }
-    if first.is_some_and(|a| a == "--extension") {
+    if first.as_ref().is_some_and(|a| a == "--extension") {
         // El proceso de una extensión: ni interfaz ni instancia única.
         if let Some(dir) = args.next() {
             features::extensions::host::run(std::path::Path::new(&dir));
         }
         return Ok(());
     }
-    app::run()
+    // Así lo abre el instalador al terminar una actualización.
+    app::run(first.is_some_and(|a| a == "--updated"))
 }

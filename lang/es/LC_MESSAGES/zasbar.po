@@ -1136,3 +1136,6 @@ msgstr "Aumento"
 
 msgid "Ctrl + wheel changes it while open; Esc closes it"
 msgstr "Ctrl + rueda lo cambia mientras está abierta; Esc la cierra"
+
+msgid "Zasbar has been updated to version {}"
+msgstr "Zasbar se ha actualizado a la versión {}"

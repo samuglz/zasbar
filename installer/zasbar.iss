@@ -41,8 +41,9 @@ Source: "..\THIRD-PARTY-LICENSES.txt"; DestDir: "{app}"
 Name: "{autoprograms}\Zasbar"; Filename: "{app}\zasbar.exe"
 
 [Run]
-; Also runs after a silent update, so Zasbar opens again.
-Filename: "{app}\zasbar.exe"; Description: "{cm:LaunchProgram,Zasbar}"; Flags: nowait postinstall
+Filename: "{app}\zasbar.exe"; Description: "{cm:LaunchProgram,Zasbar}"; Flags: nowait postinstall skipifsilent
+; A silent run is an update: Zasbar comes back with its bar open, to say it is ready.
+Filename: "{app}\zasbar.exe"; Parameters: "--updated"; Flags: nowait; Check: WizardSilent
 
 [Code]
 // "Start with Windows" already on: point it at the installed copy.
