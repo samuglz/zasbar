@@ -1,7 +1,10 @@
 name: Tests
 
+# On main too: a pull request can only reuse a cache that was saved there.
 on:
   pull_request:
+    branches: [main]
+  push:
     branches: [main]
 
 permissions:
@@ -10,8 +13,19 @@ permissions:
 jobs:
   test:
     runs-on: windows-latest
+    env:
+      # Smaller and faster to build; the tests do not need either.
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_INCREMENTAL: 0
     steps:
       - uses: actions/checkout@v7
       - run: ./tools/next_version.test.ps1
         shell: pwsh
+      # Releases do not use it: the installer is always built from scratch.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: test-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
       - run: cargo test --locked
