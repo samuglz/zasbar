@@ -20,6 +20,8 @@ pub struct Values {
     /// Píxeles que mide 1 rem o 1 em.
     pub rem_px: f64,
     pub files: bool,
+    /// Ofrecer las páginas de Ajustes de Windows en el buscador.
+    pub windows_pages: bool,
     /// Atajo que abre el panel de emojis; puede estar vacío.
     pub emoji_shortcut: String,
     /// Silenciar el micrófono y los altavoces; pueden estar vacíos.
@@ -76,6 +78,7 @@ impl Default for Values {
             calculator: true,
             rem_px: 16.0,
             files: true,
+            windows_pages: true,
             emoji_shortcut: "Super+Period".into(),
             microphone_shortcut: String::new(),
             speakers_shortcut: String::new(),
@@ -170,6 +173,7 @@ fn parse(text: &str) -> Values {
             "atajo_portapapeles" => values.clipboard_shortcut = value.into(),
             "calculadora" => values.calculator = value != "no",
             "archivos" => values.files = value != "no",
+            "paginas_windows" => values.windows_pages = value != "no",
             "atajo_emojis" => values.emoji_shortcut = value.into(),
             "atajo_micro" => values.microphone_shortcut = value.into(),
             "atajo_altavoces" => values.speakers_shortcut = value.into(),
@@ -216,7 +220,7 @@ pub fn pixels(text: &str) -> Option<f64> {
 fn serialize(values: &Values) -> String {
     let yes = |on| if on { "si" } else { "no" };
     format!(
-        "atajo_abrir={}\natajo_portapapeles={}\ncalculadora={}\narchivos={}\nguardar_portapapeles={}\nocultos={}\natajo_emojis={}\ncolumnas_emojis={}\ntono_emojis={}\nidioma={}\npx_por_rem={}\natajo_micro={}\natajo_altavoces={}\natajo_tareas={}\ntema={}\nmonitor={}\natajo_apagar={}\natajo_reiniciar={}\natajo_hibernar={}\ncompacto={}\natajo_ventanas={}\ncasillas_ventanas={}\nmargen_pantalla={}\nmargen_ventanas={}\nbuscar_actualizaciones={}\nventanas_minimizadas={}\natajo_lupa={}\naumentos_lupa={}\natajo_bloquear={}\natajo_suspender={}\natajo_papelera={}\n{}",
+        "atajo_abrir={}\natajo_portapapeles={}\ncalculadora={}\narchivos={}\nguardar_portapapeles={}\nocultos={}\natajo_emojis={}\ncolumnas_emojis={}\ntono_emojis={}\nidioma={}\npx_por_rem={}\natajo_micro={}\natajo_altavoces={}\natajo_tareas={}\ntema={}\nmonitor={}\natajo_apagar={}\natajo_reiniciar={}\natajo_hibernar={}\ncompacto={}\natajo_ventanas={}\ncasillas_ventanas={}\nmargen_pantalla={}\nmargen_ventanas={}\nbuscar_actualizaciones={}\nventanas_minimizadas={}\natajo_lupa={}\naumentos_lupa={}\natajo_bloquear={}\natajo_suspender={}\natajo_papelera={}\npaginas_windows={}\n{}",
         values.open_shortcut,
         values.clipboard_shortcut,
         yes(values.calculator),
@@ -248,6 +252,7 @@ fn serialize(values: &Values) -> String {
         values.lock_shortcut,
         values.sleep_shortcut,
         values.bin_shortcut,
+        yes(values.windows_pages),
         values.window_shortcuts.iter().filter(|(_, keys)| !keys.is_empty()).map(|(id, keys)| format!("atajo_ventana_{id}={keys}\n")).collect::<String>(),
     )
 }
@@ -277,6 +282,7 @@ mod tests {
             clipboard_shortcut: String::new(),
             calculator: false,
             rem_px: 10.5,
+            windows_pages: false,
             files: true,
             include_hidden: true,
             compact: true,

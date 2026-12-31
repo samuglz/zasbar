@@ -142,6 +142,22 @@ any of them a shortcut in **Settings → System Actions**.
 
 ![Confirmation before restarting](images/system.png)
 
+### Windows Settings pages
+
+Type at least three letters of a page, such as “bluetooth” or “sound”, and press `Enter` to open it
+in Windows Settings. In English or in your language, after the apps.
+
+- **Screen and sound:** Display, Sound, Volume Mixer, Night Light
+- **Connections:** Wi-Fi, Bluetooth, VPN, Network & Internet, Mobile Hotspot
+- **System:** Storage, Power & Battery, Notifications, About This PC
+- **Apps:** Installed Apps, Default Apps, Startup Apps
+- **Personalization:** Background, Colors, Themes, Taskbar
+- **Devices:** Printers & Scanners, Mouse, Keyboard, Cameras
+- **Account and privacy:** Sign-in Options, Privacy & Security, Microphone Privacy
+- **Others:** Date & Time, Language & Region, Windows Update
+
+Turn them off in **Settings → System Actions**.
+
 ## Files
 
 Zasbar searches by name in your user folder. In **Settings → Files** you choose other folders,

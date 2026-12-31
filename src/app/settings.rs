@@ -128,6 +128,7 @@ fn load(ui: &Ui, services: &Services) {
     state.set_calculator(values.calculator);
     state.set_rem_px(values.rem_px.to_string().into());
     state.set_files(values.files);
+    state.set_windows_pages(values.windows_pages);
     state.set_record_clipboard(values.record_clipboard);
     state.set_include_hidden(values.include_hidden);
     state.set_index_status(services.files.status().into());
@@ -588,6 +589,7 @@ fn connect_general(ui: &Ui, tray: &slint::Weak<Tray>, services: &Services) {
                 }
             }
             "calculator" => s.settings.update(|v| v.calculator = !v.calculator),
+            "windows-pages" => s.settings.update(|v| v.windows_pages = !v.windows_pages),
             "updates" => {
                 s.settings.update(|v| v.check_updates = !v.check_updates);
                 if !s.settings.get().check_updates {

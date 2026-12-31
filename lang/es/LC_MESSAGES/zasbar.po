@@ -1175,3 +1175,102 @@ msgstr "La papelera ya está vacía"
 
 msgid "Could not empty the recycle bin"
 msgstr "No se ha podido vaciar la papelera"
+
+msgid "Display"
+msgstr "Pantalla"
+
+msgid "Sound"
+msgstr "Sonido"
+
+msgid "Volume Mixer"
+msgstr "Mezclador de volumen"
+
+msgid "Night Light"
+msgstr "Luz nocturna"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgid "VPN"
+msgstr "VPN"
+
+msgid "Network & Internet"
+msgstr "Red e Internet"
+
+msgid "Mobile Hotspot"
+msgstr "Zona con cobertura móvil"
+
+msgid "Storage"
+msgstr "Almacenamiento"
+
+msgid "Power & Battery"
+msgstr "Energía y batería"
+
+msgid "Notifications"
+msgstr "Notificaciones"
+
+msgid "About This PC"
+msgstr "Acerca del equipo"
+
+msgid "Installed Apps"
+msgstr "Aplicaciones instaladas"
+
+msgid "Default Apps"
+msgstr "Aplicaciones predeterminadas"
+
+msgid "Startup Apps"
+msgstr "Aplicaciones de inicio"
+
+msgid "Background"
+msgstr "Fondo de pantalla"
+
+msgid "Colors"
+msgstr "Colores"
+
+msgid "Themes"
+msgstr "Temas"
+
+msgid "Taskbar"
+msgstr "Barra de tareas"
+
+msgid "Printers & Scanners"
+msgstr "Impresoras y escáneres"
+
+msgid "Mouse"
+msgstr "Ratón"
+
+msgid "Keyboard"
+msgstr "Teclado"
+
+msgid "Cameras"
+msgstr "Cámaras"
+
+msgid "Sign-in Options"
+msgstr "Opciones de inicio de sesión"
+
+msgid "Privacy & Security"
+msgstr "Privacidad y seguridad"
+
+msgid "Microphone Privacy"
+msgstr "Privacidad del micrófono"
+
+msgid "Date & Time"
+msgstr "Fecha y hora"
+
+msgid "Language & Region"
+msgstr "Idioma y región"
+
+msgid "Windows Update"
+msgstr "Windows Update"
+
+msgid "Windows Settings"
+msgstr "Ajustes de Windows"
+
+msgid "Windows Settings pages"
+msgstr "Páginas de Ajustes de Windows"
+
+msgid "Open them from the search box"
+msgstr "Ábrelas desde el buscador"
