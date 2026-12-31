@@ -1,8 +1,8 @@
 //! Une el panel de ventanas y sus comandos con el cálculo y con Windows.
 
-use super::{hwnd, notify, view, Dialog, TileCell, Tiler, Ui};
+use super::{fill_menu, hwnd, notify, view, Actions, Dialog, TileCell, Tiler, Ui};
 use crate::{
-    features::{i18n::tr, layouts::{self, Saved, Spot}, settings::{grid_of, Values}, tiler, Notice},
+    features::{actions::action, i18n::tr, layouts::{self, Saved, Spot}, settings::{grid_of, Values, GRIDS}, tiler, Notice},
     platform::{arrange::{self, Snapshot}, screen::{self, Area, Screen}, window},
 };
 use crate::platform::shell;
@@ -11,6 +11,8 @@ use std::{path::Path, time::Duration};
 
 /// Los últimos movimientos, para deshacerlos.
 const HISTORY: usize = 30;
+/// El id con el que su menú `Ctrl+K` se distingue del de un resultado.
+pub const MENU: &str = "tiler";
 
 fn settings() -> Values {
     view().settings.borrow().as_ref().map(|s| s.settings.get()).unwrap_or_default()
@@ -28,13 +30,73 @@ pub fn open(ui: &Ui) {
     let state = ui.global::<Tiler>();
     state.set_message(SharedString::default());
     state.set_naming(0);
-    if let Some((columns, rows)) = grid_of(settings().tiler_cells) {
-        state.set_columns(columns.into());
-        state.set_rows(rows.into());
-    }
+    state.set_nested(!view().back.borrow().is_empty());
+    show_grid(ui);
     state.set_open(true);
     load(ui);
     super::place_on(ui, &screen::area(Screen::ActiveWindow, view().previous.get()));
+}
+
+/// La rejilla elegida y las que se pueden elegir.
+fn show_grid(ui: &Ui) {
+    let state = ui.global::<Tiler>();
+    let cells = settings().tiler_cells;
+    let names: Vec<SharedString> = GRIDS.iter().map(|(_, columns, rows)| format!("{columns} × {rows}").into()).collect();
+    state.set_grids(ModelRc::new(VecModel::from(names)));
+    state.set_grid(GRIDS.iter().position(|g| g.0 == cells).unwrap_or(0) as i32);
+    if let Some((columns, rows)) = grid_of(cells) {
+        state.set_columns(columns.into());
+        state.set_rows(rows.into());
+    }
+}
+
+/// Se guarda como si se eligiera en la configuración.
+pub fn choose_grid(ui: &Ui, n: i32) {
+    let Some(&(cells, ..)) = GRIDS.get(n as usize) else { return };
+    if let Some(services) = view().settings.borrow().as_ref() {
+        services.settings.update(|v| v.tiler_cells = cells);
+    }
+    show_grid(ui);
+}
+
+/// Abre o cierra el menú con todo lo que se puede hacer en el panel.
+pub fn menu(ui: &Ui) {
+    let state = ui.global::<Actions>();
+    if state.get_open() {
+        state.set_open(false);
+        return;
+    }
+    let actions = vec![
+        action(0, "max", tr("Maximize"), "↵"),
+        action(0, "next", tr("Next Screen"), "Tab"),
+        action(0, "previous", tr("Previous Screen"), "⇧ Tab"),
+        action(0, "undo", tr("Undo"), "⌫"),
+        action(1, "width", tr("Width"), "H"),
+        action(1, "height", tr("Height"), "V"),
+        action(1, "grow", tr("Make larger"), "+"),
+        action(1, "shrink", tr("Make smaller"), "−"),
+        action(2, "left", tr("Move left"), "←"),
+        action(2, "right", tr("Move right"), "→"),
+        action(2, "up", tr("Move up"), "↑"),
+        action(2, "down", tr("Move down"), "↓"),
+        action(3, "save-position", tr("Save position"), "G"),
+        action(3, "save-layout", tr("Save layout"), "L"),
+        action(4, "close", if ui.global::<Tiler>().get_nested() { tr("Back") } else { tr("Close") }, "Esc"),
+    ];
+    state.set_title(tr("Actions").into());
+    *view().menu.borrow_mut() = (MENU.into(), actions);
+    fill_menu(ui, "");
+    state.set_open(true);
+}
+
+/// Una entrada de su menú.
+pub fn chosen(ui: &Ui, key: &str) {
+    match key {
+        "save-position" => ui.global::<Tiler>().set_naming(1),
+        "save-layout" => ui.global::<Tiler>().set_naming(2),
+        "close" => ui.invoke_dismiss(),
+        _ => press(ui, key),
+    }
 }
 
 pub fn open_to_save_layout(ui: &Ui) {

@@ -306,9 +306,6 @@ msgstr "Añadir o marcar"
 msgid "Copy result"
 msgstr "Copiar resultado"
 
-msgid "Move"
-msgstr "Moverse"
-
 msgid "Toggle"
 msgstr "Cambiar"
 
@@ -1034,3 +1031,27 @@ msgstr "Guardar"
 
 msgid "Renewing the session with {}…"
 msgstr "Renovando la sesión de {}…"
+
+msgid "Grid"
+msgstr "Rejilla"
+
+msgid "Make larger"
+msgstr "Agrandar"
+
+msgid "Make smaller"
+msgstr "Encoger"
+
+msgid "Move left"
+msgstr "Mover a la izquierda"
+
+msgid "Move right"
+msgstr "Mover a la derecha"
+
+msgid "Move up"
+msgstr "Mover arriba"
+
+msgid "Move down"
+msgstr "Mover abajo"
+
+msgid "Move"
+msgstr "Moverse"

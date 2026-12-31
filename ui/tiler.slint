@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Hint, Keycap, KeyHints } from "key_hints.slint";
-import { TextField } from "controls.slint";
+import { Button, TextField } from "controls.slint";
 
 // Lo que haría una tecla: qué trozo de la pantalla ocuparía la ventana (de 0 a 1).
 export struct TileCell {
@@ -16,6 +16,8 @@ export struct TileCell {
 // El panel de ventanas. Lo rellena `app`.
 export global Tiler {
     in-out property <bool> open;
+    // Se vino del buscador: `Esc` vuelve a él.
+    in property <bool> nested;
     in property <string> title;
     in property <string> message;
     in property <[TileCell]> cells;
@@ -23,6 +25,12 @@ export global Tiler {
     in property <int> columns: 6;
     in property <int> rows: 4;
     callback press(string);
+    // Las rejillas que se pueden elegir y la elegida.
+    in property <[string]> grids;
+    in property <int> grid;
+    callback choose-grid(int);
+    // Abre o cierra el menú `Ctrl+K`.
+    callback menu();
     // Qué nombre se está pidiendo: 0 ninguno, 1 posición, 2 disposición.
     in-out property <int> naming;
     callback save(string);
@@ -71,17 +79,9 @@ component Cell inherits Rectangle {
     }
 }
 
-// Una fila de recordatorios, centrada.
-component FootRow inherits HorizontalLayout {
-    in property <[Hint]> hints;
-    x: 0px;
-    height: 22px;
-    alignment: center;
-    KeyHints { hints: root.hints; }
-}
-
 export component TilerPanel inherits Rectangle {
     background: Theme.background;
+    property <bool> picking;
     TouchArea { }
 
     Text {
@@ -145,35 +145,68 @@ export component TilerPanel inherits Rectangle {
         }
     }
 
-    Rectangle { y: parent.height - 92px; height: 1px; background: Theme.divider; }
-    // Todo lo que se puede hacer con el teclado, en tres filas.
-    FootRow {
-        y: root.height - 84px;
-        width: root.width;
-        hints: [
-            { label: @tr("Maximize"), keys: ["↵"] },
-            { label: @tr("Screen"), keys: ["Tab"] },
-            { label: @tr("Undo"), keys: ["⌫"] },
-            { label: @tr("Close"), keys: ["Esc"] },
-        ];
+    Rectangle { y: parent.height - 38px; height: 1px; background: Theme.divider; }
+    // Lo imprescindible; el resto está en el menú.
+    HorizontalLayout {
+        x: 12px;
+        y: root.height - 30px;
+        width: self.preferred-width;
+        height: 22px;
+        KeyHints {
+            hints: [
+                { label: @tr("Maximize"), keys: ["↵"] },
+                { label: Tiler.nested ? @tr("Back") : @tr("Close"), keys: ["Esc"] },
+            ];
+        }
     }
-    FootRow {
-        y: root.height - 56px;
-        width: root.width;
-        hints: [
-            { label: @tr("Width"), keys: ["H"] },
-            { label: @tr("Height"), keys: ["V"] },
-            { label: @tr("Size"), keys: ["+", "−"] },
-        ];
+    Rectangle {
+        x: parent.width - self.width - 12px;
+        y: root.height - 30px;
+        width: actions.preferred-width;
+        height: 22px;
+        accessible-role: button;
+        accessible-label: @tr("Actions");
+        accessible-action-default => { Tiler.menu(); }
+        actions := HorizontalLayout {
+            KeyHints { hints: [{ label: @tr("Actions"), keys: ["Ctrl", "K"] }]; }
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { Tiler.menu(); }
+        }
     }
-    FootRow {
-        y: root.height - 28px;
-        width: root.width;
-        hints: [
-            { label: @tr("Move"), keys: ["←↑↓→"] },
-            { label: @tr("Save position"), keys: ["G"] },
-            { label: @tr("Save layout"), keys: ["L"] },
-        ];
+
+    // Las rejillas se abren hacia arriba: debajo no caben.
+    if root.picking: TouchArea { clicked => { root.picking = false; } }
+    Button {
+        x: parent.width - self.width - 12px;
+        y: 276px;
+        width: 110px;
+        height: 24px;
+        text: @tr("Grid") + " " + (Tiler.grid < Tiler.grids.length ? Tiler.grids[Tiler.grid] : "") + " ▾";
+        clicked => { root.picking = !root.picking; }
+    }
+    if root.picking: Rectangle {
+        x: parent.width - self.width - 12px;
+        y: 272px - self.height;
+        width: 3 * 76px + 8px;
+        height: ceil(Tiler.grids.length / 3) * 32px + 4px;
+        background: Theme.background;
+        border-width: 1px;
+        border-color: Theme.border;
+        border-radius: 8px;
+        TouchArea { }
+        for name[n] in Tiler.grids: Button {
+            x: 6px + mod(n, 3) * 76px;
+            y: 4px + floor(n / 3) * 32px;
+            width: 72px;
+            text: name;
+            active: n == Tiler.grid;
+            clicked => {
+                Tiler.choose-grid(n);
+                root.picking = false;
+            }
+        }
     }
     if Tiler.naming != 0: Rectangle {
         x: 6px;
