@@ -221,9 +221,29 @@ pub fn fraction(r: Rect, area: &Area) -> [f32; 4] {
     [(r.left - area.left) as f32 / w, (r.top - area.top) as f32 / h, r.width as f32 / w, r.height as f32 / h]
 }
 
+/// La ventana que toca al avanzar o retroceder en una lista de `count`, dando la vuelta. Sin
+/// ninguna elegida se empieza por un extremo.
+pub fn step(current: Option<usize>, count: usize, forward: bool) -> Option<usize> {
+    let last = count.checked_sub(1)?;
+    Some(match current {
+        None => if forward { 0 } else { last },
+        Some(n) => (n + if forward { 1 } else { last }) % count,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recorre_las_ventanas_dando_la_vuelta() {
+        assert_eq!(step(Some(0), 3, true), Some(1));
+        assert_eq!(step(Some(2), 3, true), Some(0));
+        assert_eq!(step(Some(0), 3, false), Some(2));
+        assert_eq!(step(None, 3, true), Some(0));
+        assert_eq!(step(None, 3, false), Some(2));
+        assert_eq!(step(Some(0), 0, true), None);
+    }
 
     const AREA: Area = Area { left: 0, top: 0, width: 1200, height: 800, middle: 400, dpi: 96 };
 

@@ -5619,6 +5619,7 @@ version = "0.1.0"
 dependencies = [
  "embed-resource",
  "global-hotkey",
+ "i-slint-backend-testing",
  "raw-window-handle",
  "rquickjs",
  "serde_json",

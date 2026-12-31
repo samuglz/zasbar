@@ -61,9 +61,8 @@ pub struct CommandRow {
     pub id: String,
     pub title: String,
     pub extension: String,
-    /// Como los escribe la extensión, para encontrarlo también en inglés.
-    pub english: String,
-    pub extension_english: String,
+    /// El nombre del comando y el de su extensión en todos sus idiomas, para buscarlo.
+    pub names: Vec<String>,
     pub picture: Option<String>,
 }
 
@@ -143,12 +142,11 @@ impl Extensions {
             .filter_map(|f| Some((f, f.manifest.as_ref().ok()?, f.translated()?)))
             .filter(|(_, m, _)| self.store.enabled(m) && !self.removed(&m.id))
             .flat_map(|(f, m, shown)| {
-                m.commands.iter().zip(&shown.commands).map(|(c, t)| CommandRow {
+                m.commands.iter().zip(&shown.commands).zip(&f.names).map(|((c, t), names)| CommandRow {
                     id: format!("{PREFIX}{}:{}", m.id, c.name),
                     title: t.title.clone(),
-                    english: c.title.clone(),
                     extension: shown.title.clone(),
-                    extension_english: m.title.clone(),
+                    names: names.clone(),
                     picture: c.icon.as_ref().or(m.icon.as_ref()).map(|i| picture(&f.dir, i)),
                 }).collect::<Vec<_>>()
             })

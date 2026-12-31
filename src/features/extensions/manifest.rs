@@ -69,6 +69,8 @@ pub struct Found {
     pub manifest: Result<Manifest, Invalid>,
     /// Sus traducciones, por idioma.
     pub texts: BTreeMap<&'static str, Texts>,
+    /// Por comando, cómo se llaman él y la extensión en cada idioma, para buscarlo.
+    pub names: Vec<Vec<String>>,
 }
 
 impl Found {
@@ -100,11 +102,24 @@ pub fn scan(root: &Path) -> Vec<Found> {
             }
             let new = manifest.as_ref().is_ok_and(|m| m.api >= 3);
             let texts = i18n::languages().filter(|_| new).map(|(code, _)| (code, texts::load(&dir, code))).collect();
-            Some(Found { id, dir, manifest, texts })
+            let names = manifest.as_ref().map_or_else(|_| Vec::new(), |m| names(m, &texts));
+            Some(Found { id, dir, manifest, texts, names })
         })
         .collect();
     found.sort_by(|a, b| a.id.cmp(&b.id));
     found
+}
+
+fn names(manifest: &Manifest, texts: &BTreeMap<&'static str, Texts>) -> Vec<Vec<String>> {
+    let all: Vec<Manifest> = texts.values().map(|t| manifest.translated(t)).chain([manifest.clone()]).collect();
+    (0..manifest.commands.len())
+        .map(|n| {
+            let mut names: Vec<String> = all.iter().flat_map(|m| [m.commands[n].title.clone(), m.title.clone()]).collect();
+            names.sort();
+            names.dedup();
+            names
+        })
+        .collect()
 }
 
 pub fn parse(id: &str, json: &str) -> Result<Manifest, Invalid> {

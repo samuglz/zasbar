@@ -34,6 +34,8 @@ pub struct Values {
     pub tiler_shortcut: String,
     /// Casillas de la rejilla para dibujar una ventana: una de GRIDS.
     pub tiler_cells: u8,
+    /// Que el selector de ventanas del panel ofrezca también las minimizadas.
+    pub tiler_minimized: bool,
     /// Margen con la pantalla y entre ventanas, en puntos lógicos.
     pub screen_gap: u8,
     pub window_gap: u8,
@@ -72,6 +74,7 @@ impl Default for Values {
             todo_shortcut: String::new(),
             tiler_shortcut: "Alt+Shift+W".into(),
             tiler_cells: 24,
+            tiler_minimized: false,
             screen_gap: 0,
             window_gap: 0,
             window_shortcuts: BTreeMap::new(),
@@ -162,6 +165,7 @@ fn parse(text: &str) -> Values {
             "margen_pantalla" => values.screen_gap = value.parse().unwrap_or(0).min(32),
             "margen_ventanas" => values.window_gap = value.parse().unwrap_or(0).min(32),
             "casillas_ventanas" => values.tiler_cells = value.parse().ok().filter(|&n| grid_of(n).is_some()).unwrap_or(24),
+            "ventanas_minimizadas" => values.tiler_minimized = value == "si",
             "atajo_apagar" => values.shutdown_shortcut = value.into(),
             "atajo_reiniciar" => values.restart_shortcut = value.into(),
             "atajo_hibernar" => values.hibernate_shortcut = value.into(),
@@ -194,7 +198,7 @@ pub fn pixels(text: &str) -> Option<f64> {
 fn serialize(values: &Values) -> String {
     let yes = |on| if on { "si" } else { "no" };
     format!(
-        "atajo_abrir={}\natajo_portapapeles={}\ncalculadora={}\narchivos={}\nguardar_portapapeles={}\nocultos={}\natajo_emojis={}\ncolumnas_emojis={}\ntono_emojis={}\nidioma={}\npx_por_rem={}\natajo_micro={}\natajo_altavoces={}\natajo_tareas={}\ntema={}\nmonitor={}\natajo_apagar={}\natajo_reiniciar={}\natajo_hibernar={}\ncompacto={}\natajo_ventanas={}\ncasillas_ventanas={}\nmargen_pantalla={}\nmargen_ventanas={}\nbuscar_actualizaciones={}\n{}",
+        "atajo_abrir={}\natajo_portapapeles={}\ncalculadora={}\narchivos={}\nguardar_portapapeles={}\nocultos={}\natajo_emojis={}\ncolumnas_emojis={}\ntono_emojis={}\nidioma={}\npx_por_rem={}\natajo_micro={}\natajo_altavoces={}\natajo_tareas={}\ntema={}\nmonitor={}\natajo_apagar={}\natajo_reiniciar={}\natajo_hibernar={}\ncompacto={}\natajo_ventanas={}\ncasillas_ventanas={}\nmargen_pantalla={}\nmargen_ventanas={}\nbuscar_actualizaciones={}\nventanas_minimizadas={}\n{}",
         values.open_shortcut,
         values.clipboard_shortcut,
         yes(values.calculator),
@@ -220,6 +224,7 @@ fn serialize(values: &Values) -> String {
         values.screen_gap,
         values.window_gap,
         yes(values.check_updates),
+        yes(values.tiler_minimized),
         values.window_shortcuts.iter().filter(|(_, keys)| !keys.is_empty()).map(|(id, keys)| format!("atajo_ventana_{id}={keys}\n")).collect::<String>(),
     )
 }
@@ -261,6 +266,7 @@ mod tests {
             todo_shortcut: "Alt+Shift+T".into(),
             tiler_shortcut: String::new(),
             tiler_cells: 48,
+            tiler_minimized: true,
             screen_gap: 8,
             window_gap: 4,
             window_shortcuts: [("left-half".to_string(), "Ctrl+Alt+Left".to_string())].into(),

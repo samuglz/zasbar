@@ -141,6 +141,7 @@ fn load(ui: &Ui, services: &Services) {
     let grids: Vec<SharedString> = GRIDS.iter().map(|(n, columns, rows)| format!("{n}  ({columns} × {rows})").into()).collect();
     state.set_grids(ModelRc::new(VecModel::from(grids)));
     state.set_grid(GRIDS.iter().position(|g| g.0 == values.tiler_cells).unwrap_or(0) as i32);
+    state.set_tiler_minimized(values.tiler_minimized);
     let gap_names: Vec<SharedString> = GAPS.iter().map(|&n| if n == 0 { tr("None").into() } else { format!("{n} px").into() }).collect();
     state.set_gaps(ModelRc::new(VecModel::from(gap_names)));
     let gap = |value: u8| GAPS.iter().position(|&g| g == value).unwrap_or(0) as i32;
@@ -580,6 +581,7 @@ fn connect_general(ui: &Ui, tray: &slint::Weak<Tray>, services: &Services) {
                     ui.set_update(SharedString::default());
                 }
             }
+            "tiler-minimized" => s.settings.update(|v| v.tiler_minimized = !v.tiler_minimized),
             "clipboard" => s.settings.update(|v| v.record_clipboard = !v.record_clipboard),
             "hidden" => {
                 s.settings.update(|v| v.include_hidden = !v.include_hidden);

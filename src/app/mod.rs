@@ -26,6 +26,9 @@ mod tiler;
 
 slint::include_modules!();
 
+#[cfg(test)]
+mod keys_tests;
+
 /// Estado que vive en el hilo de la interfaz.
 #[derive(Default)]
 struct View {
@@ -61,6 +64,8 @@ struct View {
     /// Desde dónde se ha ido entrando: `Esc` vuelve allí. Vacía si se abrió con un atajo.
     back: RefCell<Vec<Arc<dyn Feature>>>,
     previous: Cell<isize>,
+    /// Las que ofrece el selector del panel de ventanas.
+    windows: RefCell<Vec<isize>>,
     /// Reparto de la rejilla que se está mostrando.
     lines: RefCell<Vec<grid::Line>>,
     hotkeys: RefCell<Option<Hotkeys>>,
@@ -1141,6 +1146,12 @@ fn connect_dialogs(ui: &Ui) {
     ui.global::<Tiler>().on_press(move |key| {
         if let Some(ui) = weak.upgrade() {
             tiler::press(&ui, &key);
+        }
+    });
+    let weak = ui.as_weak();
+    ui.global::<Tiler>().on_choose_window(move |n| {
+        if let Some(ui) = weak.upgrade() {
+            tiler::choose_window(&ui, n);
         }
     });
     let weak = ui.as_weak();

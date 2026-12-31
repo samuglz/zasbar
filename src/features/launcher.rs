@@ -1,6 +1,6 @@
 use super::{
     actions::{self, action, MenuAction}, marks::Marks, usage::Usage,
-    apps::Apps, layouts::Layouts, calculator::Calculator, clipboard::Clipboard, emoji::Emojis, files::Files, i18n::tr, matching::Query, settings::Settings, system::Action, todo::Todo, Feature, Hint, Item, Outcome,
+    apps::Apps, layouts::Layouts, calculator::Calculator, clipboard::Clipboard, emoji::Emojis, files::Files, i18n::{every, tr}, matching::Query, settings::Settings, system::Action, todo::Todo, Feature, Hint, Item, Outcome,
 };
 use super::tiler;
 use super::extensions::{shop::Shop, CommandRow, Extensions, PREFIX as EXTENSION};
@@ -84,6 +84,7 @@ impl Feature for Launcher {
 
     fn opened(&self) {
         self.extensions.rescan();
+        self.apps.refresh();
         if self.settings.get().files {
             self.files.refresh();
         }
@@ -402,7 +403,7 @@ fn web_url(id: &str) -> Option<String> {
 }
 
 fn found_by(typed: &Query, row: &CommandRow) -> bool {
-    [&row.title, &row.english, &row.extension, &row.extension_english].iter().any(|t| typed.score(t, false).is_some())
+    [&row.title, &row.extension].into_iter().chain(&row.names).any(|t| typed.score(t, false).is_some())
 }
 
 fn extension_row(row: CommandRow) -> Item {
@@ -419,21 +420,20 @@ fn command(id: String, title: &str, glyph: char) -> Item {
     }
 }
 
-/// Un comando se encuentra por su nombre en el idioma actual o en inglés.
+/// Un comando se encuentra por su nombre en cualquier idioma, se muestre en el que se muestre.
 fn matches_command(query: &str, name: &'static str) -> bool {
     let query = Query::new(query);
-    query.score(tr(name), false).or_else(|| query.score(name, false)).is_some()
+    every(name).any(|n| query.score(n, false).is_some())
 }
 
-/// En cualquier idioma se la encuentra por "store" y por "tienda".
+/// Con menos letras saldría casi siempre.
 fn finds_shop(query: &str) -> bool {
-    let typed = query.trim().to_lowercase();
-    typed.chars().count() >= 3 && (matches_command(query, SHOP) || "tienda".starts_with(&typed))
+    query.trim().chars().count() >= 3 && matches_command(query, SHOP)
 }
 
 fn starts_command(query: &str, name: &'static str) -> bool {
     let query = query.trim().to_lowercase();
-    query.len() >= 2 && [tr(name), name].iter().any(|n| n.to_lowercase().starts_with(&query))
+    query.len() >= 2 && every(name).any(|n| n.to_lowercase().starts_with(&query))
 }
 
 /// Primero `head`, luego las apps y los archivos, sin que unas tapen a los otros.
@@ -464,6 +464,15 @@ mod tests {
             .collect()
     }
 
+    /// Los tests corren en inglés.
+    #[test]
+    fn los_comandos_se_buscan_en_los_dos_idiomas() {
+        for (typed, name) in [("tienda", SHOP), ("historial", HISTORY), ("tareas", TODO), ("actualizaciones", UPDATES), ("window", WINDOWS), ("ventanas", WINDOWS)] {
+            assert!(matches_command(typed, name), "{typed}");
+        }
+        assert!(starts_command("apag", "Shut Down") && starts_command("shut", "Shut Down"));
+    }
+
     #[test]
     fn apagar_hay_que_nombrarlo() {
         assert!(starts_command("Shut", "Shut Down"));
@@ -488,9 +497,8 @@ mod tests {
         let row = CommandRow {
             id: "x".into(),
             title: "Buscar código".into(),
-            english: "Search Code".into(),
             extension: "Forja".into(),
-            extension_english: "Forge".into(),
+            names: vec!["Search Code".into(), "Forge".into()],
             picture: None,
         };
         for typed in ["buscar", "search", "forja", "forge"] {

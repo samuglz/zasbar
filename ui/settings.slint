@@ -117,6 +117,7 @@ export global SettingsState {
     in property <[string]> grids;
     in property <int> grid;
     callback choose-grid(int);
+    in property <bool> tiler-minimized;
     in property <[string]> gaps;
     in property <int> screen-gap;
     in property <int> window-gap;
@@ -490,6 +491,15 @@ export component SettingsPage inherits Rectangle {
                             options: SettingsState.gaps;
                             current: SettingsState.window-gap;
                             chosen(n) => { SettingsState.choose-gap(true, n); }
+                        }
+                        SettingRow {
+                            title: @tr("Minimized windows in the switcher");
+                            note: @tr("Choosing one restores it");
+                            Switch {
+                                label: @tr("Minimized windows in the switcher");
+                                on: SettingsState.tiler-minimized;
+                                toggled => { SettingsState.toggle("tiler-minimized"); }
+                            }
                         }
                         Text { height: 30px; text: @tr("Saved positions and layouts"); color: Theme.muted; font-size: 12px; vertical-alignment: bottom; }
                         if SettingsState.saved.length == 0: Text { height: 28px; text: @tr("Nothing yet: press G or L in the window panel"); color: Theme.muted; font-size: 12px; vertical-alignment: center; }

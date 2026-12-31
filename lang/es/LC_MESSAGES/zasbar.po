@@ -1115,3 +1115,15 @@ msgstr "sáb"
 
 msgid "Sun"
 msgstr "dom"
+
+msgid "Next Window"
+msgstr "Ventana siguiente"
+
+msgid "Previous Window"
+msgstr "Ventana anterior"
+
+msgid "Minimized windows in the switcher"
+msgstr "Ventanas minimizadas en el selector"
+
+msgid "Choosing one restores it"
+msgstr "Al elegir una se restaura"

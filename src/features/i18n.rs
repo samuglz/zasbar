@@ -38,6 +38,11 @@ pub fn tr(text: &'static str) -> &'static str {
     catalog.and_then(|c| c.get(text).copied()).unwrap_or(text)
 }
 
+/// El original y sus traducciones: lo que se busca se encuentra en cualquier idioma.
+pub fn every(text: &'static str) -> impl Iterator<Item = &'static str> {
+    [text].into_iter().chain(CATALOGS.iter().filter_map(move |c| c.get(text).copied()))
+}
+
 fn quoted<'a>(line: &'a str, key: &str) -> Option<&'a str> {
     line.strip_prefix(key)?.strip_prefix(" \"")?.strip_suffix('"')
 }
