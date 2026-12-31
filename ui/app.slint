@@ -184,8 +184,13 @@ export component Ui inherits Window {
                     // Lo demás es para su buscador.
                     return reject;
                 }
+                if (e.modifiers.control && (e.text == Key.Tab || e.text == Key.Backtab)) {
+                    Tiler.press(e.modifiers.shift || e.text == Key.Backtab ? "previous-window" : "next-window");
+                    return accept;
+                }
                 if (e.modifiers.control || e.modifiers.alt || e.modifiers.meta) { return accept; }
-                if (e.text == Key.Escape) { root.dismiss(); }
+                if (e.text == Key.Escape && Tiler.switching) { Tiler.switching = false; }
+                else if (e.text == Key.Escape) { root.dismiss(); }
                 else if (e.text == Key.Return) { Tiler.press("max"); }
                 else if (e.text == Key.Tab) { Tiler.press("next"); }
                 else if (e.text == Key.Backtab) { Tiler.press("previous"); }

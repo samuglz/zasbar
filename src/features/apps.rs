@@ -1,19 +1,26 @@
 use super::i18n::tr;
 use super::{matching::Query, usage::Usage, Feature, Hint, Item, Outcome};
 use crate::platform::shell;
-use std::sync::{Arc, Mutex};
+use std::{
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
 
 const MAX_RESULTS: usize = 8;
+/// Pasado este tiempo, la lista se vuelve a pedir al abrir el buscador.
+const FRESH: Duration = Duration::from_secs(300);
 
 #[derive(Default)]
 pub struct Apps {
     list: Mutex<Vec<Item>>,
     usage: Arc<Usage>,
+    /// Cuándo se pidió la lista por última vez.
+    asked: Mutex<Option<Instant>>,
 }
 
 impl Apps {
     pub fn new(usage: Arc<Usage>) -> Self {
-        Self { list: Mutex::default(), usage }
+        Self { list: Mutex::default(), usage, asked: Mutex::default() }
     }
 
     pub fn title(&self, id: &str) -> Option<String> {
@@ -22,8 +29,26 @@ impl Apps {
 
     /// Lento (~1 s): llamar fuera del hilo de la interfaz.
     pub fn load(&self) {
-        let apps = parse(&shell::start_apps());
-        *self.list.lock().unwrap() = apps;
+        *self.asked.lock().unwrap() = Some(Instant::now());
+        self.replace(parse(&shell::start_apps()));
+    }
+
+    /// Recoge en segundo plano las apps instaladas después de arrancar.
+    pub fn refresh(self: &Arc<Self>) {
+        // Sin la primera carga no hay nada que renovar.
+        if self.asked.lock().unwrap().is_none_or(|t| t.elapsed() < FRESH) {
+            return;
+        }
+        *self.asked.lock().unwrap() = Some(Instant::now());
+        let apps = self.clone();
+        std::thread::spawn(move || apps.load());
+    }
+
+    /// Si Windows no responde, se queda la lista de antes.
+    fn replace(&self, apps: Vec<Item>) {
+        if !apps.is_empty() {
+            *self.list.lock().unwrap() = apps;
+        }
     }
 }
 
@@ -81,6 +106,16 @@ fn search(apps: &[Item], query: &str, usage: &Usage) -> Vec<Item> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn una_lista_vacia_no_borra_la_de_antes() {
+        let apps = Apps::default();
+        apps.replace(parse("Uno\tuno\n"));
+        apps.replace(Vec::new());
+        assert_eq!(apps.title("uno").as_deref(), Some("Uno"));
+        apps.replace(parse("Dos\tdos\n"));
+        assert_eq!((apps.title("uno"), apps.title("dos").is_some()), (None, true));
+    }
 
     #[test]
     fn parsea_y_ordena() {

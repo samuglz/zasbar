@@ -112,10 +112,14 @@ unsafe fn window_id(window: HWND) -> Option<String> {
     id.filter(|id| !id.is_empty())
 }
 
-/// La trae delante de las demás.
+/// La trae delante de las demás, restaurándola si estaba minimizada.
 pub fn raise(hwnd: isize) {
+    let window = HWND(hwnd as _);
     unsafe {
-        let _ = SetForegroundWindow(HWND(hwnd as _));
+        if IsIconic(window).as_bool() {
+            let _ = ShowWindow(window, SW_RESTORE);
+        }
+        let _ = SetForegroundWindow(window);
     }
 }
 /// El rectángulo de Windows (con el borde invisible) y el que se ve.

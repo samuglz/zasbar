@@ -12,6 +12,8 @@ use std::{
 const MAX_ENTRIES: usize = 200;
 /// Textos mayores no se guardan, para acotar la memoria.
 const MAX_BYTES: usize = 50_000;
+/// Tope de todo el historial junto: la memoria de Zasbar no llega a 20 MB.
+const MAX_TOTAL: usize = 2_000_000;
 const MAX_RESULTS: usize = 8;
 const TITLE_CHARS: usize = 90;
 
@@ -109,7 +111,20 @@ impl Feature for Clipboard {
 
 fn parse(data: &str) -> Vec<String> {
     // El texto del portapapeles nunca contiene NUL, así que sirve de separador.
-    data.split('\0').filter(|e| !e.is_empty()).take(MAX_ENTRIES).map(String::from).collect()
+    let mut entries = data.split('\0').filter(|e| !e.is_empty()).map(String::from).collect();
+    trim(&mut entries);
+    entries
+}
+
+/// Quita los más antiguos hasta que caben, en número y en tamaño.
+fn trim(entries: &mut Vec<String>) {
+    let mut total = 0;
+    let fit = entries.iter().take_while(|e| {
+        total += e.len();
+        total <= MAX_TOTAL
+    });
+    let fit = fit.count();
+    entries.truncate(fit.min(MAX_ENTRIES));
 }
 
 /// Pone `text` el primero, sin duplicados. Devuelve `false` si no se guarda.
@@ -119,7 +134,7 @@ fn add(entries: &mut Vec<String>, text: String) -> bool {
     }
     entries.retain(|e| *e != text);
     entries.insert(0, text);
-    entries.truncate(MAX_ENTRIES);
+    trim(entries);
     true
 }
 
@@ -159,5 +174,19 @@ mod tests {
             add(&mut entries, n.to_string());
         }
         assert_eq!(entries.len(), MAX_ENTRIES);
+    }
+
+    #[test]
+    fn el_historial_entero_tambien_tiene_tope() {
+        let big = |n: usize| format!("{n:05}{}", "x".repeat(MAX_BYTES - 5));
+        let fit = MAX_TOTAL / MAX_BYTES;
+        let mut entries = Vec::new();
+        for n in 0..fit + 3 {
+            add(&mut entries, big(n));
+        }
+        assert_eq!((entries.len(), entries[0].clone()), (fit, big(fit + 2)));
+        // Un archivo guardado antes del tope se recorta al leerlo.
+        let saved = (0..fit + 3).map(big).collect::<Vec<_>>().join("\0");
+        assert_eq!(parse(&saved).len(), fit);
     }
 }

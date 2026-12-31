@@ -29,6 +29,11 @@ export global Tiler {
     in property <[string]> grids;
     in property <int> grid;
     callback choose-grid(int);
+    // Los títulos de las ventanas que se pueden elegir, la elegida y si la lista está abierta.
+    in property <[string]> windows;
+    in property <int> window: -1;
+    in-out property <bool> switching;
+    callback choose-window(int);
     // Abre o cierra el menú `Ctrl+K`.
     callback menu();
     // Qué nombre se está pidiendo: 0 ninguno, 1 posición, 2 disposición.
@@ -87,13 +92,21 @@ export component TilerPanel inherits Rectangle {
     Text {
         x: 12px;
         y: 0px;
-        width: parent.width - 24px;
+        width: parent.width - 36px - switcher.width;
         height: 36px;
         text: Tiler.message != "" ? Tiler.message : Tiler.title;
         color: Tiler.message != "" ? Theme.warning : Theme.muted;
         font-size: 12px;
         overflow: elide;
         vertical-alignment: center;
+    }
+    switcher := Button {
+        x: parent.width - self.width - 12px;
+        y: 6px;
+        width: 96px;
+        height: 24px;
+        text: @tr("Windows") + " ▾";
+        clicked => { Tiler.switching = !Tiler.switching; }
     }
     for cell[i] in Tiler.cells: Cell {
         x: 12px + mod(i, 3) * 148px;
@@ -205,6 +218,54 @@ export component TilerPanel inherits Rectangle {
             clicked => {
                 Tiler.choose-grid(n);
                 root.picking = false;
+            }
+        }
+    }
+    if Tiler.switching: TouchArea { clicked => { Tiler.switching = false; } }
+    if Tiler.switching: Rectangle {
+        x: parent.width - self.width - 12px;
+        y: 34px;
+        width: 320px;
+        height: min(Tiler.windows.length, 10) * 28px + 8px;
+        background: Theme.background;
+        border-width: 1px;
+        border-color: Theme.border;
+        border-radius: 8px;
+        TouchArea { }
+        Flickable {
+            x: 4px;
+            y: 4px;
+            width: parent.width - 8px;
+            height: parent.height - 8px;
+            content-height: Tiler.windows.length * 28px;
+            // La elegida queda a la vista al abrir.
+            content-y: -clamp((Tiler.window - 9) * 28px, 0px, max(0px, Tiler.windows.length * 28px - self.height));
+            for name[n] in Tiler.windows: Rectangle {
+                y: n * 28px;
+                width: parent.width;
+                height: 28px;
+                border-radius: 5px;
+                background: n == Tiler.window || row.has-hover ? Theme.selected : transparent;
+                accessible-role: button;
+                accessible-label: name;
+                accessible-action-default => { Tiler.choose-window(n); }
+                Text {
+                    x: 8px;
+                    width: parent.width - 16px;
+                    height: parent.height;
+                    text: name;
+                    color: Theme.text;
+                    font-size: 13px;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+                row := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        Tiler.switching = false;
+                        Tiler.choose-window(n);
+                    }
+                }
             }
         }
     }

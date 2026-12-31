@@ -1,6 +1,6 @@
 //! Une el panel de ventanas y sus comandos con el cálculo y con Windows.
 
-use super::{fill_menu, hwnd, notify, view, Actions, Dialog, TileCell, Tiler, Ui};
+use super::{fill_menu, hwnd, notify, view, Actions, Dialog, TileCell, Tiler, Ui, View};
 use crate::{
     features::{actions::action, i18n::tr, layouts::{self, Saved, Spot}, settings::{grid_of, Values, GRIDS}, tiler, Notice},
     platform::{arrange::{self, Snapshot}, screen::{self, Area, Screen}, window},
@@ -31,7 +31,12 @@ pub fn open(ui: &Ui) {
     state.set_message(SharedString::default());
     state.set_naming(0);
     state.set_nested(!view().back.borrow().is_empty());
+    state.set_switching(false);
     show_grid(ui);
+    // La lista se fija al abrir: así avanzar y retroceder no cambia de orden al traerlas.
+    let minimized = settings().tiler_minimized;
+    let ours = view();
+    *ours.windows.borrow_mut() = arrange::list().into_iter().filter(|w| minimized || !w.minimized).map(|w| w.hwnd).collect();
     state.set_open(true);
     load(ui);
     super::place_on(ui, &screen::area(Screen::ActiveWindow, view().previous.get()));
@@ -59,6 +64,36 @@ pub fn choose_grid(ui: &Ui, n: i32) {
     show_grid(ui);
 }
 
+/// El panel pasa a actuar sobre la ventana `n` de la lista, sin moverse de sitio.
+pub fn choose_window(ui: &Ui, n: i32) {
+    let Some(target) = usize::try_from(n).ok().and_then(|n| view().windows.borrow().get(n).copied()) else { return };
+    if arrange::snapshot(target).is_none() {
+        ui.global::<Tiler>().set_message(tr("There is no window to move").into());
+        return;
+    }
+    view().previous.set(target);
+    arrange::raise(target);
+    refresh(ui, Ok(()));
+}
+
+/// Las cerradas desde que se abrió el panel salen del selector.
+fn forget_closed(view: &View) {
+    view.windows.borrow_mut().retain(|&w| arrange::snapshot(w).is_some());
+}
+
+/// La siguiente o la anterior, saltando las que ya se han cerrado.
+fn switch_window(ui: &Ui, forward: bool) {
+    let view = view();
+    forget_closed(&view);
+    let (current, count) = {
+        let windows = view.windows.borrow();
+        (windows.iter().position(|&w| w == view.previous.get()), windows.len())
+    };
+    if let Some(n) = tiler::step(current, count, forward) {
+        choose_window(ui, n as i32);
+    }
+}
+
 /// Abre o cierra el menú con todo lo que se puede hacer en el panel.
 pub fn menu(ui: &Ui) {
     let state = ui.global::<Actions>();
@@ -70,6 +105,8 @@ pub fn menu(ui: &Ui) {
         action(0, "max", tr("Maximize"), "↵"),
         action(0, "next", tr("Next Screen"), "Tab"),
         action(0, "previous", tr("Previous Screen"), "⇧ Tab"),
+        action(0, "next-window", tr("Next Window"), "Ctrl Tab"),
+        action(0, "previous-window", tr("Previous Window"), "Ctrl ⇧ Tab"),
         action(0, "undo", tr("Undo"), "⌫"),
         action(1, "width", tr("Width"), "H"),
         action(1, "height", tr("Height"), "V"),
@@ -169,6 +206,14 @@ fn keep(ui: &Ui, name: &str, spots: Vec<Spot>) {
 fn load(ui: &Ui) {
     let state = ui.global::<Tiler>();
     let target = view().previous.get();
+    {
+        let view = view();
+        forget_closed(&view);
+        let windows = view.windows.borrow();
+        let titles: Vec<SharedString> = windows.iter().map(|&w| arrange::title(w).into()).collect();
+        state.set_windows(ModelRc::new(VecModel::from(titles)));
+        state.set_window(windows.iter().position(|&w| w == target).map_or(-1, |n| n as i32));
+    }
     let Some(now) = arrange::snapshot(target) else {
         state.set_title(SharedString::default());
         state.set_message(tr("There is no window to move").into());
@@ -191,6 +236,9 @@ fn load(ui: &Ui) {
 
 /// Una tecla o un botón del panel.
 pub fn press(ui: &Ui, key: &str) {
+    if key == "next-window" || key == "previous-window" {
+        return switch_window(ui, key == "next-window");
+    }
     let done = act(view().previous.get(), key);
     refresh(ui, done);
 }

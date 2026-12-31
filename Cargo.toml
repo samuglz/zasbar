@@ -46,6 +46,10 @@ slint-build = "1.19"
 # Mete el icono dentro del .exe (solo al compilar).
 embed-resource = "3"
 
+[dev-dependencies]
+# Pulsa teclas en la interfaz sin abrir ventanas. La misma versión que Slint.
+i-slint-backend-testing = "=1.19.1"
+
 [profile.release]
 lto = true
 strip = true
