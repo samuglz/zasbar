@@ -4,8 +4,8 @@ use std::{
     process::Command,
 };
 use windows::{
-    core::{w, HSTRING, PCWSTR},
-    Win32::{Storage::EnhancedStorage::PKEY_Link_TargetParsingPath, System::Com::{CoInitializeEx, CoTaskMemFree, COINIT_APARTMENTTHREADED}, UI::Shell::*, UI::WindowsAndMessaging::SW_SHOWNORMAL},
+    core::{w, HSTRING, PCSTR, PCWSTR, PSTR},
+    Win32::{Storage::EnhancedStorage::PKEY_Link_TargetParsingPath, System::Com::{CoInitializeEx, CoTaskMemFree, COINIT_APARTMENTTHREADED}, UI::Shell::*, UI::WindowsAndMessaging::{CreatePopupMenu, DestroyMenu, SW_SHOWNORMAL}},
 };
 
 /// Un programa de Windows con su ruta completa, para no ejecutar otro con el mismo nombre que
@@ -94,6 +94,38 @@ pub fn run_as_admin(path: &Path) -> bool {
     result.0 as usize > 32
 }
 
+/// Las apps de la Tienda (Terminal, PowerShell 7) no tienen ruta: se busca «runas» en su menú
+/// contextual, como hace Inicio. Con `run`, además lo ejecuta.
+pub fn store_app_as_admin(id: &str, run: bool) -> bool {
+    // Solo sus identificadores llevan «!».
+    if !id.contains('!') {
+        return false;
+    }
+    let name = HSTRING::from(format!("shell:AppsFolder\\{id}"));
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let item: windows::core::Result<IShellItem> = SHCreateItemFromParsingName(&name, None);
+        let Ok(menu) = item.and_then(|i| i.BindToHandler::<_, IContextMenu>(None, &BHID_SFUIObject)) else { return false };
+        let Ok(popup) = CreatePopupMenu() else { return false };
+        // Devuelve cuántas órdenes ha puesto.
+        let count = menu.QueryContextMenu(popup, 0, 1, 0x7FFF, CMF_NORMAL).0.max(0) as usize;
+        let runas = (0..count).find(|&n| {
+            let mut verb = [0u16; 64];
+            menu.GetCommandString(n, GCS_VERBW, None, PSTR(verb.as_mut_ptr().cast()), verb.len() as u32).is_ok()
+                && String::from_utf16_lossy(&verb).trim_end_matches('\0').eq_ignore_ascii_case("runas")
+        });
+        let done = runas.is_some_and(|n| {
+            !run || {
+                // Un número en lugar del nombre es la posición de la orden.
+                let command = CMINVOKECOMMANDINFO { cbSize: size_of::<CMINVOKECOMMANDINFO>() as u32, lpVerb: PCSTR(n as *const u8), nShow: SW_SHOWNORMAL.0, ..Default::default() };
+                menu.InvokeCommand(&command).is_ok()
+            }
+        });
+        let _ = DestroyMenu(popup);
+        done
+    }
+}
+
 /// Instalador de Inno Setup sin preguntas: cierra Zasbar, lo sustituye y lo abre.
 pub fn run_installer(setup: &Path) -> bool {
     Command::new(setup).args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]).spawn().is_ok()
@@ -124,6 +156,14 @@ pub fn open_uri(uri: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    #[ignore = "depende de las apps instaladas"]
+    fn la_terminal_de_la_tienda_se_puede_abrir_como_administrador() {
+        // Solo pregunta: no abre nada.
+        assert!(super::store_app_as_admin("Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", false));
+        assert!(!super::store_app_as_admin("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", false));
+    }
+
     use std::io::{BufRead, BufReader, Write};
 
     #[test]
