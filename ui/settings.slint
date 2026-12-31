@@ -90,6 +90,7 @@ export global SettingsState {
     in property <bool> autostart;
     in property <bool> check-updates;
     in property <bool> calculator;
+    in property <bool> windows-pages;
     in property <string> rem-px;
     in property <bool> files;
     in property <bool> record-clipboard;
@@ -427,6 +428,15 @@ export component SettingsPage inherits Rectangle {
                     }
 
                     if SettingsState.tab == 6: VerticalLayout {
+                        SettingRow {
+                            title: @tr("Windows Settings pages");
+                            note: @tr("Open them from the search box");
+                            Switch {
+                                label: @tr("Windows Settings pages");
+                                on: SettingsState.windows-pages;
+                                toggled => { SettingsState.toggle("windows-pages"); }
+                            }
+                        }
                         ShortcutRow {
                             title: @tr("Toggle Microphone Mute");
                             note: @tr("Direct shortcut. Backspace while recording removes it");

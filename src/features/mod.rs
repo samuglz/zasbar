@@ -13,6 +13,7 @@ pub mod launcher;
 pub mod magnifier;
 pub mod layouts;
 pub mod marks;
+mod pages;
 mod matching;
 pub mod settings;
 pub mod system;

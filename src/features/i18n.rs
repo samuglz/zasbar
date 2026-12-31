@@ -90,6 +90,7 @@ mod tests {
         texts.extend(crate::features::emoji::CATEGORIES.map(String::from));
         texts.extend(crate::features::system::Action::ALL.map(|a| a.name().to_string()));
         texts.extend(crate::features::tiler::COMMANDS.iter().map(|c| c.name.to_string()));
+        texts.extend(crate::features::pages::PAGES.iter().map(|p| p.name.to_string()));
         assert!(texts.len() > 60);
         for (language, _, po) in LANGUAGES {
             let catalog = parse(po);

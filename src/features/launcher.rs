@@ -1,6 +1,6 @@
 use super::{
     actions::{self, action, MenuAction}, marks::Marks, usage::Usage,
-    apps::Apps, layouts::Layouts, calculator::Calculator, clipboard::Clipboard, emoji::Emojis, files::Files, i18n::{every, tr}, magnifier, matching::Query, settings::Settings, system::Action, todo::Todo, Feature, Hint, Item, Outcome,
+    apps::Apps, layouts::Layouts, calculator::Calculator, clipboard::Clipboard, emoji::Emojis, files::Files, i18n::{every, tr}, magnifier, matching::Query, pages, settings::Settings, system::Action, todo::Todo, Feature, Hint, Item, Outcome,
 };
 use super::tiler;
 use super::extensions::{shop::Shop, CommandRow, Extensions, PREFIX as EXTENSION};
@@ -37,6 +37,9 @@ const MAGNIFIER_GLYPH: char = '\u{E8A3}';
 /// Delante del id de un comando de ventanas.
 const PLACE: &str = ">ventana:";
 const PLACE_GLYPH: char = '\u{E7F4}';
+/// Delante del id de una página de Ajustes de Windows.
+const PAGE: &str = ">ajustes:";
+const PAGE_GLYPH: char = '\u{E713}';
 /// Cuántos comandos de ventanas caben en una búsqueda sin tapar lo demás.
 const MAX_PLACES: usize = 6;
 
@@ -151,11 +154,16 @@ impl Feature for Launcher {
             });
         }
         let mut apps = self.apps.search(query);
+        // Detrás de las apps, para no taparlas.
+        if enabled.windows_pages {
+            apps.extend(pages::search(query).into_iter().map(page_row));
+        }
         // Sin nada escrito, los favoritos van aparte y arriba.
         let favorites: Vec<Item> = if query.is_empty() {
             self.favorites
                 .all()
                 .into_iter()
+                .filter(|(id, _)| enabled.windows_pages || !id.starts_with(PAGE))
                 .filter_map(|(id, title)| if id.starts_with(EXTENSION) { self.extension_favorite(&id) } else { favorite(id, title) })
                 .collect()
         } else {
@@ -276,6 +284,12 @@ impl Feature for Launcher {
                 Some(action) => Outcome::Notify(action.perform()),
                 None => Outcome::Stay,
             }
+        } else if let Some(page) = windows_page(id) {
+            if pages::open(page) {
+                Outcome::Close
+            } else {
+                Outcome::Stay
+            }
         } else if let Some(place) = window_command(id) {
             Outcome::Window(place.id.into())
         } else if let Some(name) = id.strip_prefix(SAVED) {
@@ -341,6 +355,14 @@ fn window_command(id: &str) -> Option<&'static tiler::Command> {
     tiler::COMMANDS.iter().find(|c| c.id == id)
 }
 
+fn windows_page(id: &str) -> Option<&'static pages::Page> {
+    pages::get(id.strip_prefix(PAGE)?)
+}
+
+fn page_row(page: &pages::Page) -> Item {
+    Item { detail: tr("Windows Settings").into(), ..command(format!("{PAGE}{}", page.id), tr(page.name), PAGE_GLYPH) }
+}
+
 /// Nombre en inglés y símbolo de un comando.
 fn known_command(id: &str) -> Option<(&'static str, char)> {
     match id {
@@ -353,6 +375,7 @@ fn known_command(id: &str) -> Option<(&'static str, char)> {
         SHOP_ID => Some((SHOP, SHOP_GLYPH)),
         MAGNIFIER_ID => Some((MAGNIFIER, MAGNIFIER_GLYPH)),
         _ if id.starts_with(PLACE) => window_command(id).map(|c| (c.name, PLACE_GLYPH)),
+        _ if id.starts_with(PAGE) => windows_page(id).map(|p| (p.name, PAGE_GLYPH)),
         _ => {
             let action = Action::ALL.get(id.strip_prefix(SYSTEM)?.parse::<usize>().ok()?)?;
             Some((action.name(), action.glyph()))
@@ -368,6 +391,9 @@ fn favorite(id: String, title: String) -> Option<Item> {
     }
     if id.starts_with(SAVED) {
         return Some(command(id, &title, PLACE_GLYPH));
+    }
+    if let Some(page) = windows_page(&id) {
+        return Some(page_row(page));
     }
     if let Some((name, glyph)) = known_command(&id) {
         return Some(command(id, tr(name), glyph));
