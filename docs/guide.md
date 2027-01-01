@@ -102,8 +102,8 @@ saved it, Zasbar looks for it there, and tells you when it can't find it.
 ## Clipboard history
 
 `Alt+Shift+V` lists what you copied. `Enter` pastes it into the window you came from and
-`Shift+Del` deletes it. It keeps text only, stored unencrypted on your computer; you can turn it
-off or clear it in **Settings → Clipboard**.
+`Shift+Del` deletes it. It keeps text only, stored on your computer
+and encrypted for your Windows account; you can turn it off or clear it in **Settings → Clipboard**.
 
 ![The clipboard history](images/clipboard.png)
 

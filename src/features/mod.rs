@@ -105,15 +105,20 @@ mod tests {
 /// Lee un archivo de datos. Devuelve también dónde guardar: en ninguna parte si existe pero
 /// no se pudo leer, para no sobrescribirlo.
 fn read_data(file: Option<PathBuf>) -> (String, Option<PathBuf>) {
+    let (bytes, file) = read_bytes(file);
+    (String::from_utf8_lossy(&bytes).into_owned(), file)
+}
+
+fn read_bytes(file: Option<PathBuf>) -> (Vec<u8>, Option<PathBuf>) {
     match file.as_ref().map(fs::read) {
-        Some(Ok(bytes)) => (String::from_utf8_lossy(&bytes).into_owned(), file),
-        Some(Err(e)) if e.kind() != io::ErrorKind::NotFound => (String::new(), None),
-        _ => (String::new(), file),
+        Some(Ok(bytes)) => (bytes, file),
+        Some(Err(e)) if e.kind() != io::ErrorKind::NotFound => (Vec::new(), None),
+        _ => (Vec::new(), file),
     }
 }
 
 /// Escribe en un temporal y lo renombra, para no dejar el archivo a medias.
-fn write_data(file: &Path, content: &str) {
+fn write_data(file: &Path, content: impl AsRef<[u8]>) {
     // Con el número de proceso: la app y el conector guardan a la vez los mismos archivos.
     let temp = file.with_extension(format!("{}.tmp", std::process::id()));
     let result = file
@@ -121,7 +126,7 @@ fn write_data(file: &Path, content: &str) {
         .map_or(Ok(()), fs::create_dir_all)
         .and_then(|_| fs::File::create(&temp))
         // Al disco antes de renombrar: un corte de luz no deja el archivo vacío.
-        .and_then(|mut f| f.write_all(content.as_bytes()).and_then(|_| f.sync_all()))
+        .and_then(|mut f| f.write_all(content.as_ref()).and_then(|_| f.sync_all()))
         .and_then(|_| fs::rename(&temp, file));
     if result.is_err() {
         SAVE_FAILED.store(true, Ordering::Relaxed);
