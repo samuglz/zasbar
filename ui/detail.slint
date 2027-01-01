@@ -220,7 +220,8 @@ export component DetailPage inherits Rectangle {
             spacing: 6px;
             Image {
                 width: root.main-width - 40px;
-                height: self.width * 0.625;
+                // Que quepa entera, con sus flechas, sin tener que bajar.
+                height: min(self.width * 0.625, root.height - root.head - 56px);
                 source: Page.shot;
                 image-fit: contain;
                 accessible-role: image;
