@@ -618,6 +618,9 @@ msgstr "Nombre de esta disposición"
 msgid "Name of this position"
 msgstr "Nombre de esta posición"
 
+msgid "Some apps in this layout are no longer where they were"
+msgstr "Algunas apps de esta disposición ya no están donde estaban"
+
 msgid "There are no windows to save"
 msgstr "No hay ventanas que guardar"
 

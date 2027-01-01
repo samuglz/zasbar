@@ -108,3 +108,40 @@ fn esc_cierra_primero_lo_que_esta_encima() {
 
     assert_eq!(press(&ui, &seen, &[], Key::Escape), ["dismiss"]);
 }
+
+#[test]
+fn en_la_bienvenida_se_llega_a_los_botones() {
+    let (ui, seen) = window();
+    let state = ui.global::<super::SettingsState>();
+    let recorded = seen.clone();
+    state.on_record(move |target| recorded.borrow_mut().push(format!("record {target}")));
+    state.set_welcome(true);
+    ui.invoke_focus_keys();
+    press(&ui, &seen, &[], Key::Tab);
+    assert_eq!(press(&ui, &seen, &[], " "), ["record 1"]);
+}
+
+#[test]
+fn las_cajas_del_sistema_siguen_el_tema() {
+    use slint::language::ColorScheme;
+    let (ui, _) = window();
+    for (light, scheme) in [(true, ColorScheme::Light), (false, ColorScheme::Dark)] {
+        ui.global::<super::Theme>().set_light(light);
+        slint::platform::update_timers_and_animations();
+        assert_eq!(ui.global::<super::Palette>().get_color_scheme(), scheme);
+    }
+}
+
+#[test]
+fn cerrar_un_panel_no_olvida_de_donde_venia_el_formulario() {
+    use crate::features::{apps::Apps, extensions::fields};
+    let (ui, _) = window();
+    let field = fields::parse(&serde_json::json!({"name": "a", "title": "A"})).unwrap();
+    super::form::show(&ui, 1, vec![field], false);
+    super::form::edit(0, super::form::Edit::Text("x".into()));
+    super::view().back.borrow_mut().push(std::sync::Arc::new(Apps::default()));
+    ui.global::<ColorPanel>().set_open(true);
+    super::dismiss(&ui);
+    assert!(!ui.global::<ColorPanel>().get_open());
+    assert_eq!(super::view().back.borrow().len(), 1);
+}

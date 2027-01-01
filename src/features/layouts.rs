@@ -113,6 +113,36 @@ pub fn label(app: &str) -> String {
     package.rsplit('.').next().unwrap_or(package).into()
 }
 
+/// Dónde está ahora el ejecutable guardado. Hay apps (Discord, Slack) que cambian de carpeta en
+/// cada versión: se busca en las carpetas hermanas que solo difieren en los números, y manda la
+/// versión más alta.
+pub fn locate(saved: &Path) -> Option<PathBuf> {
+    if saved.is_file() {
+        return Some(saved.into());
+    }
+    let (file, folder) = (saved.file_name()?, saved.parent()?);
+    let split = |name: &std::ffi::OsStr| {
+        let name = name.to_string_lossy().to_lowercase();
+        let words: String = name.chars().filter(|c| !c.is_ascii_digit() && *c != '.').collect();
+        let version: Vec<u64> = name.split(|c: char| !c.is_ascii_digit()).filter_map(|n| n.parse().ok()).collect();
+        (words, version)
+    };
+    let (words, version) = split(folder.file_name()?);
+    if version.is_empty() {
+        return None;
+    }
+    std::fs::read_dir(folder.parent()?)
+        .ok()?
+        .flatten()
+        .filter_map(|entry| {
+            let (other, version) = split(&entry.file_name());
+            let found = entry.path().join(file);
+            (other == words && found.is_file()).then_some((version, found))
+        })
+        .max()
+        .map(|(_, path)| path)
+}
+
 /// Un nombre que quepa en el archivo y en el de ajustes.
 pub fn clean(name: &str) -> String {
     name.replace(['\t', '\n', '\r', '='], " ").trim().into()
@@ -207,6 +237,24 @@ mod tests {
         assert_eq!(clean(" a=b\tc "), "a b c");
         assert_eq!(label("Microsoft.WindowsTerminal_8wekyb3d8bbwe!App"), "WindowsTerminal");
         assert_eq!(label(r"C:\x\brave.exe"), "brave");
+    }
+
+    #[test]
+    fn encuentra_la_app_en_la_carpeta_de_la_version_nueva() {
+        let root = std::env::temp_dir().join(format!("zasbar-version-{}", std::process::id()));
+        for folder in ["app-1.0.9", "app-1.0.10", "app-1.0.11", "otra-2.0.0"] {
+            std::fs::create_dir_all(root.join(folder)).unwrap();
+        }
+        for file in ["app-1.0.9/d.exe", "app-1.0.10/d.exe", "otra-2.0.0/d.exe"] {
+            std::fs::write(root.join(file), "").unwrap();
+        }
+        // La que sigue ahí es la suya; si no, la versión más alta que tenga el ejecutable.
+        assert_eq!(locate(&root.join("app-1.0.9/d.exe")), Some(root.join("app-1.0.9/d.exe")));
+        assert_eq!(locate(&root.join("app-1.0.8/d.exe")), Some(root.join("app-1.0.10/d.exe")));
+        // Otra carpeta con un ejecutable del mismo nombre no es esta app.
+        assert_eq!(locate(&root.join("nada-1.0/d.exe")), None);
+        assert_eq!(locate(&root.join("app-1.0.8/falta.exe")), None);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

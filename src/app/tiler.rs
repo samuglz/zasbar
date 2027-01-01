@@ -318,21 +318,26 @@ fn apply(target: isize, saved: &Saved) -> Result<(), &'static str> {
     let mut waiting = view.waiting.borrow_mut();
     // Lo que ya se está esperando no se abre otra vez.
     let mut launched: Vec<String> = waiting.0.iter().map(|s| s.app.clone()).collect();
+    let mut lost = false;
     for spot in &missing {
         if launched.contains(&spot.app) {
             continue;
         }
         launched.push(spot.app.clone());
         if Path::new(&spot.app).is_absolute() {
-            shell::open_path(Path::new(&spot.app));
+            match layouts::locate(Path::new(&spot.app)) {
+                Some(path) => _ = shell::open_path(&path),
+                None => lost = true,
+            }
         } else {
             shell::open_app(&spot.app);
         }
     }
+    let done = if lost { Err(tr("Some apps in this layout are no longer where they were")) } else { Ok(()) };
     layouts::queue(&mut waiting.0, &saved.spots, missing);
     if waiting.0.is_empty() {
         waiting.1.clear();
-        return Ok(());
+        return done;
     }
     waiting.1.extend(used);
     drop(waiting);
@@ -351,7 +356,7 @@ fn apply(target: isize, saved: &Saved) -> Result<(), &'static str> {
             view.launching.stop();
         }
     });
-    Ok(())
+    done
 }
 /// Coloca los huecos que ya tienen ventana y los quita de `pending`.
 fn place_open(pending: &mut Vec<Spot>, used: &mut Vec<isize>) {

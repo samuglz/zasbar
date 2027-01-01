@@ -94,6 +94,9 @@ and so can the names of your saved positions and layouts. In **Settings → Wind
 grid, the margins and whether minimized windows appear when switching, and give commands a direct
 shortcut.
 
+A layout also opens the apps that are closed. If an app moved to a new version folder since you
+saved it, Zasbar looks for it there, and tells you when it can't find it.
+
 ![The window management panel](images/windows.png)
 
 ## Clipboard history

@@ -59,7 +59,7 @@ impl Name {
             Some(WORD)
         } else if inside {
             Some(INSIDE)
-        } else if self.jumps(word, 0, None) {
+        } else if self.jumps(word) {
             Some(JUMPS)
         } else {
             (loose && word.len() >= 3 && self.in_order(word)).then_some(LOOSE)
@@ -67,13 +67,20 @@ impl Name {
     }
 
     /// Cada letra sigue a la anterior o empieza otra palabra.
-    fn jumps(&self, word: &[char], from: usize, last: Option<usize>) -> bool {
-        let Some((&wanted, rest)) = word.split_first() else { return true };
-        (from..self.chars.len()).any(|at| {
-            self.chars[at] == wanted
-                && (self.starts[at] || last.is_some_and(|l| l + 1 == at))
-                && self.jumps(rest, at + 1, Some(at))
-        })
+    fn jumps(&self, word: &[char]) -> bool {
+        // Dónde puede caer la letra actual, letra a letra: sin probar cada combinación, que con
+        // muchas palabras crece sin medida.
+        let mut ends = vec![false; self.chars.len()];
+        for (n, &wanted) in word.iter().enumerate() {
+            let (mut before, mut previous) = (n == 0, false);
+            for (at, end) in ends.iter_mut().enumerate() {
+                let was = *end;
+                *end = self.chars[at] == wanted && (previous || (self.starts[at] && before));
+                before |= was;
+                previous = was;
+            }
+        }
+        ends.contains(&true)
     }
 
     /// La primera letra empieza palabra y el resto aparece en orden.
@@ -125,6 +132,13 @@ mod tests {
 
     fn score(name: &str, query: &str) -> Option<u8> {
         Query::new(query).score(name, true)
+    }
+
+    #[test]
+    fn un_nombre_con_muchas_palabras_no_se_eterniza() {
+        // Probando cada combinación, esto no terminaría nunca.
+        let name = "a_".repeat(60) + "xb";
+        assert_eq!(score(&name, &("a".repeat(20) + "b")), Some(LOOSE));
     }
 
     #[test]
