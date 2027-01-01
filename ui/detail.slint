@@ -59,6 +59,11 @@ export global Page {
     in property <string> name;
     in property <string> subtitle;
     in property <[Fact]> facts;
+    // Las capturas de la ficha: solo llega la que se ve.
+    in property <image> shot;
+    in property <int> shot-count;
+    in property <int> shot-index;
+    callback turn(int);
     // "Loading…", un error o el aviso de texto recortado.
     in property <string> status;
     in property <bool> failed;
@@ -71,6 +76,32 @@ component Rich inherits StyledText {
     default-font-size: 14px;
     link-color: Theme.link;
     link-clicked(url) => { Page.link(url); }
+}
+
+component Arrow inherits Rectangle {
+    in property <string> glyph;
+    in property <string> name;
+    in property <bool> usable;
+    callback clicked();
+
+    width: 28px;
+    height: 24px;
+    border-radius: 6px;
+    background: touch.has-hover && root.usable ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-action-default => { root.clicked(); }
+    Text {
+        text: root.glyph;
+        color: root.usable ? Theme.text : Theme.muted;
+        font-size: 18px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
 }
 
 export component DetailPage inherits Rectangle {
@@ -183,6 +214,41 @@ export component DetailPage inherits Rectangle {
             color: Page.failed ? Theme.danger-text : Theme.muted;
             font-size: 12px;
             wrap: word-wrap;
+        }
+        if Page.sheet && Page.shot-count > 0: VerticalLayout {
+            padding-bottom: 16px;
+            spacing: 6px;
+            Image {
+                width: root.main-width - 40px;
+                // Que quepa entera, con sus flechas, sin tener que bajar.
+                height: min(self.width * 0.625, root.height - root.head - 56px);
+                source: Page.shot;
+                image-fit: contain;
+                accessible-role: image;
+                accessible-label: @tr("Screenshot");
+            }
+            if Page.shot-count > 1: HorizontalLayout {
+                alignment: center;
+                spacing: 8px;
+                Arrow {
+                    glyph: "‹";
+                    name: @tr("Previous screenshot");
+                    usable: Page.shot-index > 0;
+                    clicked => { Page.turn(-1); }
+                }
+                Text {
+                    text: (Page.shot-index + 1) + " / " + Page.shot-count;
+                    color: Theme.muted;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+                Arrow {
+                    glyph: "›";
+                    name: @tr("Next screenshot");
+                    usable: Page.shot-index < Page.shot-count - 1;
+                    clicked => { Page.turn(1); }
+                }
+            }
         }
         for block[i] in Page.blocks: VerticalLayout {
             // El aire de antes: más ante un título y menos entre los elementos de una lista.

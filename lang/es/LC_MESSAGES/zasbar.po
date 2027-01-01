@@ -879,6 +879,15 @@ msgstr "Versión"
 msgid "Updated"
 msgstr "Actualizada"
 
+msgid "Screenshot"
+msgstr "Captura"
+
+msgid "Previous screenshot"
+msgstr "Captura anterior"
+
+msgid "Next screenshot"
+msgstr "Captura siguiente"
+
 msgid "Description"
 msgstr "Descripción"
 

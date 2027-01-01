@@ -10,6 +10,7 @@ use serde_json::{json, Map, Value};
 use std::{fs, path::Path};
 
 pub(super) const MAX_FILES: usize = 30;
+pub(super) const MAX_SHOTS: usize = 3;
 pub(super) const MAX_TOTAL: u64 = 3 * 1024 * 1024;
 const MAX_CODE: u64 = 2 * 1024 * 1024;
 const MAX_LINE: usize = 500;
@@ -48,6 +49,8 @@ pub fn run(dir: &Path) -> (Value, bool) {
         }
     }
 
+    let shots = shots(&dir, &mut errors);
+
     let json = fs::read_to_string(dir.join("zasbar.json")).unwrap_or_default();
     let json = json.trim_start_matches('\u{feff}');
     let manifest = match manifest::parse(&id, json) {
@@ -65,7 +68,7 @@ pub fn run(dir: &Path) -> (Value, bool) {
         check_manifest(&dir, m, &serde_json::from_str(json).unwrap_or_default(), &mut errors);
     }
 
-    let card = manifest.filter(|_| errors.is_empty()).map(|m| card(&dir, &m, &files));
+    let card = manifest.filter(|_| errors.is_empty()).map(|m| card(&dir, &m, &files, &shots));
     let ok = card.is_some();
     (json!({"errors": errors, "warnings": warnings, "card": card}), ok)
 }
@@ -100,7 +103,25 @@ pub fn safe_name(name: &str) -> bool {
         && !numbered
 }
 
-/// Los archivos, con su tamaño. La única subcarpeta es `lang`.
+/// Las capturas de la ficha. No son parte de lo que se instala.
+fn shots(dir: &Path, errors: &mut Vec<String>) -> Vec<String> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(dir.join("screenshots")).into_iter().flatten().flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if safe_name(&name) && entry.path().is_file() && picture::screenshot(&entry.path()) {
+            found.push(name);
+        } else {
+            errors.push(format!("Not a valid screenshot (PNG, up to 1000 x 625 and 500 KB): screenshots/{name}"));
+        }
+    }
+    if found.len() > MAX_SHOTS {
+        errors.push(format!("More than {MAX_SHOTS} screenshots"));
+    }
+    found.sort();
+    found
+}
+
+/// Los archivos, con su tamaño. Las subcarpetas son `lang` y `screenshots`, que se lee aparte.
 fn files(dir: &Path, errors: &mut Vec<String>) -> Vec<(String, u64)> {
     let mut found = Vec::new();
     for prefix in ["", "lang/"] {
@@ -108,7 +129,7 @@ fn files(dir: &Path, errors: &mut Vec<String>) -> Vec<(String, u64)> {
             let name = entry.file_name().to_string_lossy().into_owned();
             let path = format!("{prefix}{name}");
             match entry.metadata() {
-                Ok(meta) if meta.is_dir() && path == "lang" => {}
+                Ok(meta) if meta.is_dir() && (path == "lang" || path == "screenshots") => {}
                 Ok(meta) if meta.is_file() && safe_name(&name) => found.push((path, meta.len())),
                 _ => errors.push(format!("Not allowed: {path}")),
             }
@@ -126,7 +147,7 @@ fn strings(file: &Path) -> bool {
 }
 
 /// Lo que la tienda enseña de ella antes de instalarla.
-fn card(dir: &Path, m: &Manifest, files: &[(String, u64)]) -> Value {
+fn card(dir: &Path, m: &Manifest, files: &[(String, u64)], shots: &[String]) -> Value {
     let shown = |m: &Manifest| json!({"title": m.title, "description": m.description, "commands": m.commands.iter().map(|c| &c.title).collect::<Vec<_>>()});
     let mut card = Map::new();
     for (code, _) in i18n::languages() {
@@ -143,6 +164,7 @@ fn card(dir: &Path, m: &Manifest, files: &[(String, u64)]) -> Value {
         ("oauth".into(), m.oauth.as_ref().map(|p| json!({"name": p.name, "hosts": p.hosts(), "clientId": p.app.as_ref().map(|a| &a.id), "scopes": p.scopes})).into()),
         ("programs".into(), m.programs.iter().map(|p| json!({"name": p.name, "url": p.url, "size": p.size})).collect()),
         ("icon".into(), json!(m.icon.as_ref().map(|i| json!({"light": i.light, "dark": i.dark})))),
+        ("screenshots".into(), json!(shots)),
         ("files".into(), json!(files.iter().map(|(path, size)| json!({"path": path, "size": size})).collect::<Vec<_>>())),
     ]);
     Value::Object(card)
@@ -225,6 +247,29 @@ mod tests {
             assert!(!ok && report["card"].is_null() && !report["errors"].as_array().unwrap().is_empty(), "{name}: {report}");
             fs::remove_dir_all(dir.parent().unwrap()).unwrap();
         }
+    }
+
+    #[test]
+    fn las_capturas_van_aparte() {
+        let png = [b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".as_slice(), &640u32.to_be_bytes(), &400u32.to_be_bytes()].concat();
+        let dir = good("capturas");
+        fs::create_dir(dir.join("screenshots")).unwrap();
+        fs::write(dir.join("screenshots/1.png"), &png).unwrap();
+        let (report, ok) = run(&dir);
+        assert!(ok, "{report}");
+        assert_eq!(report["card"]["screenshots"], json!(["1.png"]));
+        assert!(!report["card"]["files"].to_string().contains("screenshots"), "{report}");
+        for name in ["2.png", "3.png", "4.png"] {
+            fs::write(dir.join("screenshots").join(name), &png).unwrap();
+        }
+        assert!(!run(&dir).1);
+        fs::remove_file(dir.join("screenshots/4.png")).unwrap();
+        fs::write(dir.join("screenshots/3.png"), "no").unwrap();
+        assert!(!run(&dir).1);
+        fs::remove_file(dir.join("screenshots/3.png")).unwrap();
+        fs::create_dir(dir.join("screenshots/more")).unwrap();
+        assert!(!run(&dir).1);
+        fs::remove_dir_all(dir.parent().unwrap()).unwrap();
     }
 
     #[test]

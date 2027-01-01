@@ -1,6 +1,6 @@
 //! Qué hace cada tecla en cada panel: el reparto vive en `ui/app.slint`.
 
-use super::{Actions, ColorPanel, Dialog, Tiler, Ui};
+use super::{Actions, ColorPanel, Dialog, Page, Tiler, Ui};
 use slint::{
     platform::{Key, WindowEvent},
     ComponentHandle, SharedString,
@@ -144,4 +144,21 @@ fn cerrar_un_panel_no_olvida_de_donde_venia_el_formulario() {
     super::dismiss(&ui);
     assert!(!ui.global::<ColorPanel>().get_open());
     assert_eq!(super::view().back.borrow().len(), 1);
+}
+
+#[test]
+fn en_la_ficha_de_la_tienda() {
+    let (ui, seen) = window();
+    let page = ui.global::<Page>();
+    let turned = seen.clone();
+    page.on_turn(move |by| turned.borrow_mut().push(by.to_string()));
+    page.set_locked(true);
+    page.set_detail(true);
+    ui.invoke_focus_keys();
+    // Con una sola captura las flechas no piden nada.
+    page.set_shot_count(1);
+    assert!(press(&ui, &seen, &[], Key::RightArrow).is_empty());
+    page.set_shot_count(3);
+    assert_eq!(press(&ui, &seen, &[], Key::RightArrow), ["1"]);
+    assert_eq!(press(&ui, &seen, &[], Key::LeftArrow), ["-1"]);
 }

@@ -4,6 +4,9 @@ use std::{fs, path::Path};
 
 const MAX_FILE: u64 = 64 * 1024;
 const MAX_SIDE: u32 = 128;
+// Una captura se pinta entera: estos límites son la memoria que ocupa.
+pub const MAX_SHOT: u64 = 500 * 1024;
+const SHOT: (u32, u32) = (1000, 625);
 
 /// Si se puede pintar sin riesgo.
 pub fn valid(path: &Path) -> bool {
@@ -11,14 +14,20 @@ pub fn valid(path: &Path) -> bool {
     let Some(bytes) = small.then(|| fs::read(path).ok()).flatten() else { return false };
     match path.extension().and_then(|e| e.to_str()) {
         Some("svg") => std::str::from_utf8(&bytes).is_ok_and(self_contained),
-        Some("png") => fits(&bytes),
+        Some("png") => fits(&bytes, (MAX_SIDE, MAX_SIDE)),
         _ => false,
     }
 }
 
-fn fits(png: &[u8]) -> bool {
+/// Una captura de la ficha de la tienda.
+pub fn screenshot(path: &Path) -> bool {
+    let small = path.metadata().is_ok_and(|m| m.len() <= MAX_SHOT);
+    path.extension().is_some_and(|e| e == "png") && small && fs::read(path).is_ok_and(|bytes| fits(&bytes, SHOT))
+}
+
+fn fits(png: &[u8], (width, height): (u32, u32)) -> bool {
     let side = |at: usize| png.get(at..at + 4).and_then(|b| b.try_into().ok()).map(u32::from_be_bytes);
-    png.starts_with(b"\x89PNG\r\n\x1a\n") && png.get(12..16) == Some(b"IHDR") && [16, 20].into_iter().all(|at| side(at).is_some_and(|n| (1..=MAX_SIDE).contains(&n)))
+    png.starts_with(b"\x89PNG\r\n\x1a\n") && png.get(12..16) == Some(b"IHDR") && [(16, width), (20, height)].into_iter().all(|(at, max)| side(at).is_some_and(|n| (1..=max).contains(&n)))
 }
 
 /// Un SVG que no abre archivos del equipo (el lector lo haría) ni puede multiplicarse al pintarlo.
@@ -66,5 +75,21 @@ mod tests {
         }
         assert!(!check("f.svg", &[0x1f, 0x8b, 0x08, 0x00]));
         assert!(!check("g.ico", &png(16, 16)));
+    }
+
+    #[test]
+    fn limita_las_capturas() {
+        let shot = |name: &str, bytes: &[u8]| {
+            let file = std::env::temp_dir().join(format!("zasbar-captura-{}-{name}", std::process::id()));
+            fs::write(&file, bytes).unwrap();
+            let ok = screenshot(&file);
+            fs::remove_file(&file).unwrap();
+            ok
+        };
+        assert!(shot("a.png", &png(1000, 625)));
+        assert!(!shot("b.png", &png(1001, 625)));
+        assert!(!shot("c.png", &png(1000, 626)));
+        assert!(!shot("d.png", &[png(10, 10), vec![0; 500 * 1024]].concat()));
+        assert!(!shot("e.svg", b"<svg/>"));
     }
 }
