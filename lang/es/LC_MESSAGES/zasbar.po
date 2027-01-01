@@ -879,6 +879,9 @@ msgstr "Actualizada"
 msgid "Description"
 msgstr "Descripción"
 
+msgid "1 command"
+msgstr "1 comando"
+
 msgid "{} commands"
 msgstr "{} comandos"
 
