@@ -12,13 +12,19 @@ export struct TableRow {
     head: bool,
 }
 
-// `kind`: 0 título, 1 texto, 2 código, 3 tabla.
+// `kind`: 0 título, 1 texto, 2 código, 3 tabla, 4 elemento de lista (`level` es su nivel y
+// `code` su viñeta), 5 raya.
 export struct Block {
     kind: int,
     level: int,
     text: styled-text,
     code: string,
     rows: [TableRow],
+}
+
+export struct Fact {
+    title: string,
+    text: string,
 }
 
 // La vista de una extensión cuando no es la lista del comando. La rellena `app`.
@@ -46,6 +52,13 @@ export global Page {
     in property <int> key;
     in property <string> title;
     in property <[Block]> blocks;
+    // La ficha de la tienda: cabecera y una columna de datos junto al texto.
+    in property <bool> sheet;
+    in property <image> icon;
+    in property <bool> has-icon;
+    in property <string> name;
+    in property <string> subtitle;
+    in property <[Fact]> facts;
     // "Loading…", un error o el aviso de texto recortado.
     in property <string> status;
     in property <bool> failed;
@@ -60,18 +73,110 @@ component Rich inherits StyledText {
     link-clicked(url) => { Page.link(url); }
 }
 
-export component DetailPage inherits Flickable {
+export component DetailPage inherits Rectangle {
+    // Medir lo que hay dentro para repartirlo sería circular.
+    in property <length> window-width;
+    property <length> head: Page.sheet ? 76px : 0px;
+    property <length> side: Page.sheet ? 232px : 0px;
+    property <length> main-width: root.window-width - 2px - root.side;
     property <int> shown: Page.key;
-    changed shown => { self.content-y = 0px; }
-    content-height: max(self.height, box.preferred-height);
-
-    public function scroll(by: length) {
-        self.content-y = max(min(0px, self.height - self.content-height), min(0px, self.content-y - by));
+    changed shown => {
+        main.content-y = 0px;
+        aside.content-y = 0px;
     }
 
+    // Las dos columnas se mueven a la vez, para llegar a todo con el teclado.
+    public function scroll(by: length) {
+        main.content-y = max(min(0px, main.height - main.content-height), min(0px, main.content-y - by));
+        aside.content-y = max(min(0px, aside.height - aside.content-height), min(0px, aside.content-y - by));
+    }
+
+    if Page.sheet: Rectangle {
+        y: 0px;
+        height: root.head;
+        if Page.has-icon: Image {
+            x: 20px;
+            y: 16px;
+            width: 44px;
+            height: 44px;
+            source: Page.icon;
+            image-fit: contain;
+        }
+        VerticalLayout {
+            x: Page.has-icon ? 78px : 20px;
+            width: parent.width - self.x - 20px;
+            alignment: center;
+            spacing: 4px;
+            Text {
+                text: Page.name;
+                color: Theme.text;
+                font-size: 20px;
+                font-weight: 600;
+                overflow: elide;
+            }
+            Text {
+                text: Page.subtitle;
+                color: Theme.muted;
+                font-size: 12px;
+                overflow: elide;
+            }
+        }
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: Theme.divider;
+        }
+    }
+
+    if Page.sheet: Rectangle {
+        x: root.main-width;
+        y: root.head;
+        width: 1px;
+        height: root.height - root.head;
+        background: Theme.divider;
+    }
+
+    aside := Flickable {
+        x: root.main-width + 1px;
+        y: root.head;
+        width: max(0px, root.side - 1px);
+        height: root.height - root.head;
+        visible: Page.sheet;
+        content-height: max(self.height, facts-box.preferred-height);
+        facts-box := VerticalLayout {
+            padding: 16px;
+            spacing: 14px;
+            alignment: start;
+            for fact in Page.facts: VerticalLayout {
+                spacing: 3px;
+                Text {
+                    width: root.side - 33px;
+                    text: fact.title;
+                    color: Theme.muted;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+                Text {
+                    width: root.side - 33px;
+                    text: fact.text;
+                    color: Theme.text;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+
+    main := Flickable {
+        x: 0px;
+        y: root.head;
+        width: root.main-width;
+        height: root.height - root.head;
+        content-height: max(self.height, box.preferred-height);
+
     box := VerticalLayout {
-        padding: 16px;
-        spacing: 10px;
+        padding: 20px;
+        padding-top: 16px;
         alignment: start;
         if Page.status != "": Text {
             text: Page.status;
@@ -79,17 +184,38 @@ export component DetailPage inherits Flickable {
             font-size: 12px;
             wrap: word-wrap;
         }
-        for block in Page.blocks: VerticalLayout {
+        for block[i] in Page.blocks: VerticalLayout {
+            // El aire de antes: más ante un título y menos entre los elementos de una lista.
+            padding-top: i == 0 ? 0px
+                : block.kind == 0 ? 22px
+                : block.kind == 4 && Page.blocks[i - 1].kind == 4 ? 7px
+                : 14px;
             if block.kind == 0: Rich {
                 text: block.text;
-                default-font-size: block.level == 1 ? 20px : block.level == 2 ? 17px : 15px;
+                default-font-size: block.level == 1 ? 22px : block.level == 2 ? 18px : 15px;
+            }
+            if block.kind == 4: HorizontalLayout {
+                padding-left: 4px + block.level * 20px;
+                spacing: 8px;
+                Text {
+                    min-width: 16px;
+                    vertical-alignment: top;
+                    text: block.code;
+                    color: Theme.muted;
+                    font-size: 14px;
+                }
+                Rich { text: block.text; horizontal-stretch: 1; }
+            }
+            if block.kind == 5: Rectangle {
+                height: 1px;
+                background: Theme.border;
             }
             if block.kind == 1: Rich { text: block.text; }
             if block.kind == 2: Rectangle {
                 background: Theme.hover;
-                border-radius: 6px;
+                border-radius: 8px;
                 VerticalLayout {
-                    padding: 10px;
+                    padding: 14px;
                     Text {
                         text: block.code;
                         color: Theme.text;
@@ -100,21 +226,24 @@ export component DetailPage inherits Flickable {
                 }
             }
             if block.kind == 3: VerticalLayout {
-                for row in block.rows: Rectangle {
-                    background: row.head ? Theme.selected : transparent;
-                    border-width: 1px;
-                    border-color: Theme.border;
+                for row in block.rows: VerticalLayout {
                     HorizontalLayout {
                         for cell in row.cells: VerticalLayout {
                             // El ancho fijo de la ventana menos bordes y márgenes: medirlo aquí sería circular.
-                            width: 716px * cell.width;
-                            padding: 6px;
+                            width: (root.main-width - 40px) * cell.width;
+                            padding: 8px;
+                            padding-left: 0px;
                             alignment: start;
                             Rich { text: cell.text; default-font-size: 13px; }
                         }
                     }
+                    Rectangle {
+                        height: 1px;
+                        background: row.head ? Theme.muted : Theme.divider;
+                    }
                 }
             }
         }
+    }
     }
 }

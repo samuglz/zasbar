@@ -340,6 +340,7 @@ export component Ui inherits Window {
                 menu(n) => { root.selected = n; root.open-menu(n); }
             }
             detail := DetailPage {
+                window-width: root.window-width;
                 visible: Page.detail;
                 height: Page.detail ? root.body-height : 0px;
             }

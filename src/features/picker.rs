@@ -1,14 +1,14 @@
 //! El selector de color: la lupa de `platform` y el código que se copia.
 
-use super::{i18n::tr, magnifier::ZOOMS, Notice};
+use super::{i18n::tr, Notice};
 use crate::platform::{clipboard, lens};
 
 /// Segoe MDL2 Assets: el cuentagotas.
 pub const GLYPH: char = '\u{EF3C}';
 
 /// Abre la lupa; al hacer clic llama a `done` con el código del color, en otro hilo.
-pub fn start(zoom: u8, done: impl FnOnce(String) + Send + 'static) {
-    lens::pick(zoom, ZOOMS[0], ZOOMS[ZOOMS.len() - 1], move |r, g, b| done(hex(r, g, b)));
+pub fn start(done: impl FnOnce(String) + Send + 'static) {
+    lens::pick(move |r, g, b| done(hex(r, g, b)));
 }
 
 /// Lo copia y devuelve el aviso.

@@ -236,6 +236,7 @@ fn show_page(ui: &Ui, feature: &dyn Feature) {
         form::drop_it();
         return;
     };
+    let state_name = page.title.clone();
     state.set_title(page.title.into());
     state.set_key(page.key as i32);
     match page.content {
@@ -252,7 +253,18 @@ fn show_page(ui: &Ui, feature: &dyn Feature) {
             state.set_detail(false);
             state.set_form(true);
         }
-        Content::Detail { blocks, status, failed } => {
+        Content::Detail { blocks, status, failed, sheet } => {
+            state.set_sheet(sheet.is_some());
+            if let Some(sheet) = sheet {
+                state.set_title(sheet.section.into());
+                let icon = sheet.icon.as_deref().map(|id| picture(ui, id));
+                state.set_has_icon(icon.is_some());
+                state.set_icon(icon.unwrap_or_default());
+                state.set_name(state_name.into());
+                state.set_subtitle(sheet.subtitle.into());
+                let facts = sheet.facts.into_iter().map(|(title, text)| Fact { title: title.into(), text: text.into() });
+                state.set_facts(ModelRc::new(VecModel::from_iter(facts)));
+            }
             form::drop_it();
             state.set_form(false);
             // Enter solo hace algo si la primera entrada es la principal.
@@ -275,14 +287,19 @@ fn rich(text: &str) -> StyledText {
 
 fn block(block: Markdown) -> Block {
     match block {
-        Markdown::Heading(level, text) => Block { kind: 0, level: level.into(), text: rich(&text), ..Default::default() },
+        // En negrita, salvo que ya traiga la suya.
+        Markdown::Heading(level, text) => Block { kind: 0, level: level.into(), text: rich(&if text.contains("**") { text } else { format!("**{text}**") }), ..Default::default() },
         Markdown::Text(text) => Block { kind: 1, text: rich(&text), ..Default::default() },
         Markdown::Code(code) => Block { kind: 2, code: code.into(), ..Default::default() },
+        Markdown::Item { depth, marker, text } => Block { kind: 4, level: depth.into(), code: marker.into(), text: rich(&text), ..Default::default() },
+        Markdown::Rule => Block { kind: 5, ..Default::default() },
         Markdown::Table { head, rows, widths } => {
             let row = |cells: Vec<String>, head: bool| TableRow {
                 cells: ModelRc::new(VecModel::from_iter(cells.iter().zip(&widths).map(|(text, &width)| DetailCell { text: rich(text), width }))),
                 head,
             };
+            // La cabecera, en negrita.
+            let head = head.into_iter().map(|h| if h.is_empty() || h.contains("**") { h } else { format!("**{h}**") }).collect();
             let rows: Vec<TableRow> = std::iter::once(row(head, true)).chain(rows.into_iter().map(|r| row(r, false))).collect();
             Block { kind: 3, rows: ModelRc::new(VecModel::from(rows)), ..Default::default() }
         }
@@ -1035,9 +1052,8 @@ fn tray_icon(ui: &Ui, launcher: Arc<dyn Feature>) -> Result<Tray, slint::Platfor
 
 /// La lupa para elegir un color; al hacer clic se copia y se avisa.
 fn pick_color(ui: &Ui) {
-    let zoom = view().settings.borrow().as_ref().map_or(2, |s| s.settings.get().magnifier_zoom);
     let weak = ui.as_weak();
-    picker::start(zoom, move |color| {
+    picker::start(move |color| {
         let _ = weak.upgrade_in_event_loop(move |ui| notify(&ui, picker::copy(&color)));
     });
 }

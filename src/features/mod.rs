@@ -194,8 +194,18 @@ pub struct Page {
 pub enum Content {
     /// Una lista abierta desde otra: las filas de siempre, sin buscar en ella.
     List,
-    Detail { blocks: Vec<extensions::markdown::Block>, status: String, failed: bool },
+    Detail { blocks: Vec<extensions::markdown::Block>, status: String, failed: bool, sheet: Option<Sheet> },
     Form { fields: Vec<extensions::fields::Field>, submit: String, busy: bool, status: String, failed: bool },
+}
+
+/// La ficha de una extensión de la tienda: una cabecera y una columna de datos junto al texto.
+pub struct Sheet {
+    /// Lo que encabeza la ventana, en lugar del título de la ficha.
+    pub section: &'static str,
+    pub icon: Option<String>,
+    pub subtitle: String,
+    /// Título y valor de cada dato. Lo que la extensión pide va primero.
+    pub facts: Vec<(String, String)>,
 }
 
 /// Qué hacer con un enlace de un detalle.

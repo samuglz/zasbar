@@ -127,18 +127,22 @@ screen.
 
 ![The Magnifier settings](images/magnifier.png)
 
+## Colors
+
+Their shortcuts are in **Settings → Colors**.
+
 ### Pick a color
 
-Run **Pick Color from Screen** to get the same lens with the pixel under the cursor framed. A click copies its
-code, such as `#3A7BD5`, without reaching the window below; `Esc` or the right button cancel. You can
-give it a shortcut in **Settings → Magnifier**. With HDR or Night light on, the code may differ
+Run **Pick Color from Screen** to get a round view of the pixels under the cursor, enlarged 12×, with the
+one you point at framed; `Ctrl` and the mouse wheel change the zoom (6× to 30×). A click copies its
+code, such as `#3A7BD5`, without reaching the window below; `Esc` or the right button cancel. With HDR or Night light on, the code may differ
 slightly from the one the program uses. It cannot hold back clicks on windows run as administrator.
 
 ### Color Picker
 
 Run **Color Picker** to open a panel: drag over the square for saturation and brightness, and along
 the bars for hue and opacity. Each format has a button to copy it: HEX, RGBA, HSL and CMYK (CMYK has
-no opacity). You can give it a shortcut in **Settings → Magnifier**.
+no opacity).
 
 | Keys | What they do |
 |---|---|
@@ -188,7 +192,8 @@ exclude names or extensions, include hidden files or turn file search off.
 ## Extensions
 
 Run **Extension Store** to install, update and remove extensions. Each version is reviewed before
-it is listed, and you approve the web domains it can reach. To make your own, see
+it is listed, and you approve the web domains it can reach. `Enter` opens an extension's page: its
+description, commands and README, with what it can access, its author and version on the side. To make your own, see
 [Writing Zasbar extensions](https://samuglz.github.io/zasbar/docs/extensions/).
 
 ![The Extension Store](images/extensions.png)

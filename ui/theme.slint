@@ -3,13 +3,15 @@
 export global Theme {
     in property <bool> light;
 
-    out property <color> background: light ? #fbfbfc : #1b1c20;
+    out property <color> background: light ? #fbfbfc : #191919;
     out property <color> border: light ? #00000024 : #ffffff1a;
     out property <color> divider: light ? #00000018 : #ffffff12;
     out property <color> hover: light ? #0000000a : #ffffff0a;
     out property <color> selected: light ? #00000014 : #ffffff17;
-    out property <color> text: light ? #1c1d21 : #ececef;
-    out property <color> muted: light ? #4d4f58 : #b4b6bf;
+    // El borde de las cajas en las que se escribe.
+    out property <color> outline: light ? #85868e : #707070;
+    out property <color> text: light ? #1c1d21 : #ededed;
+    out property <color> muted: light ? #4d4f58 : #b6b6b6;
     out property <color> accent: light ? #4a59d6 : #5666e4;
     out property <color> danger: light ? #c42b1c : #c93a30;
     // El mismo rojo, pero legible como texto.

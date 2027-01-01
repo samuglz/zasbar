@@ -69,7 +69,7 @@ fn page_of(mut now: Snapshot, command: &str) -> Option<Page> {
         Body::Detail { markdown, .. } => {
             let (blocks, truncated) = markdown::blocks(&markdown);
             let status = if status.is_empty() && truncated { tr("The text was too long and has been cut").into() } else { status };
-            Content::Detail { blocks, status, failed: now.error.is_some() }
+            Content::Detail { blocks, status, failed: now.error.is_some(), sheet: None }
         }
         Body::Form { fields, submit } => {
             let submit = if submit.is_empty() { tr("Submit").into() } else { submit };

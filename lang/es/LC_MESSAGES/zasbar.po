@@ -867,6 +867,21 @@ msgstr "Necesita un Zasbar más nuevo"
 msgid "It asks for"
 msgstr "Te pedirá"
 
+msgid "Author"
+msgstr "Autor"
+
+msgid "Version"
+msgstr "Versión"
+
+msgid "Updated"
+msgstr "Actualizada"
+
+msgid "Description"
+msgstr "Descripción"
+
+msgid "{} commands"
+msgstr "{} comandos"
+
 msgid "Commands"
 msgstr "Comandos"
 
@@ -1284,8 +1299,8 @@ msgstr "Copiado {}"
 msgid "Could not copy the color"
 msgstr "No se ha podido copiar el color"
 
-msgid "Click copies the color under the cursor; Esc cancels"
-msgstr "El clic copia el color bajo el cursor; Esc cancela"
+msgid "Click copies the color under the cursor; Esc cancels. Ctrl + wheel zooms"
+msgstr "El clic copia el color bajo el cursor; Esc cancela. Ctrl + rueda amplía"
 
 msgid "Color Picker"
 msgstr "Selector de color"

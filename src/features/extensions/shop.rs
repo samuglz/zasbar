@@ -8,7 +8,7 @@ use crate::features::{
     actions::{self, action, MenuAction},
     i18n::{self, tr},
     matching::Query,
-    Content, Feature, Hint, Item, Link, Outcome, Page,
+    Content, Feature, Hint, Item, Link, Outcome, Page, Sheet,
 };
 use std::{
     collections::HashMap,
@@ -129,11 +129,8 @@ impl Feature for Shop {
             _ if listing.api > super::manifest::API => (tr("It needs a newer Zasbar").to_string(), true),
             _ => (String::new(), false),
         };
-        // Lo que pide va antes del README, que lo escribe el autor y no puede taparlo.
-        let list = |title: &str, items: &[String]| {
-            let items: String = items.iter().map(|i| format!("- {i}\n")).collect();
-            if items.is_empty() { items } else { format!("## {title}\n\n{items}\n") }
-        };
+        // Lo que pide va en su columna, donde el README, que lo escribe el autor, no puede taparlo.
+        let bullets = |items: &[String]| items.iter().map(|i| format!("• {i}")).collect::<Vec<_>>().join("\n");
         let network = if listing.network.is_empty() && !listing.programs.is_empty() {
             tr("Its code will not connect to the internet.").to_string()
         } else if listing.network.is_empty() {
@@ -141,24 +138,39 @@ impl Feature for Shop {
         } else {
             tr("It will be able to connect to {}").replace("{}", &listing.network.join(", "))
         };
+        let mut facts = vec![("Internet".to_string(), network)];
         let programs: Vec<String> = listing.programs.iter().map(|(name, url, size)| format!("{name} · {} MB · {url}", size.div_ceil(1024 * 1024))).collect();
-        let account = listing.oauth.as_ref().map(|o| {
+        if !programs.is_empty() {
+            facts.push((tr("It will download and run:").into(), bullets(&programs)));
+        }
+        if !listing.passwords.is_empty() {
+            facts.push((tr("It asks for").into(), bullets(&listing.passwords)));
+        }
+        if let Some(o) = &listing.oauth {
             let title = format!("{} ({})", tr("It will sign in to {}").replace("{}", &o.name), o.hosts.join(", "));
-            format!("{title}\n\n{}", o.scopes.iter().map(|s| format!("- `{s}`\n")).collect::<String>() + "\n")
-        });
-        let account = account.unwrap_or_default();
+            facts.push((title, bullets(&o.scopes)));
+        }
+        facts.push((tr("Author").into(), listing.author.clone()));
+        facts.push((tr("Version").into(), listing.version.clone()));
+        if let Some(updated) = &listing.updated {
+            facts.push((tr("Updated").into(), updated.clone()));
+        }
+        let commands: String = card.commands.iter().map(|c| format!("- {c}\n")).collect();
         let markdown = format!(
-            "{}\n\n{} · {}\n\n{network}\n\n{account}{}{}{}{}",
+            "## {}\n\n{}\n\n## {}\n\n{commands}\n---\n\n{}",
+            tr("Description"),
             card.description,
-            listing.author,
-            listing.version,
-            list(tr("It will download and run:"), &programs),
-            list(tr("It asks for"), &listing.passwords),
-            list(tr("Commands"), &card.commands),
+            tr("Commands"),
             view.readmes.get(&id).map_or("", String::as_str),
         );
         let (blocks, _) = markdown::blocks(&markdown);
-        Some(Page { id, key: view.key, title: card.title, content: Content::Detail { blocks, status, failed } })
+        let sheet = Sheet {
+            section: tr("Extension Store"),
+            icon: self.state.picture(&listing),
+            subtitle: format!("{} · v{} · {}", listing.author, listing.version, tr("{} commands").replace("{}", &card.commands.len().to_string())),
+            facts,
+        };
+        Some(Page { id, key: view.key, title: card.title, content: Content::Detail { blocks, status, failed, sheet: Some(sheet) } })
     }
 
     fn back(&self) -> bool {
@@ -399,9 +411,11 @@ mod tests {
         // La ficha, con lo que pide antes del README.
         assert!(matches!(shop.run("demo"), Outcome::Refresh { clear: false }));
         work();
-        let Some(Page { content: Content::Detail { blocks, .. }, id, .. }) = shop.page() else { panic!("sin ficha") };
-        let text = format!("{blocks:?}");
-        assert!(id == "demo" && text.find("a.com") < text.find("Read me") && text.contains("Token"), "{text}");
+        let Some(Page { content: Content::Detail { blocks, sheet: Some(sheet), .. }, id, .. }) = shop.page() else { panic!("sin ficha") };
+        let (text, facts) = (format!("{blocks:?}"), format!("{:?}", sheet.facts));
+        // Lo que pide va aparte del texto del autor.
+        assert!(id == "demo" && text.contains("Read me") && !text.contains("a.com"), "{text}");
+        assert!(facts.contains("a.com") && facts.contains("Token"), "{facts}");
         assert_eq!(labels(), ["Install"]);
         assert!(shop.back() && shop.page().is_none() && !shop.back());
 

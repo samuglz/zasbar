@@ -1,7 +1,8 @@
 //! El Markdown de un detalle, troceado en bloques. El texto con marcas en línea lo pinta Slint,
 //! que no entiende títulos, código, tablas ni HTML: eso se separa o se quita aquí.
 const MAX_BYTES: usize = 100 * 1024;
-const MAX_BLOCKS: usize = 300;
+// Cada elemento de lista es un bloque.
+const MAX_BLOCKS: usize = 600;
 const MAX_ROWS: usize = 100;
 /// Con más columnas la tabla no se lee: cada fila pasa a ser una ficha.
 const MAX_COLUMNS: usize = 6;
@@ -10,8 +11,10 @@ const MIN_WIDTH: f32 = 0.08;
 #[derive(Debug, PartialEq)]
 pub enum Block {
     Heading(u8, String),
-    /// Párrafos y listas.
     Text(String),
+    /// Un elemento de lista, con su nivel de anidado y su viñeta o número.
+    Item { depth: u8, marker: String, text: String },
+    Rule,
     Code(String),
     /// `widths` son las fracciones del ancho de cada columna.
     Table { head: Vec<String>, rows: Vec<Vec<String>>, widths: Vec<f32> },
@@ -63,7 +66,10 @@ pub fn blocks(source: &str) -> (Vec<Block>, bool) {
             let title = paragraph.pop().unwrap_or_default();
             flush(&mut found, &mut paragraph);
             found.push(Block::Heading(if line.starts_with('=') { 1 } else { 2 }, clean(title)));
-        } else if line.is_empty() || is_rule(line) {
+        } else if is_rule(line) {
+            flush(&mut found, &mut paragraph);
+            found.push(Block::Rule);
+        } else if line.is_empty() {
             flush(&mut found, &mut paragraph);
         } else {
             // Con su sangría: es lo que anida las listas.
@@ -79,9 +85,44 @@ pub fn blocks(source: &str) -> (Vec<Block>, bool) {
 fn flush(found: &mut Vec<Block>, paragraph: &mut Vec<&str>) {
     let text = clean(&join(paragraph));
     paragraph.clear();
-    if !text.is_empty() {
-        found.push(Block::Text(text));
+    push_text(found, &text);
+}
+
+/// Separa los elementos de lista, que se dibujan uno a uno, del texto corriente.
+fn push_text(found: &mut Vec<Block>, text: &str) {
+    let mut plain: Vec<&str> = Vec::new();
+    let add = |found: &mut Vec<Block>, plain: &mut Vec<&str>| {
+        if !plain.is_empty() {
+            found.push(Block::Text(plain.join("\n")));
+            plain.clear();
+        }
+    };
+    for line in text.lines() {
+        match item(line) {
+            Some(item) => {
+                add(found, &mut plain);
+                found.push(item);
+            }
+            None => plain.push(line),
+        }
     }
+    add(found, &mut plain);
+}
+
+fn item(line: &str) -> Option<Block> {
+    let start = line.trim_start();
+    let depth = ((line.len() - start.len()) / 2).min(3) as u8;
+    let (marker, text) = match ["- ", "* ", "+ "].iter().find_map(|m| start.strip_prefix(m)) {
+        Some(text) => ("•".to_string(), text),
+        None => {
+            let (number, text) = start.split_once(". ")?;
+            if number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            (format!("{number}."), text)
+        }
+    };
+    Some(Block::Item { depth, marker, text: text.trim().to_string() })
 }
 
 /// Un salto de línea suelto es un espacio; se conserva ante un elemento de lista y si la línea
@@ -136,7 +177,7 @@ fn table(found: &mut Vec<Block>, head: Vec<String>, mut rows: Vec<Vec<String>>) 
     if head.len() > MAX_COLUMNS {
         for row in rows {
             let lines: Vec<String> = head.iter().zip(row).map(|(h, v)| format!("- **{h}:** {v}")).collect();
-            found.push(Block::Text(lines.join("\n")));
+            push_text(found, &lines.join("\n"));
         }
         return;
     }
@@ -211,16 +252,27 @@ mod tests {
         Block::Text(s.into())
     }
 
+    fn bullet(s: &str) -> Block {
+        Block::Item { depth: 0, marker: "•".into(), text: s.into() }
+    }
+
+    #[test]
+    fn las_listas_se_anidan_y_la_raya_se_conserva() {
+        let nested = Block::Item { depth: 1, marker: "•".into(), text: "b".into() };
+        assert_eq!(all("- a\n  - b\n\n***\n\n2027. año\nfin de 1.5"), [bullet("a"), nested, Block::Rule, Block::Item { depth: 0, marker: "2027.".into(), text: "año fin de 1.5".into() }]);
+    }
+
     #[test]
     fn titulos_parrafos_y_codigo() {
         let got = all("# Uno #\nDos\n===\n\n- a\n- b\n\n```js\n# no | es\n\n<b>\n```\n> cita\n---\nfin");
-        assert_eq!(got, [Block::Heading(1, "Uno".into()), Block::Heading(1, "Dos".into()), text("- a\n- b"), Block::Code("# no | es\n\n<b>".into()), Block::Heading(2, "cita".into()), text("fin")]);
+        assert_eq!(got, [Block::Heading(1, "Uno".into()), Block::Heading(1, "Dos".into()), bullet("a"), bullet("b"), Block::Code("# no | es\n\n<b>".into()), Block::Heading(2, "cita".into()), text("fin")]);
     }
 
     #[test]
     fn un_salto_suelto_es_un_espacio() {
         let got = all("uno\ndos  \ntres\\\ncuatro\n\n- a\n  sigue\n- b\n12. c");
-        assert_eq!(got, [text("uno dos\ntres\ncuatro"), text("- a sigue\n- b\n12. c")]);
+        let last = Block::Item { depth: 0, marker: "12.".into(), text: "c".into() };
+        assert_eq!(got, [text("uno dos\ntres\ncuatro"), bullet("a sigue"), bullet("b"), last]);
     }
 
     #[test]
@@ -254,15 +306,16 @@ mod tests {
     #[test]
     fn mas_de_6_columnas_son_fichas() {
         let got = all("|a|b|c|d|e|f|g|\n|-|-|-|-|-|-|-|\n|1|2|3|4|5|6|7|");
-        assert_eq!(got, [text("- **a:** 1\n- **b:** 2\n- **c:** 3\n- **d:** 4\n- **e:** 5\n- **f:** 6\n- **g:** 7")]);
+        assert_eq!(got.len(), 7);
+        assert_eq!(got[6], bullet("**g:** 7"));
     }
 
     #[test]
     fn recorta_a_100_kb_sin_partir_un_caracter() {
         let (got, truncated) = blocks(&"ñ".repeat(60_000));
         assert!(truncated && matches!(&got[0], Block::Text(t) if t.len() <= 100 * 1024));
-        let (got, truncated) = blocks(&"x\n\n".repeat(400));
-        assert!(truncated && got.len() == 300);
+        let (got, truncated) = blocks(&"x\n\n".repeat(700));
+        assert!(truncated && got.len() == 600);
         assert!(!blocks("x").1);
     }
 }

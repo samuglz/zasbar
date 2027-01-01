@@ -41,6 +41,8 @@ pub struct Listing {
     pub api: u64,
     pub version: String,
     pub author: String,
+    /// Día de su último cambio (`2027-01-31`), si el catálogo lo dice.
+    pub updated: Option<String>,
     /// El aprobado: sus archivos se piden de ahí.
     pub commit: String,
     pub network: Vec<String>,
@@ -88,6 +90,10 @@ impl Catalog {
 pub fn fetch(path: &str) -> Option<Vec<u8>> {
     let reply = http::request("GET", "raw.githubusercontent.com", path, &[], &[])?;
     (reply.status == 200).then_some(reply.body)
+}
+
+fn is_date(text: &str) -> bool {
+    text.len() == 10 && text.bytes().enumerate().all(|(n, b)| if n == 4 || n == 7 { b == b'-' } else { b.is_ascii_digit() })
 }
 
 fn listing(value: &Value) -> Option<Listing> {
@@ -151,6 +157,7 @@ fn listing(value: &Value) -> Option<Listing> {
         id: id.into(),
         api: value["api"].as_u64()?,
         version: text(&value["version"]),
+        updated: value["updated"].as_str().filter(|d| is_date(d)).map(Into::into),
         author: text(&value["author"]),
         commit: commit.into(),
         network: texts(&value["network"]),
