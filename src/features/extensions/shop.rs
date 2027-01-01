@@ -164,10 +164,14 @@ impl Feature for Shop {
             view.readmes.get(&id).map_or("", String::as_str),
         );
         let (blocks, _) = markdown::blocks(&markdown);
+        let count = match card.commands.len() {
+            1 => tr("1 command").to_string(),
+            n => tr("{} commands").replace("{}", &n.to_string()),
+        };
         let sheet = Sheet {
             section: tr("Extension Store"),
             icon: self.state.picture(&listing),
-            subtitle: format!("{} · v{} · {}", listing.author, listing.version, tr("{} commands").replace("{}", &card.commands.len().to_string())),
+            subtitle: format!("{} · v{} · {}", listing.author, listing.version, count),
             facts,
         };
         Some(Page { id, key: view.key, title: card.title, content: Content::Detail { blocks, status, failed, sheet: Some(sheet) } })
@@ -416,6 +420,7 @@ mod tests {
         // Lo que pide va aparte del texto del autor.
         assert!(id == "demo" && text.contains("Read me") && !text.contains("a.com"), "{text}");
         assert!(facts.contains("a.com") && facts.contains("Token"), "{facts}");
+        assert!(sheet.subtitle.ends_with("· 1 command"), "{}", sheet.subtitle);
         assert_eq!(labels(), ["Install"]);
         assert!(shop.back() && shop.page().is_none() && !shop.back());
 
