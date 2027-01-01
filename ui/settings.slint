@@ -209,7 +209,7 @@ export component SettingsPage inherits Rectangle {
                         font-size: 16px;
                         vertical-alignment: center;
                     }
-                    for name[i] in [@tr("General"), @tr("Shortcuts"), @tr("Calculator"), @tr("Clipboard"), @tr("Emojis"), @tr("Files"), @tr("System Actions"), @tr("Tasks"), @tr("Windows"), @tr("Magnifier"), @tr("Language"), @tr("Extensions"), @tr("About")]: MenuEntry {
+                    for name[i] in [@tr("General"), @tr("Shortcuts"), @tr("Calculator"), @tr("Clipboard"), @tr("Emojis"), @tr("Files"), @tr("System Actions"), @tr("Tasks"), @tr("Windows"), @tr("Magnifier"), @tr("Colors"), @tr("Language"), @tr("Extensions"), @tr("About")]: MenuEntry {
                         text: name;
                         active: SettingsState.tab == i;
                         clicked => { SettingsState.tab = i; SettingsState.extension = ""; }
@@ -275,7 +275,7 @@ export component SettingsPage inherits Rectangle {
                     }
 
                     // Atribución que pide la licencia gratuita de Slint.
-                    if SettingsState.tab == 12: VerticalLayout {
+                    if SettingsState.tab == 13: VerticalLayout {
                         spacing: Theme.gap;
                         // El widget sigue el tema de Windows; aquí manda el de la app.
                         init => { Palette.color-scheme = Theme.light ? ColorScheme.light : ColorScheme.dark; }
@@ -284,7 +284,7 @@ export component SettingsPage inherits Rectangle {
                         AboutSlint { }
                     }
 
-                    if SettingsState.tab == 11: VerticalLayout {
+                    if SettingsState.tab == 12: VerticalLayout {
                         if SettingsState.extension == "" && SettingsState.extensions.length == 0: Text { height: 28px; text: @tr("No extensions installed"); color: Theme.muted; font-size: 12px; vertical-alignment: center; }
                         if SettingsState.extension != "": HorizontalLayout {
                             alignment: start;
@@ -391,7 +391,7 @@ export component SettingsPage inherits Rectangle {
                         }
                     }
 
-                    if SettingsState.tab == 10: HorizontalLayout {
+                    if SettingsState.tab == 11: HorizontalLayout {
                         spacing: 12px;
                         alignment: space-between;
                         VerticalLayout {
@@ -587,18 +587,6 @@ export component SettingsPage inherits Rectangle {
                             shortcut: SettingsState.magnifier-shortcut;
                             target: 11;
                         }
-                        ShortcutRow {
-                            title: @tr("Pick Color from Screen");
-                            note: @tr("Click copies the color under the cursor; Esc cancels");
-                            shortcut: SettingsState.picker-shortcut;
-                            target: 15;
-                        }
-                        ShortcutRow {
-                            title: @tr("Color Picker");
-                            note: @tr("Direct shortcut. Backspace while recording removes it");
-                            shortcut: SettingsState.colors-shortcut;
-                            target: 16;
-                        }
                         SettingRow {
                             title: @tr("Zoom");
                             note: @tr("Ctrl + wheel changes it while open; Esc closes it");
@@ -610,6 +598,20 @@ export component SettingsPage inherits Rectangle {
                                     clicked => { SettingsState.toggle("zoom-" + n); }
                                 }
                             }
+                        }
+                    }
+                    if SettingsState.tab == 10: VerticalLayout {
+                        ShortcutRow {
+                            title: @tr("Pick Color from Screen");
+                            note: @tr("Click copies the color under the cursor; Esc cancels. Ctrl + wheel zooms");
+                            shortcut: SettingsState.picker-shortcut;
+                            target: 15;
+                        }
+                        ShortcutRow {
+                            title: @tr("Color Picker");
+                            note: @tr("Direct shortcut. Backspace while recording removes it");
+                            shortcut: SettingsState.colors-shortcut;
+                            target: 16;
                         }
                     }
                     if SettingsState.tab == 2: VerticalLayout {

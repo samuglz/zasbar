@@ -129,7 +129,7 @@ and Zasbar opens it on top; Esc goes back. Up to 8 views can be open.
 
 ### Detail
 
-Headings, paragraphs, lists, bold, italic, strikethrough, links, inline code, code blocks and
+Headings, paragraphs, lists, horizontal rules, bold, italic, strikethrough, links, inline code, code blocks and
 tables. Images and HTML are removed. The text is cut at 100 KB. Links follow the same rule as
 `open`. Tables with more than 6 columns are shown as one block per row.
 

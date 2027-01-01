@@ -116,8 +116,8 @@ export component TextField inherits Rectangle {
     height: 30px;
     border-radius: 6px;
     background: Theme.hover;
-    border-width: input.has-focus ? 1px : 0px;
-    border-color: Theme.accent;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent : Theme.outline;
     forward-focus: input;
 
     if input.text == "": Text {

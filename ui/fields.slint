@@ -32,8 +32,8 @@ component Box inherits Rectangle {
     in property <bool> invalid;
     border-radius: 6px;
     background: Theme.hover;
-    border-width: self.focused || self.invalid ? 1px : 0px;
-    border-color: self.invalid ? Theme.danger : Theme.accent;
+    border-width: 1px;
+    border-color: self.invalid ? Theme.danger : self.focused ? Theme.accent : Theme.outline;
 }
 
 component CheckRow inherits Rectangle {

@@ -1,7 +1,8 @@
 //! La lupa: una ventana redonda que sigue al cursor y amplía lo que tiene debajo. Los clics la
 //! atraviesan. `Esc` la cierra y `Ctrl` + rueda cambia el aumento.
 //!
-//! Para elegir un color es la misma lupa, con el píxel del centro marcado y quedándose el clic.
+//! Para elegir un color es otra vista con la misma forma: dibuja los píxeles ella misma, grandes
+//! y sin suavizar, marca el del centro y se queda el clic.
 
 use std::sync::{
     atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU8, Ordering::SeqCst},
@@ -19,6 +20,9 @@ use windows::{
 
 /// Diámetro en puntos lógicos.
 const SIZE: i32 = 300;
+/// Aumento con el que se elige un color, y sus topes con `Ctrl` + rueda.
+const PICK_ZOOM: u8 = 12;
+const PICK_ZOOMS: (u8, u8) = (6, 30);
 
 static OPEN: AtomicBool = AtomicBool::new(false);
 static CLOSE: AtomicBool = AtomicBool::new(false);
@@ -45,8 +49,8 @@ pub fn toggle(zoom: u8, min: u8, max: u8) {
 
 /// La abre para elegir un color: con un clic llama a `picked` con el del píxel pulsado. `Esc` o
 /// el botón derecho la cierran sin llamarlo. Si ya hay una lupa abierta, la cierra.
-pub fn pick(zoom: u8, min: u8, max: u8, picked: impl FnOnce(u8, u8, u8) + Send + 'static) {
-    open(zoom, min, max, Some(Box::new(picked)));
+pub fn pick(picked: impl FnOnce(u8, u8, u8) + Send + 'static) {
+    open(PICK_ZOOM, PICK_ZOOMS.0, PICK_ZOOMS.1, Some(Box::new(picked)));
 }
 
 fn open(zoom: u8, min: u8, max: u8, picked: Option<Picked>) {
@@ -160,20 +164,16 @@ unsafe fn draw() -> Option<(u8, u8, u8)> {
         let inner = side - 2 * line;
         // El aro es el fondo gris de la ventana, que asoma alrededor de la ampliación. La clase
         // queda registrada desde la primera vez.
+        let picking = PICKING.load(SeqCst);
         let class = WNDCLASSW { lpfnWndProc: Some(host), lpszClassName: w!("ZasbarLens"), hbrBackground: HBRUSH(GetStockObject(GRAY_BRUSH).0), ..Default::default() };
         RegisterClassW(&class);
         // Encima de todo, sin foco, sin botón en la barra y atravesada por los clics.
         let style = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE;
         if let Ok(window) = CreateWindowExW(style, w!("ZasbarLens"), w!("Zasbar"), WS_POPUP, 0, 0, side, side, None, None, None, None) {
-            // La marca del píxel que se va a coger, encima de la lupa.
-            let mark = PICKING.load(SeqCst).then(|| {
-                let class = WNDCLASSW { lpfnWndProc: Some(mark_proc), lpszClassName: w!("ZasbarMark"), ..Default::default() };
-                RegisterClassW(&class);
-                CreateWindowExW(style, w!("ZasbarMark"), w!("Zasbar"), WS_POPUP, 0, 0, 0, 0, None, None, None, None).ok()
-            }).flatten();
-            follow(window, mark, side, line, inner);
-            if let Some(mark) = mark {
-                let _ = DestroyWindow(mark);
+            if picking {
+                follow_pixels(window, side, line);
+            } else {
+                follow(window, side, line, inner);
             }
             let _ = DestroyWindow(window);
         }
@@ -203,45 +203,79 @@ fn rgb(color: u32) -> (u8, u8, u8) {
     (r, g, b)
 }
 
-/// Un marco negro con otro blanco dentro: se ve sobre cualquier color.
-unsafe extern "system" fn mark_proc(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+/// Los píxeles alrededor de `at`, ampliados en un cuadrado de `side`: el de `at` queda en el
+/// centro, rodeado por un marco blanco y otro negro que no lo tapan.
+unsafe fn paint(target: HDC, screen: HDC, at: POINT, side: i32, zoom: i32, line: i32) {
     unsafe {
-        if message == WM_ERASEBKGND {
-            let mut area = RECT::default();
-            let _ = GetClientRect(window, &mut area);
-            let context = HDC(w.0 as _);
-            for brush in [BLACK_BRUSH, WHITE_BRUSH] {
-                FrameRect(context, &area, HBRUSH(GetStockObject(brush).0));
-                let _ = InflateRect(&mut area, -1, -1);
-            }
-            return LRESULT(1);
+        // Los que caben a cada lado del central, y uno más para llegar al borde.
+        let around = side / 2 / zoom + 1;
+        let cells = 2 * around + 1;
+        let corner = side / 2 - zoom / 2;
+        SetStretchBltMode(target, COLORONCOLOR);
+        let _ = StretchBlt(target, corner - around * zoom, corner - around * zoom, cells * zoom, cells * zoom, Some(screen), at.x - around, at.y - around, cells, cells, SRCCOPY);
+        let mut area = RECT { left: corner - 1, top: corner - 1, right: corner + zoom + 1, bottom: corner + zoom + 1 };
+        for brush in [WHITE_BRUSH, BLACK_BRUSH] {
+            FrameRect(target, &area, HBRUSH(GetStockObject(brush).0));
+            let _ = InflateRect(&mut area, 1, 1);
         }
-        DefWindowProcW(window, message, w, l)
+        // El aro.
+        let pen = CreatePen(PS_INSIDEFRAME, line, COLORREF(0x0080_8080));
+        let (old_pen, old_brush) = (SelectObject(target, pen.into()), SelectObject(target, GetStockObject(NULL_BRUSH)));
+        let _ = Ellipse(target, 0, 0, side, side);
+        SelectObject(target, old_pen);
+        SelectObject(target, old_brush);
+        let _ = DeleteObject(pen.into());
     }
 }
 
-/// El tamaño de la marca y su hueco, para un aumento: rodea el píxel ampliado.
-unsafe fn shape(mark: HWND, zoom: i32) {
+/// La vista para elegir un color, hasta que se pida cerrar.
+unsafe fn follow_pixels(window: HWND, side: i32, line: i32) {
     unsafe {
-        let side = zoom + 4;
-        let ring = CreateRectRgn(0, 0, side, side);
-        let hole = CreateRectRgn(2, 2, side - 2, side - 2);
-        CombineRgn(Some(ring), Some(ring), Some(hole), RGN_DIFF);
-        let _ = DeleteObject(hole.into());
-        // Windows se queda con la región.
-        SetWindowRgn(mark, Some(ring), true);
-        let _ = SetLayeredWindowAttributes(mark, COLORREF(0), 255, LWA_ALPHA);
+        // Sin esto se vería a sí misma. Si Windows no lo admite, mejor no enseñar nada.
+        if SetWindowDisplayAffinity(window, WDA_EXCLUDEFROMCAPTURE).is_err() {
+            return;
+        }
+        let _ = SetLayeredWindowAttributes(window, COLORREF(0), 255, LWA_ALPHA);
+        SetWindowRgn(window, Some(CreateEllipticRgn(0, 0, side, side)), true);
+        let screen = GetDC(None);
+        let shown_in = GetDC(Some(window));
+        // Se dibuja aparte y se copia entera, para que no parpadee.
+        let buffer = CreateCompatibleDC(Some(screen));
+        let bitmap = CreateCompatibleBitmap(screen, side, side);
+        let old = SelectObject(buffer, bitmap.into());
+        let mut shown = false;
+        while !CLOSE.load(SeqCst) {
+            let mut at = POINT::default();
+            let _ = GetCursorPos(&mut at);
+            paint(buffer, screen, at, side, i32::from(ZOOM.load(SeqCst)), line);
+            let _ = SetWindowPos(window, Some(HWND_TOPMOST), at.x - side / 2, at.y - side / 2, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
+            if !shown {
+                let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
+                shown = true;
+            }
+            let _ = BitBlt(shown_in, 0, 0, side, side, Some(buffer), 0, 0, SRCCOPY);
+            let mut message = MSG::default();
+            while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+                DispatchMessageW(&message);
+            }
+            let _ = DwmFlush();
+        }
+        SelectObject(buffer, old);
+        let _ = DeleteObject(bitmap.into());
+        let _ = DeleteDC(buffer);
+        ReleaseDC(Some(window), shown_in);
+        ReleaseDC(None, screen);
     }
 }
 
 /// Mueve la lupa con el cursor en cada refresco de la pantalla hasta que se pida cerrar.
-unsafe fn follow(window: HWND, mark: Option<HWND>, side: i32, line: i32, inner: i32) {
+unsafe fn follow(window: HWND, side: i32, line: i32, inner: i32) {
     unsafe {
         let _ = SetLayeredWindowAttributes(window, COLORREF(0), 255, LWA_ALPHA);
         SetWindowRgn(window, Some(CreateEllipticRgn(0, 0, side, side)), true);
         let Ok(lens) = CreateWindowExW(Default::default(), WC_MAGNIFIERW, w!(""), WS_CHILD | WS_VISIBLE, line, line, inner, inner, Some(window), None, None, None) else { return };
         SetWindowRgn(lens, Some(CreateEllipticRgn(0, 0, inner, inner)), true);
-        let mut skip = [window, mark.unwrap_or(window)];
+        let mut skip = [window];
         if !MagSetWindowFilterList(lens, MW_FILTERMODE_EXCLUDE, skip.len() as i32, skip.as_mut_ptr()).as_bool() {
             return;
         }
@@ -254,9 +288,6 @@ unsafe fn follow(window: HWND, mark: Option<HWND>, side: i32, line: i32, inner: 
                 let mut matrix = MAGTRANSFORM::default();
                 (matrix.v[0], matrix.v[4], matrix.v[8]) = (zoom as f32, zoom as f32, 1.0);
                 let _ = MagSetWindowTransform(lens, &mut matrix);
-                if let Some(mark) = mark {
-                    shape(mark, zoom);
-                }
             }
             let source = inner / zoom;
             let mut at = POINT::default();
@@ -268,11 +299,6 @@ unsafe fn follow(window: HWND, mark: Option<HWND>, side: i32, line: i32, inner: 
                 // Se enseña ya en su sitio.
                 let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
                 shown = true;
-            }
-            if let Some(mark) = mark {
-                // Donde la lupa pinta el píxel de debajo del cursor.
-                let offset = line + (source / 2) * zoom - 2;
-                let _ = SetWindowPos(mark, Some(HWND_TOPMOST), at.x - side / 2 + offset, at.y - side / 2 + offset, zoom + 4, zoom + 4, SWP_NOACTIVATE | SWP_SHOWWINDOW);
             }
             let _ = InvalidateRect(Some(lens), None, false);
             let mut message = MSG::default();
@@ -301,6 +327,32 @@ mod tests {
             toggle(2, 2, 5);
             sleep(Duration::from_millis(500));
             assert!(!OPEN.load(SeqCst));
+        }
+    }
+
+    #[test]
+    fn el_pixel_apuntado_queda_en_el_centro_y_sin_tapar() {
+        unsafe {
+            let screen = GetDC(None);
+            let [(source, a), (target, b)] = [20, 100].map(|side| {
+                let context = CreateCompatibleDC(Some(screen));
+                let bitmap = CreateCompatibleBitmap(screen, side, side);
+                SelectObject(context, bitmap.into());
+                (context, bitmap)
+            });
+            SetPixel(source, 10, 10, COLORREF(0x0000_00FF));
+            paint(target, source, POINT { x: 10, y: 10 }, 100, 10, 2);
+            // El píxel ocupa de 45 a 54; su vecino y el marco quedan fuera.
+            for at in [45, 50, 54] {
+                assert_eq!(GetPixel(target, at, at).0, 0x0000_00FF);
+            }
+            assert_eq!(GetPixel(target, 44, 50).0, 0x00FF_FFFF);
+            assert_eq!(GetPixel(target, 43, 50).0, 0);
+            for (context, bitmap) in [(source, a), (target, b)] {
+                let _ = DeleteDC(context);
+                let _ = DeleteObject(bitmap.into());
+            }
+            ReleaseDC(None, screen);
         }
     }
 

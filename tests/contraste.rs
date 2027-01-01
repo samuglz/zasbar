@@ -38,7 +38,7 @@ fn theme(light: bool) -> HashMap<&'static str, [f64; 4]> {
 fn los_dos_temas_se_leen() {
     for light in [false, true] {
         let t = theme(light);
-        assert_eq!(t.len(), 12, "colores sin las dos versiones");
+        assert_eq!(t.len(), 13, "colores sin las dos versiones");
         let background = t["background"];
         let selected = over(t["selected"], background);
         // Fondo, ratón encima, fila elegida y recuadro dentro de la fila elegida.
@@ -48,6 +48,11 @@ fn los_dos_temas_se_leen() {
                 let r = ratio(t[name], back);
                 assert!(r >= 4.5, "claro={light}: {name} sobre el fondo {n} da {r:.2}");
             }
+        }
+        // El borde de una caja, contra la ventana y contra su propio relleno.
+        for back in [background, over(t["hover"], background)] {
+            let r = ratio(t["outline"], back);
+            assert!(r >= 3.0, "claro={light}: el borde de las cajas da {r:.2}");
         }
         assert!(ratio(rgba("ffffff"), t["accent"]) >= 4.5, "claro={light}: blanco sobre acento");
         assert!(ratio(t["accent"], background) >= 3.0, "claro={light}: acento sobre fondo");
