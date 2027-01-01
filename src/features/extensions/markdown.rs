@@ -6,6 +6,8 @@ const MAX_BLOCKS: usize = 600;
 const MAX_ROWS: usize = 100;
 /// Con más columnas la tabla no se lee: cada fila pasa a ser una ficha.
 const MAX_COLUMNS: usize = 6;
+/// Más de esto se descarta: cada celda ocupa memoria aunque la tabla se pinte como fichas.
+const MAX_FIELDS: usize = 30;
 const MIN_WIDTH: f32 = 0.08;
 
 #[derive(Debug, PartialEq)]
@@ -31,7 +33,7 @@ pub fn blocks(source: &str) -> (Vec<Block>, bool) {
     let mut found = Vec::new();
     let mut paragraph: Vec<&str> = Vec::new();
     let mut n = 0;
-    while n < lines.len() {
+    while n < lines.len() && found.len() <= MAX_BLOCKS {
         // Una cita se lee como texto normal.
         let quoted = lines[n].trim_start().starts_with('>');
         let line = lines[n].trim_start().trim_start_matches('>').trim();
@@ -52,7 +54,9 @@ pub fn blocks(source: &str) -> (Vec<Block>, bool) {
             found.push(Block::Heading(level, clean(title)));
         } else if line.contains('|') && is_separator(next) {
             flush(&mut found, &mut paragraph);
-            let head = cells(line);
+            let mut head = cells(line);
+            truncated |= head.len() > MAX_FIELDS;
+            head.truncate(MAX_FIELDS);
             let mut rows = Vec::new();
             n += 1;
             while let Some(row) = lines.get(n).filter(|l| l.contains('|')) {
@@ -176,6 +180,9 @@ fn table(found: &mut Vec<Block>, head: Vec<String>, mut rows: Vec<Vec<String>>) 
     }
     if head.len() > MAX_COLUMNS {
         for row in rows {
+            if found.len() > MAX_BLOCKS {
+                break;
+            }
             let lines: Vec<String> = head.iter().zip(row).map(|(h, v)| format!("- **{h}:** {v}")).collect();
             push_text(found, &lines.join("\n"));
         }
@@ -254,6 +261,15 @@ mod tests {
 
     fn bullet(s: &str) -> Block {
         Block::Item { depth: 0, marker: "•".into(), text: s.into() }
+    }
+
+    #[test]
+    fn una_tabla_con_demasiadas_columnas_se_corta() {
+        let source = format!("{}\n|-|\n{}", "a|".repeat(31), "x|\n".repeat(2));
+        let (got, truncated) = blocks(&source);
+        // Dos filas de 30 datos cada una.
+        assert!(truncated);
+        assert_eq!(got.len(), 60);
     }
 
     #[test]

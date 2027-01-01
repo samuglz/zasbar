@@ -516,6 +516,12 @@ fn go_back(ui: &Ui) {
 
 /// `Esc`: vuelve a lo de antes, o cierra si no se vino de ningún sitio.
 fn dismiss(ui: &Ui) {
+    // Con un formulario a medias solo se cierra el panel de encima: se vuelve a él.
+    if form::keep() {
+        ui.global::<Tiler>().set_open(false);
+        ui.global::<ColorPanel>().set_open(false);
+        return;
+    }
     let mut back = view().back.take();
     match back.pop() {
         Some(previous) => open(ui, previous, back),

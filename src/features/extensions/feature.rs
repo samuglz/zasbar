@@ -207,10 +207,23 @@ impl ExtensionFeature {
 /// Una dirección podría llevar el token a otra web. Ante cualquier rareza, se pregunta.
 fn outside(url: &str, network: &[String]) -> Option<String> {
     let (scheme, rest) = url.split_once("://").unwrap_or(("", url));
-    // El navegador trata `\` como `/`: también corta ahí.
-    let authority = rest.split(['/', '\\', '?', '#']).next().unwrap_or_default();
-    let approved = scheme == "https" && network.iter().any(|d| d.eq_ignore_ascii_case(authority));
-    (!approved).then(|| authority.rsplit('@').next().unwrap_or_default().chars().take(100).collect())
+    let approved = scheme == "https" && network.iter().any(|d| d.eq_ignore_ascii_case(authority(rest)));
+    (!approved).then(|| site(url))
+}
+
+/// Lo que va entre el esquema y la ruta. El navegador trata `\` como `/`: también corta ahí.
+fn authority(rest: &str) -> &str {
+    rest.split(['/', '\\', '?', '#']).next().unwrap_or_default()
+}
+
+/// El sitio de una dirección, para preguntar antes de abrirlo. Si no cabe se enseña el final,
+/// que es donde está el dominio de verdad.
+pub(super) fn site(url: &str) -> String {
+    let host = authority(url.split_once("://").map_or(url, |(_, rest)| rest)).rsplit('@').next().unwrap_or_default();
+    match host.char_indices().rev().nth(99) {
+        Some((start, _)) if start > 0 => format!("…{}", &host[start..]),
+        _ => host.into(),
+    }
 }
 
 fn describe(failure: &Failure) -> String {
@@ -250,6 +263,15 @@ mod tests {
         ] {
             assert_eq!(outside(url, &network).as_deref(), Some(host), "{url}");
         }
+    }
+
+    #[test]
+    fn de_un_sitio_larguisimo_se_ensena_el_final() {
+        let url = format!("https://accounts.google.com.{}evil.com/x", "a.".repeat(100));
+        let shown = outside(&url, &[]).unwrap();
+        assert!(shown.starts_with('…') && shown.ends_with(".a.evil.com"), "{shown}");
+        assert_eq!(shown.chars().count(), 101);
+        assert_eq!(site("https://user@evil.com/path?q=1"), "evil.com");
     }
 
     #[test]

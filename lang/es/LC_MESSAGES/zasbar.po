@@ -618,6 +618,9 @@ msgstr "Nombre de esta disposición"
 msgid "Name of this position"
 msgstr "Nombre de esta posición"
 
+msgid "Some apps in this layout are no longer where they were"
+msgstr "Algunas apps de esta disposición ya no están donde estaban"
+
 msgid "There are no windows to save"
 msgstr "No hay ventanas que guardar"
 
@@ -663,8 +666,8 @@ msgstr "Empezar"
 msgid "Check for updates"
 msgstr "Buscar actualizaciones"
 
-msgid "Asks GitHub once a day"
-msgstr "Pregunta a GitHub una vez al día"
+msgid "Daily: new versions and withdrawn extensions"
+msgstr "A diario: versiones nuevas y extensiones retiradas"
 
 msgid "Downloading…"
 msgstr "Descargando…"

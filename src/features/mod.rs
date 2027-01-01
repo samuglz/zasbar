@@ -62,6 +62,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn el_temporal_es_propio_de_cada_proceso() {
+        let dir = std::env::temp_dir().join(format!("zasbar-tmp-{}", std::process::id()));
+        // El nombre que usaba antes, ocupado: otro proceso no debe poder estorbar.
+        fs::create_dir_all(dir.join("tareas.tmp")).unwrap();
+        write_data(&dir.join("tareas.txt"), "0 pan\n");
+        assert_eq!(fs::read_to_string(dir.join("tareas.txt")).unwrap_or_default(), "0 pan\n");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn avisa_si_no_se_puede_guardar() {
         // La carpeta es en realidad un archivo: no hay donde escribir.
         let file = std::env::temp_dir().join(format!("zasbar-no-{}", std::process::id()));
@@ -104,7 +114,8 @@ fn read_data(file: Option<PathBuf>) -> (String, Option<PathBuf>) {
 
 /// Escribe en un temporal y lo renombra, para no dejar el archivo a medias.
 fn write_data(file: &Path, content: &str) {
-    let temp = file.with_extension("tmp");
+    // Con el número de proceso: la app y el conector guardan a la vez los mismos archivos.
+    let temp = file.with_extension(format!("{}.tmp", std::process::id()));
     let result = file
         .parent()
         .map_or(Ok(()), fs::create_dir_all)
