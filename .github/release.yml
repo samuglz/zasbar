@@ -1,0 +1,10 @@
+# The sections of the notes GitHub writes for each release. A pull request goes in the first
+# one matching its labels.
+changelog:
+  categories:
+    - title: New features
+      labels: [enhancement]
+    - title: Fixes
+      labels: [bug]
+    - title: Other changes
+      labels: ['*']
