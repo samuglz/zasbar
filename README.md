@@ -104,6 +104,9 @@ updates the website. The last number of the version goes up, unless one of those
 labelled `release:minor` or `release:major`. If only documentation or the website changed, there
 is nothing to release: run the *Website* workflow to publish them.
 
+The release notes list those pull requests under *New features* (label `enhancement`), *Fixes*
+(`bug`) and *Other changes*.
+
 Right after making the repository public (GitHub offers these for free only on public ones; until
 the first one is done, the workflow refuses to publish):
 
