@@ -6,7 +6,7 @@ use super::{
     memory::Change,
     protocol::{self, Init},
 };
-use crate::platform::process;
+use crate::platform::{hash, process};
 use serde_json::Value;
 use rquickjs::{CatchResultExt, CaughtError, Context, Ctx, Exception, Function, Module, Object, Persistent, Promise, Runtime};
 use std::{
@@ -141,6 +141,14 @@ impl Engine {
                     })),
                 }
             })?;
+            let random = Function::new(ctx.clone(), |ctx: Ctx<'_>, count: usize| {
+                // Se pide siempre el máximo, que es poco, y se entrega lo pedido.
+                match hash::random::<1024>() {
+                    Some(bytes) => Ok(bytes[..count.min(1024)].to_vec()),
+                    None => Err(Exception::throw_message(&ctx, "No random bytes available")),
+                }
+            })?;
+            ctx.globals().set("__random", random)?;
             ctx.globals().set("__run", run)?;
             ctx.globals().set("__send", native)?;
             ctx.globals().set("__preferences", ctx.json_parse(preferences)?)?;
@@ -426,6 +434,17 @@ mod tests {
         assert!(matches!(run("export function c() { for(;;){} }"), Err(Failure::Timeout)));
         assert!(matches!(run("for(;;){}"), Err(Failure::Timeout)));
         assert!(run("export function c() { const a=[]; for(;;) a.push(new Array(1e5).fill(1)) }").is_err());
+    }
+
+    #[test]
+    fn da_bytes_al_azar() {
+        let got = run(r#"import { random } from "zasbar";
+            export function c() {
+                const [a, b] = [random(32), random(32)];
+                return list([{ title: [a.length, random(5000).length, random(-1).length, a.join() !== b.join(), a.every(n => n >= 0 && n < 256)].join() }]);
+            }"#)
+        .unwrap();
+        assert_eq!(got[0].title, "32,1024,0,true,true");
     }
 
     #[test]

@@ -16,8 +16,9 @@ use std::{
 };
 
 /// Versión de la API más nueva que este Zasbar entiende; la 2 trae los tipos de campo y las vistas
-/// la 3, los iconos y las traducciones, y la 4, los programas y los secretos.
-pub const API: u64 = 6;
+/// la 3, los iconos y las traducciones; la 4, los programas y los secretos; la 5, carpetas en el zip;
+/// la 6, iniciar sesión, y la 7, el azar.
+pub const API: u64 = 7;
 
 const FILE: &str = "zasbar.json";
 const MAX_FILE: u64 = 64 * 1024;
@@ -310,7 +311,7 @@ mod tests {
 
     #[test]
     fn rechaza_lo_que_no_vale() {
-        assert!(matches!(parse("github", &OK.replace("\"api\":1", "\"api\":7")), Err(Invalid::Api)));
+        assert!(matches!(parse("github", &OK.replace("\"api\":1", "\"api\":8")), Err(Invalid::Api)));
         let programs = r#""programs":[{"name":"t","url":"https://github.com/o/r/releases/download/v1/a.exe","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","size":1,"file":"a.exe"}],"network""#;
         let with = OK.replace("\"network\"", programs);
         assert_eq!(parse("github", &with.replace("\"api\":1", "\"api\":4")).unwrap().programs[0].name, "t");

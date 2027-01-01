@@ -26,8 +26,8 @@ you do, and Zasbar shows the domains it will be able to reach.
 }
 ```
 
-- `api` is the API version: 6. Older extensions keep working; detail views, forms and typed
-  preferences need 2, icons and translations need 3, programs, secrets and memory need 4, a program inside a folder of its zip needs 5, signing in needs 6.
+- `api` is the API version: 7. Older extensions keep working; detail views, forms and typed
+  preferences need 2, icons and translations need 3, programs, secrets and memory need 4, a program inside a folder of its zip needs 5, signing in needs 6, `random` needs 7.
 - `icon`: optional, see [Icons](#icons). A command can have its own.
 - `commands`: 1 to 20. `name` is the function to call: letters, digits and `_`.
 - `network`: exact domain names. No wildcards, ports, IP addresses or `localhost`.
@@ -87,6 +87,7 @@ code. What has no translation stays in English.
 | `list(items)` | Each item has a `title`, an optional `detail` and optional `actions` |
 | `open(url)` | Action: open an `http` or `https` page in the browser |
 | `copy(text, { secret })` | Action: copy text; see [Secrets](#secrets) |
+| `random(count)` | `count` secure random bytes (up to 1024), for passwords and ids; `Math.random` is not safe for that |
 | `run(name, args, { env, input })` | Runs a declared program, see [Programs](#programs) |
 | `oauth.token` | The access token, see [Signing in](#signing-in) |
 | `memory` | `set`, `get` and `remove` values kept for a while, see [Secrets](#secrets) |

@@ -35,6 +35,11 @@ export const memory = Object.freeze({
 });
 export const changes = () => JSON.stringify(made.splice(0));
 
+// Bytes al azar de Windows, válidos para contraseñas; Math.random no lo es.
+const bytes = globalThis.__random;
+delete globalThis.__random;
+export const random = count => bytes(Math.min(Math.max(Math.trunc(Number(count)) || 0, 0), 1024));
+
 // Ejecuta un programa declarado en el manifiesto.
 const launch = globalThis.__run;
 delete globalThis.__run;
