@@ -144,6 +144,8 @@ Run **Color Picker** to open a panel: drag over the square for saturation and br
 the bars for hue and opacity. Each format has a button to copy it: HEX, RGBA, HSL and CMYK (CMYK has
 no opacity).
 
+![The color picker panel](images/colors.png)
+
 | Keys | What they do |
 |---|---|
 | Arrows | Move over the square; with `Shift`, bigger steps |
@@ -197,6 +199,8 @@ description, commands and README, with what it can access, its author and versio
 [Writing Zasbar extensions](https://samuglz.github.io/zasbar/docs/extensions/).
 
 ![The Extension Store](images/extensions.png)
+
+![The page of an extension in the store](images/extension-page.png)
 
 ## Appearance, language and startup
 
