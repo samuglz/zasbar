@@ -261,8 +261,10 @@ It prints a JSON report with `errors`, `warnings` and, when there are no errors,
 extension, and exits with code 1 otherwise. To be publishable an extension also needs:
 
 - A `README.md`, an icon and a `version` like `1.0.0`.
-- At most 30 files and 3 MB. The only subfolder is `lang/`, and names use letters, digits, `.`,
-  `_` and `-`.
+- At most 30 files and 3 MB. The only subfolders are `lang/` and `screenshots/`, and names use
+  letters, digits, `.`, `_` and `-`.
+- Optionally, up to 3 screenshots in `screenshots/`: PNG, up to 1000×625 and 500 KB each. The store
+  shows them on the extension's page, in name order; they are not installed with it.
 
 ## This is not Node
 

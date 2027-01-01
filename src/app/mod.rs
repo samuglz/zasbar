@@ -30,6 +30,18 @@ slint::include_modules!();
 #[cfg(test)]
 mod keys_tests;
 
+#[cfg(test)]
+mod shot_index_tests {
+    #[test]
+    fn la_captura_se_mantiene_en_la_misma_ficha() {
+        use super::shot_index;
+        assert_eq!(shot_index(true, 1, 3, 0), 1);
+        assert_eq!(shot_index(false, 2, 3, 0), 0);
+        assert_eq!((shot_index(true, 2, 3, 1), shot_index(true, 0, 3, -1)), (2, 0));
+        assert_eq!(shot_index(true, 2, 0, 0), 0);
+    }
+}
+
 /// Estado que vive en el hilo de la interfaz.
 #[derive(Default)]
 struct View {
@@ -54,6 +66,8 @@ struct View {
     pending: RefCell<Option<(String, &'static str)>>,
     /// Posición o disposición que espera a que se confirme sustituir la que ya había.
     replacing: RefCell<Option<(String, Vec<Spot>)>>,
+    /// Las capturas de la ficha: de qué vista son, cuál se ve y sus archivos.
+    shots: RefCell<(i32, usize, Vec<String>)>,
     /// Lo que se está mostrando, en el mismo orden que las filas.
     items: RefCell<Vec<Item>>,
     // shortcut: el icono se carga al mostrarlo por primera vez, en el hilo de la interfaz;
@@ -226,6 +240,25 @@ fn refresh(ui: &Ui) {
     ui.set_rows(ModelRc::new(VecModel::from(rows)));
 }
 
+/// Qué captura toca: la misma mientras no cambie la vista, sin salirse por los extremos.
+fn shot_index(same_page: bool, index: usize, count: usize, by: isize) -> usize {
+    let from = if same_page { index } else { 0 };
+    from.saturating_add_signed(by).min(count.saturating_sub(1))
+}
+
+/// Solo se carga la que se ve, por la memoria.
+fn show_shot(ui: &Ui, key: i32, files: Vec<String>, by: isize) {
+    let view = view();
+    let mut shots = view.shots.borrow_mut();
+    let index = shot_index(shots.0 == key, shots.1, files.len(), by);
+    let state = ui.global::<Page>();
+    let image = files.get(index).and_then(|file| Image::load_from_path(std::path::Path::new(file)).ok());
+    state.set_shot(image.unwrap_or_default());
+    state.set_shot_count(files.len() as i32);
+    state.set_shot_index(index as i32);
+    *shots = (key, index, files);
+}
+
 /// La vista de una extensión, si la utilidad tiene una abierta.
 fn show_page(ui: &Ui, feature: &dyn Feature) {
     let state = ui.global::<Page>();
@@ -234,8 +267,14 @@ fn show_page(ui: &Ui, feature: &dyn Feature) {
         state.set_detail(false);
         state.set_form(false);
         form::drop_it();
+        show_shot(ui, 0, Vec::new(), 0);
         return;
     };
+    let files = match &page.content {
+        Content::Detail { sheet: Some(sheet), .. } => sheet.shots.clone(),
+        _ => Vec::new(),
+    };
+    show_shot(ui, page.key as i32, files, 0);
     let state_name = page.title.clone();
     state.set_title(page.title.into());
     state.set_key(page.key as i32);
@@ -948,6 +987,12 @@ fn connect_window(ui: &Ui) {
     page.on_cleared(|n| form::edit(n, form::Edit::Clear));
 
     let weak = ui.as_weak();
+    let turning = ui.as_weak();
+    ui.global::<Page>().on_turn(move |by| {
+        let Some(ui) = turning.upgrade() else { return };
+        let (key, _, files) = view().shots.borrow().clone();
+        show_shot(&ui, key, files, by as isize);
+    });
     ui.global::<Page>().on_submit(move || {
         let (Some(ui), Some(feature)) = (weak.upgrade(), current()) else { return };
         match form::values() {

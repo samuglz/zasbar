@@ -198,7 +198,8 @@ exclude names or extensions, include hidden files or turn file search off.
 
 Run **Extension Store** to install, update and remove extensions. Each version is reviewed before
 it is listed, and you approve the web domains it can reach. `Enter` opens an extension's page: its
-description, commands and README, with what it can access, its author and version on the side. To make your own, see
+description, commands and README, with what it can access, its author and version on the side. If it
+has screenshots, `←` and `→` move between them. To make your own, see
 [Writing Zasbar extensions](https://samuglz.github.io/zasbar/docs/extensions/).
 
 ![The Extension Store](images/extensions.png)
