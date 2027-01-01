@@ -5,7 +5,7 @@ use std::{fs, path::Path};
 const MAX_FILE: u64 = 64 * 1024;
 const MAX_SIDE: u32 = 128;
 // Una captura se pinta entera: estos límites son la memoria que ocupa.
-const MAX_SHOT: u64 = 500 * 1024;
+pub const MAX_SHOT: u64 = 500 * 1024;
 const SHOT: (u32, u32) = (1000, 625);
 
 /// Si se puede pintar sin riesgo.

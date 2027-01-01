@@ -168,7 +168,12 @@ impl Feature for Shop {
             1 => tr("1 command").to_string(),
             n => tr("{} commands").replace("{}", &n.to_string()),
         };
+        let shots = listing.screenshots.iter()
+            .filter_map(|name| self.state.shot_file(&listing, name).filter(|f| picture::screenshot(f)))
+            .map(|file| file.to_string_lossy().into_owned())
+            .collect();
         let sheet = Sheet {
+            shots,
             section: tr("Extension Store"),
             icon: self.state.picture(&listing),
             subtitle: format!("{} · v{} · {}", listing.author, listing.version, count),
@@ -220,6 +225,7 @@ impl Feature for Shop {
                 state.view.lock().unwrap().readmes.insert(listing.id.clone(), readme);
                 state.extensions.notify();
             }
+            state.screenshots(&listing);
         }));
         Outcome::Refresh { clear: false }
     }
@@ -324,6 +330,25 @@ impl State {
         Some(self.extensions.data("downloads")?.join("icons").join(format!("{}-{}-{name}", listing.id, listing.commit)))
     }
 
+    fn shot_file(&self, listing: &Listing, name: &str) -> Option<std::path::PathBuf> {
+        Some(self.extensions.data("downloads")?.join("screenshots").join(format!("{}-{}-{name}", listing.id, listing.commit)))
+    }
+
+    /// Baja las que falten de la ficha abierta, sin instalarlas.
+    // shortcut: las de versiones anteriores se quedan en disco (hasta 1,5 MB por ficha vista); borrarlas si llega a pesar.
+    fn screenshots(&self, listing: &Listing) {
+        for name in &listing.screenshots {
+            let Some(file) = self.shot_file(listing, name).filter(|f| !f.exists()) else { continue };
+            if let Some(bytes) = (self.fetch)(&listing.path(&format!("screenshots/{name}"))) {
+                let _ = file.parent().map(std::fs::create_dir_all);
+                // Lo que no vale se guarda igual que un icono: `page` lo comprueba.
+                if bytes.len() as u64 <= picture::MAX_SHOT && std::fs::write(&file, bytes).is_ok() {
+                    self.extensions.notify();
+                }
+            }
+        }
+    }
+
     fn picture(&self, listing: &Listing) -> Option<String> {
         let icon = listing.icon.as_ref()?;
         let [light, dark] = [&icon.light, &icon.dark].map(|name| self.icon_file(listing, name).filter(|f| picture::valid(f)));
@@ -363,6 +388,7 @@ mod tests {
         let mut l = catalog::tests::listing("demo");
         l["commit"] = commit.to_string().repeat(40).into();
         l["icon"] = json!(null);
+        l["screenshots"] = json!(["1.png", "2.png"]);
         l["files"] = json!([{"path": "zasbar.json", "size": MANIFEST.len()}, {"path": "index.js", "size": 2}]);
         catalog::tests::text(vec![l], removed)
     }
@@ -385,7 +411,10 @@ mod tests {
                 } else {
                     "# Read me".into()
                 };
-                online.load(Ordering::Relaxed).then(|| body.into_bytes())
+                // La primera captura vale; la segunda no es un PNG.
+                let png = [b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".as_slice(), &640u32.to_be_bytes(), &400u32.to_be_bytes()].concat();
+                let body = if path.ends_with("screenshots/1.png") { png } else { body.into_bytes() };
+                online.load(Ordering::Relaxed).then_some(body)
             })
         };
         let jobs: Arc<Mutex<Vec<Job>>> = Arc::default();
@@ -421,6 +450,7 @@ mod tests {
         assert!(id == "demo" && text.contains("Read me") && !text.contains("a.com"), "{text}");
         assert!(facts.contains("a.com") && facts.contains("Token"), "{facts}");
         assert!(sheet.subtitle.ends_with("· 1 command"), "{}", sheet.subtitle);
+        assert!(sheet.shots.len() == 1 && sheet.shots[0].ends_with("1.png"), "{:?}", sheet.shots);
         assert_eq!(labels(), ["Install"]);
         assert!(shop.back() && shop.page().is_none() && !shop.back());
 
@@ -432,6 +462,7 @@ mod tests {
         assert_eq!(work(), 1);
         assert_eq!((shop.approval(), shop.approval()), (Some("demo".into()), None));
         assert_eq!(labels(), ["Turn on", "Uninstall"]);
+        assert!(!base.join("extensions/demo/screenshots").exists());
         assert!(matches!(shop.run("demo"), Outcome::Approve(id) if id == "demo"));
         extensions.store().enable(&manifest::parse("demo", MANIFEST).unwrap());
         assert_eq!(labels(), ["Uninstall"]);

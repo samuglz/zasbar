@@ -217,6 +217,8 @@ pub struct Sheet {
     pub subtitle: String,
     /// Título y valor de cada dato. Lo que la extensión pide va primero.
     pub facts: Vec<(String, String)>,
+    /// Archivos de las capturas ya descargadas y comprobadas.
+    pub shots: Vec<String>,
 }
 
 /// Qué hacer con un enlace de un detalle.
