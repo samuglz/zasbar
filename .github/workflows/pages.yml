@@ -1,9 +1,9 @@
 name: Website
 
+# Published by each release; run it by hand to fix the site without one.
 on:
-  push:
-    branches: [main]
-    paths: ['web/**', 'docs/guide.md', 'docs/images/**', 'docs/extensions.md', '.github/workflows/pages.yml']
+  workflow_call:
+  workflow_dispatch:
   pull_request:
     branches: [main]
     paths: ['web/**', 'docs/guide.md', 'docs/images/**', 'docs/extensions.md', '.github/workflows/pages.yml']
@@ -25,13 +25,13 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - if: github.event_name == 'push'
+      - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5
         with:
           path: web/dist
 
   deploy:
-    if: github.event_name == 'push'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:

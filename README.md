@@ -97,11 +97,12 @@ pwsh tools/gen_licenses.ps1
 
 ## Releases
 
-Every change merged into `main` builds a new installer on GitHub and publishes it as a release
-once the owner approves it. Changes to documentation or the website only, or pull requests labelled
-`no-release`, publish nothing. The label `release:minor` or `release:major` raises that part of
-the version; otherwise the last number goes up. A manual run of the *Release* workflow builds the
-installer without publishing while the repository is private.
+Merging into `main` publishes nothing: changes add up there until the owner runs the *Release*
+workflow (the *Run workflow* button, or `gh workflow run release.yml`). It builds one installer
+with everything merged since the last release, publishes it once the owner approves it and then
+updates the website. The last number of the version goes up, unless one of those pull requests is
+labelled `release:minor` or `release:major`. If only documentation or the website changed, there
+is nothing to release: run the *Website* workflow to publish them.
 
 Right after making the repository public (GitHub offers these for free only on public ones; until
 the first one is done, the workflow refuses to publish):
@@ -109,7 +110,7 @@ the first one is done, the workflow refuses to publish):
 1. Create the environment `release` with the owner as required reviewer.
 2. Protect `main` with a ruleset: pull requests only, the *Tests* check required, no force push,
    no deletion, no bypass, zero required approvals.
-3. Create the labels `release:minor`, `release:major` and `no-release`.
+3. Create the labels `release:minor` and `release:major`.
 
 ## License
 
