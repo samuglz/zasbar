@@ -1,7 +1,7 @@
 //! El catálogo de la tienda (`index.json`). Viene de internet: se comprueba todo.
 
 use super::{
-    check::{safe_name, MAX_FILES, MAX_TOTAL},
+    check::{safe_name, MAX_FILES, MAX_SHOTS, MAX_TOTAL},
     manifest::{valid_id, Icon, MAX_TEXT},
     programs::valid_url,
 };
@@ -53,6 +53,8 @@ pub struct Listing {
     pub texts: BTreeMap<String, Card>,
     pub icon: Option<Icon>,
     pub files: Vec<(String, u64)>,
+    /// Nombres de sus capturas, en `screenshots/`.
+    pub screenshots: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -165,6 +167,10 @@ fn listing(value: &Value) -> Option<Listing> {
         texts: cards,
         icon,
         files,
+        screenshots: value["screenshots"].as_array().into_iter().flatten()
+            .filter_map(|v| v.as_str().filter(|name| safe_name(name) && name.ends_with(".png")).map(Into::into))
+            .take(MAX_SHOTS)
+            .collect(),
     })
 }
 
@@ -202,6 +208,18 @@ pub(crate) mod tests {
         with["programs"][0]["url"] = "https://evil.com/a.zip".into();
         assert!(Catalog::parse(&text(vec![with], &[])).unwrap().extensions.is_empty());
         assert_eq!(c.extensions[0].path("index.js"), format!("{REPOSITORY}/{}/extensions/demo/index.js", "a".repeat(40)));
+    }
+
+    #[test]
+    fn solo_capturas_con_nombre_valido() {
+        let shots = |value: Value| {
+            let mut l = listing("demo");
+            l["screenshots"] = value;
+            Catalog::parse(&text(vec![l], &[])).unwrap().extensions.remove(0).screenshots
+        };
+        assert!(shots(Value::Null).is_empty());
+        assert_eq!(shots(json!(["1.png", "../a.png", "a.svg", 7])), ["1.png"]);
+        assert_eq!(shots(json!(["1.png", "2.png", "3.png", "4.png"])).len(), 3);
     }
 
     #[test]
