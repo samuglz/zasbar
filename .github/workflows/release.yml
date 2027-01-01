@@ -1,9 +1,7 @@
 name: Release
 
-# Not the pull request event: for a pull request from a fork it cannot publish.
+# Only on demand: merged changes wait in main until the owner runs this.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -12,8 +10,6 @@ permissions:
 jobs:
   # Decides whether there is something to release and with which number.
   plan:
-    # While the repository is private only a manual run does anything, and it never publishes.
-    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -29,7 +25,6 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
           function Get-Labels($sha) {
             $labels = gh api "repos/$env:GITHUB_REPOSITORY/commits/$sha/pulls" --jq '.[].labels[].name'
@@ -40,14 +35,13 @@ jobs:
             Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | Select-Object -First 1
           $release = $true
           if ($last) {
-            # Since the last release, not since the last push: nothing gets lost in between.
+            # Everything merged since the last release goes into this one.
             $code = git diff --name-only $last HEAD | Where-Object { $_ -notmatch '\.md$|^docs/|^web/|^\.github/' }
             if (-not $code) { $release = $false }
             $commits = git rev-list "$last..HEAD"
           } else {
             $commits = git rev-parse HEAD
           }
-          if ($env:MANUAL -ne 'true' -and (Get-Labels $env:GITHUB_SHA) -contains 'no-release') { $release = $false }
           $labels = @($commits | ForEach-Object { Get-Labels $_ })
           $first = [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version = "(.+?)"').Groups[1].Value
           $version = ./tools/next_version.ps1 -Last $last -First $first -Labels $labels
@@ -120,3 +114,12 @@ jobs:
         with:
           name: installer
       - run: gh release create "v$VERSION" *.exe --target "$GITHUB_SHA" --title "v$VERSION" --generate-notes
+
+  # The website describes what can be downloaded, so it goes out with the release.
+  website:
+    needs: publish
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
