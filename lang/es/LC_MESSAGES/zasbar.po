@@ -663,8 +663,8 @@ msgstr "Empezar"
 msgid "Check for updates"
 msgstr "Buscar actualizaciones"
 
-msgid "Asks GitHub once a day"
-msgstr "Pregunta a GitHub una vez al día"
+msgid "Daily: new versions and withdrawn extensions"
+msgstr "A diario: versiones nuevas y extensiones retiradas"
 
 msgid "Downloading…"
 msgstr "Descargando…"

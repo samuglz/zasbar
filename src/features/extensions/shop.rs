@@ -192,7 +192,7 @@ impl Feature for Shop {
         if url.starts_with("https://github.com/") {
             Link::Open
         } else if super::protocol::is_web(url) {
-            Link::Ask(tr("Open {}?").replace("{}", &url.chars().take(100).collect::<String>()))
+            Link::Ask(tr("Open {}?").replace("{}", &super::feature::site(url)))
         } else {
             Link::Ignore
         }

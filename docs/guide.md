@@ -239,4 +239,7 @@ Once a day Zasbar asks GitHub whether there is a newer version and shows it in t
 corner; nothing is installed unless you confirm. **Check for Updates** asks at once. After
 updating, Zasbar opens by itself to tell you it is ready.
 
+The same daily check turns off any extension that has been withdrawn from the store. With **Check
+for updates** off in Settings, that only happens when you open the **Extension Store**.
+
 ![A new version in the lower left corner](images/updates.png)
