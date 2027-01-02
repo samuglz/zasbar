@@ -112,6 +112,28 @@ unsafe fn window_id(window: HWND) -> Option<String> {
     id.filter(|id| !id.is_empty())
 }
 
+/// Devuelve si la ha minimizado ahora: no si ya lo estaba o si Windows no deja.
+pub fn minimize(hwnd: isize) -> bool {
+    let window = HWND(hwnd as _);
+    unsafe {
+        if IsIconic(window).as_bool() {
+            return false;
+        }
+        let _ = ShowWindow(window, SW_SHOWMINNOACTIVE);
+        IsIconic(window).as_bool()
+    }
+}
+
+/// La devuelve a como estaba; si ya no está minimizada, no la toca.
+pub fn restore(hwnd: isize) {
+    let window = HWND(hwnd as _);
+    unsafe {
+        if IsIconic(window).as_bool() {
+            let _ = ShowWindow(window, SW_RESTORE);
+        }
+    }
+}
+
 /// La trae delante de las demás, restaurándola si estaba minimizada.
 pub fn raise(hwnd: isize) {
     let window = HWND(hwnd as _);

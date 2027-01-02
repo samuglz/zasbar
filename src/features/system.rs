@@ -2,7 +2,11 @@
 //! bloquear, suspender, vaciar la papelera, volumen, tema, escritorio, reproducción y sesión.
 
 use super::{i18n::tr, Notice};
-use crate::platform::{appearance, audio, bin, keyboard, power, shell};
+use crate::platform::{appearance, arrange, audio, bin, keyboard, power, shell};
+use std::sync::Mutex;
+
+/// Las que minimizó «Mostrar escritorio», de delante a atrás.
+static HIDDEN: Mutex<Vec<isize>> = Mutex::new(Vec::new());
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Action {
@@ -118,7 +122,7 @@ impl Action {
             Action::PlayPause => return tap(keyboard::PLAY_PAUSE, 1),
             Action::NextTrack => return tap(keyboard::NEXT_TRACK, 1),
             Action::PreviousTrack => return tap(keyboard::PREVIOUS_TRACK, 1),
-            Action::ShowDesktop => return self.failed(shell::show_desktop()),
+            Action::ShowDesktop => return show_desktop(),
             Action::OpenBin => return self.failed(shell::open_recycle_bin()),
             Action::DarkMode => match appearance::toggle_theme() {
                 Some(true) => self.result(true, tr("Light theme"), ""),
@@ -156,6 +160,24 @@ impl Action {
         } else {
             Notice { glyph: '\u{E783}', text: failed }
         }
+    }
+}
+
+/// Lo hace Zasbar: ni `Win+D` ni la orden de Explorer están disponibles en todos los equipos.
+fn show_desktop() -> Option<Notice> {
+    let open: Vec<isize> = arrange::list().into_iter().map(|w| w.hwnd).collect();
+    toggle(&open, &mut HIDDEN.lock().unwrap(), arrange::minimize, arrange::restore);
+    None
+}
+
+/// Minimiza las abiertas y las apunta; si no quedaba ninguna por minimizar, devuelve las apuntadas.
+/// `minimize` dice si esa ventana se ha minimizado ahora.
+fn toggle(open: &[isize], hidden: &mut Vec<isize>, minimize: impl Fn(isize) -> bool, restore: impl Fn(isize)) {
+    let done: Vec<isize> = open.iter().copied().filter(|&w| minimize(w)).collect();
+    if done.is_empty() {
+        hidden.drain(..).rev().for_each(restore);
+    } else {
+        *hidden = done;
     }
 }
 
@@ -225,6 +247,32 @@ mod tests {
         assert_eq!(Action::EXTRA[0], Action::VolumeUp);
         assert!(Action::SignOut.is_power() && Action::SignOut.question().is_some_and(|q| q.danger));
         assert!(Action::EXTRA.iter().all(|a| *a == Action::SignOut || (!a.is_power() && a.question().is_none())));
+    }
+
+    #[test]
+    fn el_escritorio_minimiza_y_la_segunda_vez_lo_devuelve() {
+        // Sin tocar ventanas de verdad: la 9 es de administrador y no se deja.
+        let minimized = std::cell::RefCell::new(vec![3]);
+        let restored = std::cell::RefCell::new(Vec::new());
+        let mut hidden = Vec::new();
+        let mut run = |open: &[isize]| {
+            toggle(open, &mut hidden, |w| {
+                let takes = w != 9 && !minimized.borrow().contains(&w);
+                if takes {
+                    minimized.borrow_mut().push(w);
+                }
+                takes
+            }, |w| {
+                minimized.borrow_mut().retain(|m| *m != w);
+                restored.borrow_mut().push(w);
+            });
+        };
+        run(&[1, 9, 2, 3]);
+        assert_eq!(*minimized.borrow(), [3, 1, 2]);
+        run(&[1, 9, 2, 3]);
+        // De atrás adelante, para que queden apiladas como estaban; la que ya lo estaba, sigue.
+        assert_eq!(*restored.borrow(), [2, 1]);
+        assert_eq!(*minimized.borrow(), [3]);
     }
 
     /// Sin ejecutar nada: ningún test llega a llamar a `shutdown`.
