@@ -1,4 +1,23 @@
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetKeyState};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, GetKeyState, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VIRTUAL_KEY,
+};
+
+// Las teclas multimedia.
+pub const NEXT_TRACK: u16 = 0xB0;
+pub const PREVIOUS_TRACK: u16 = 0xB1;
+pub const PLAY_PAUSE: u16 = 0xB3;
+pub const VOLUME_DOWN: u16 = 0xAE;
+pub const VOLUME_UP: u16 = 0xAF;
+
+/// Pulsa y suelta una tecla multimedia.
+pub fn tap(key: u16) {
+    let event = |flags| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(key), dwFlags: flags, ..Default::default() } },
+    };
+    let inputs = [event(KEYEVENTF_EXTENDEDKEY), event(KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP)];
+    unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
+}
 
 /// Ctrl, Alt, Shift y Win: cuáles no están pulsadas físicamente ahora mismo.
 pub fn modifiers_up() -> [bool; 4] {

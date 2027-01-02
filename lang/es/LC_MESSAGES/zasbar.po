@@ -1325,3 +1325,57 @@ msgstr "Tono"
 
 msgid "Opacity"
 msgstr "Opacidad"
+
+msgid "Volume Up"
+msgstr "Subir volumen"
+
+msgid "Volume Down"
+msgstr "Bajar volumen"
+
+msgid "Toggle Dark Mode"
+msgstr "Cambiar tema claro u oscuro"
+
+msgid "Sign Out"
+msgstr "Cerrar sesión"
+
+msgid "Show Desktop"
+msgstr "Mostrar escritorio"
+
+msgid "Play or Pause"
+msgstr "Reproducir o pausar"
+
+msgid "Next Track"
+msgstr "Canción siguiente"
+
+msgid "Previous Track"
+msgstr "Canción anterior"
+
+msgid "Open Recycle Bin"
+msgstr "Abrir la papelera"
+
+msgid "Sign out?"
+msgstr "¿Cerrar sesión?"
+
+msgid "Signing out…"
+msgstr "Cerrando sesión…"
+
+msgid "Could not sign out"
+msgstr "No se pudo cerrar la sesión"
+
+msgid "Light theme"
+msgstr "Tema claro"
+
+msgid "Dark theme"
+msgstr "Tema oscuro"
+
+msgid "Could not change the theme"
+msgstr "No se pudo cambiar el tema"
+
+msgid "Could not do it"
+msgstr "No se pudo hacer"
+
+msgid "Volume set"
+msgstr "Volumen cambiado"
+
+msgid "Set volume to {}%"
+msgstr "Poner el volumen al {}%"

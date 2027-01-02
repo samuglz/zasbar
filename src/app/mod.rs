@@ -1164,7 +1164,11 @@ fn connect_shortcuts(ui: &Ui, services: &settings::Services, launcher: Arc<dyn F
             show(ui, main.clone());
             ask(ui, action, true);
         }
-        Target::System(action) => notify(ui, action.perform()),
+        Target::System(action) => {
+            if let Some(notice) = action.perform() {
+                notify(ui, notice);
+            }
+        }
     };
 
     // Combinaciones con la tecla Windows.
@@ -1255,7 +1259,9 @@ fn connect_dialogs(ui: &Ui) {
         }
         let Some(action) = Action::ALL.into_iter().find(|a| a.name() == name.as_str()) else { return };
         hide(&ui);
-        notify(&ui, action.perform());
+        if let Some(notice) = action.perform() {
+            notify(&ui, notice);
+        }
     });
 
     let weak = ui.as_weak();

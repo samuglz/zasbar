@@ -1,6 +1,6 @@
 use super::{
     actions::{self, action, MenuAction}, marks::Marks, usage::Usage,
-    apps::Apps, layouts::Layouts, calculator::Calculator, clipboard::Clipboard, emoji::Emojis, files::Files, i18n::{every, tr}, magnifier, matching::Query, pages, picker, settings::Settings, system::Action, todo::Todo, Feature, Hint, Item, Outcome,
+    apps::Apps, layouts::Layouts, calculator::Calculator, clipboard::Clipboard, emoji::Emojis, files::Files, i18n::{every, tr}, magnifier, matching::Query, pages, picker, settings::Settings, system::{self, Action}, todo::Todo, Feature, Hint, Item, Outcome,
 };
 use super::tiler;
 use super::extensions::{shop::Shop, CommandRow, Extensions, PREFIX as EXTENSION};
@@ -27,6 +27,7 @@ const INDEXING: &str = ">indexando";
 const EMOJIS: &str = "Emoji & Symbols";
 const EMOJIS_ID: &str = ">emojis";
 const SYSTEM: &str = ">sistema";
+const VOLUME: &str = ">volumen:";
 const TODO: &str = "Todo List";
 const TODO_ID: &str = ">tareas";
 const WINDOWS: &str = "Window Management";
@@ -132,6 +133,10 @@ impl Feature for Launcher {
             if found {
                 head.push(command(format!("{SYSTEM}{n}"), tr(action.name()), action.glyph()));
             }
+        }
+        if let Some(level) = system::volume_of(query) {
+            let title = tr("Set volume to {}%").replace("{}", &level.to_string());
+            head.push(command(format!("{VOLUME}{level}"), &title, '\u{E767}'));
         }
         if query.trim().chars().count() >= 2 {
             let typed = Query::new(query);
@@ -287,9 +292,11 @@ impl Feature for Launcher {
         } else if let Some(n) = id.strip_prefix(SYSTEM) {
             match n.parse().ok().and_then(|n: usize| Action::ALL.get(n).copied()) {
                 Some(action) if action.question().is_some() => Outcome::Confirm(action),
-                Some(action) => Outcome::Notify(action.perform()),
+                Some(action) => action.perform().map_or(Outcome::Close, Outcome::Notify),
                 None => Outcome::Stay,
             }
+        } else if let Some(level) = id.strip_prefix(VOLUME).and_then(|n| n.parse().ok()) {
+            Outcome::Notify(system::set_volume(level))
         } else if let Some(page) = windows_page(id) {
             if pages::open(page) {
                 Outcome::Close
