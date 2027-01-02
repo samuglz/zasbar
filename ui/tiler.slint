@@ -128,7 +128,7 @@ export component TilerPanel inherits Rectangle {
         x: 12px;
         y: 302px;
         width: parent.width - 24px;
-        height: 88px;
+        height: 128px;
 
         property <int> from-column: clamp(floor(touch.pressed-x / (self.width / Tiler.columns)), 0, Tiler.columns - 1);
         property <int> from-row: clamp(floor(touch.pressed-y / (self.height / Tiler.rows)), 0, Tiler.rows - 1);
