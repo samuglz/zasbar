@@ -166,7 +166,7 @@ no opacity).
 | **Volume Up**, **Volume Down** | Moves the volume by 10 |
 | `volume 30` | Sets the volume to that percentage |
 | **Toggle Dark Mode** | Switches Windows and its apps between light and dark |
-| **Show Desktop** | Minimizes everything; run it again to bring it back |
+| **Show Desktop** | Minimizes every window; run it again to bring them back |
 | **Play or Pause**, **Next Track**, **Previous Track** | Controls what is playing |
 | **Open Recycle Bin** | Opens it in Explorer |
 | **Sign Out** | After confirming |

@@ -131,11 +131,6 @@ pub fn run_installer(setup: &Path) -> bool {
     Command::new(setup).args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]).spawn().is_ok()
 }
 
-/// Lo mismo que el botón de la esquina de la barra de tareas.
-pub fn show_desktop() -> bool {
-    explorer().arg("shell:::{3080F90D-D7AD-11D9-BD98-0000947B0257}").spawn().is_ok()
-}
-
 pub fn open_recycle_bin() -> bool {
     explorer().arg("shell:RecycleBinFolder").spawn().is_ok()
 }
