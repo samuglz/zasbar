@@ -1,6 +1,6 @@
 use super::i18n::tr;
-use super::{actions::{self, MenuAction}, data_file, read_data, write_data, Feature, Hint, Item, Outcome};
-use crate::platform::clipboard;
+use super::{actions::{self, MenuAction}, data_file, read_bytes, write_data, Feature, Hint, Item, Outcome, SAVE_FAILED};
+use crate::platform::{clipboard, secret};
 use std::{
     path::PathBuf,
     sync::{
@@ -16,20 +16,43 @@ const MAX_BYTES: usize = 50_000;
 const MAX_TOTAL: usize = 2_000_000;
 const MAX_RESULTS: usize = 8;
 const TITLE_CHARS: usize = 90;
+/// Con lo que empieza el archivo cifrado. Uno sin cifrar, de antes, nunca empieza por NUL.
+const SEALED: &[u8] = b"\0zasbar1\n";
 
 /// Historial de texto, del más reciente al más antiguo.
 pub struct Clipboard {
     entries: Mutex<Vec<String>>,
-    // shortcut: se guarda sin cifrar en el perfil del usuario; cifrar con DPAPI si hace falta.
+    /// Cifrado en disco con la cuenta de Windows.
     file: Option<PathBuf>,
     seen: AtomicU32,
 }
 
 impl Clipboard {
     pub fn load() -> Self {
-        let (text, file) = read_data(data_file("portapapeles.dat"));
-        let entries = parse(&text);
-        Self { entries: Mutex::new(entries), file, seen: AtomicU32::new(0) }
+        Self::at(data_file("portapapeles.dat"))
+    }
+
+    fn at(path: Option<PathBuf>) -> Self {
+        let (bytes, mut file) = read_bytes(path);
+        let (text, plain) = match bytes.strip_prefix(SEALED) {
+            Some(sealed) => match secret::unprotect(sealed) {
+                Some(text) => (text, false),
+                None => {
+                    // Se aparta para no pisarlo; si no se puede, no se guarda encima.
+                    file = file.filter(|f| std::fs::rename(f, f.with_extension("bad")).is_ok());
+                    (Vec::new(), false)
+                }
+            },
+            None => (bytes, true),
+        };
+        let entries = parse(&String::from_utf8_lossy(&text));
+        let history = Self { entries: Mutex::new(entries), file, seen: AtomicU32::new(0) };
+        let entries = history.entries.lock().unwrap();
+        if plain && !entries.is_empty() {
+            history.save(&entries);
+        }
+        drop(entries);
+        history
     }
 
     /// Recoge lo último copiado. Llamar periódicamente.
@@ -60,8 +83,11 @@ impl Clipboard {
     }
 
     fn save(&self, entries: &[String]) {
-        if let Some(file) = &self.file {
-            write_data(file, &entries.join("\0"));
+        let Some(file) = &self.file else { return };
+        // Si no se puede cifrar no se escribe: nunca en claro.
+        match secret::protect(entries.join("\0").as_bytes()) {
+            Some(sealed) => write_data(file, [SEALED, &sealed].concat()),
+            None => SAVE_FAILED.store(true, Ordering::Relaxed),
         }
     }
 }
@@ -174,6 +200,28 @@ mod tests {
             add(&mut entries, n.to_string());
         }
         assert_eq!(entries.len(), MAX_ENTRIES);
+    }
+
+    #[test]
+    fn en_disco_va_cifrado() {
+        let dir = std::env::temp_dir().join(format!("zasbar-clip-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("portapapeles.dat");
+        let on_disk = || std::fs::read(&file).unwrap();
+        let readable = || on_disk().windows(7).any(|w| w == b"secreto");
+
+        // El de una versión anterior se cifra nada más leerlo, sin perder nada.
+        std::fs::write(&file, "secreto\0otro").unwrap();
+        assert_eq!(*Clipboard::at(Some(file.clone())).entries.lock().unwrap(), ["secreto", "otro"]);
+        assert!(!readable());
+        assert_eq!(*Clipboard::at(Some(file.clone())).entries.lock().unwrap(), ["secreto", "otro"]);
+
+        // El que no se puede descifrar se aparta, no se pisa.
+        let broken = [SEALED, b"basura"].concat();
+        std::fs::write(&file, &broken).unwrap();
+        assert!(Clipboard::at(Some(file.clone())).entries.lock().unwrap().is_empty());
+        assert_eq!(std::fs::read(file.with_extension("bad")).unwrap(), broken);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

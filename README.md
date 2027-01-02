@@ -83,8 +83,9 @@ You need [Rust](https://rustup.rs) with the Microsoft build tools (MSVC).
 cargo build --release
 ```
 
-The program is written to `target\release\zasbar.exe`. Data is stored in `%LOCALAPPDATA%\zasbar`,
-unencrypted, including the clipboard history.
+The program is written to `target\release\zasbar.exe`. Data is stored in `%LOCALAPPDATA%\zasbar`.
+The clipboard history and the passwords and sessions of extensions are encrypted for your Windows
+account; the rest is plain text.
 
 ## Distribute
 
