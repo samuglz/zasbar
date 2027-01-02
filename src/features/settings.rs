@@ -121,8 +121,10 @@ impl Default for Values {
 
 /// Rejillas que se pueden elegir, en columnas y filas, de menos a más casillas.
 /// Entre dos con las mismas, primero la que ya existía: ver `grid`.
-pub const GRIDS: [(u8, u8); 15] =
-    [(2, 2), (3, 2), (4, 2), (3, 3), (4, 3), (4, 4), (6, 3), (6, 4), (8, 4), (9, 4), (6, 6), (12, 4), (8, 6), (8, 8), (12, 6)];
+pub const GRIDS: [(u8, u8); 18] = [
+    (2, 2), (3, 2), (4, 2), (3, 3), (4, 3), (4, 4), (6, 3), (6, 4), (8, 4), (9, 4), (6, 6), (12, 4), (8, 6), (8, 8), (12, 6),
+    (12, 8), (16, 8), (16, 10),
+];
 
 /// La guardada como «6x6». Las versiones anteriores guardaban solo el número de casillas.
 fn grid(value: &str) -> Option<(u8, u8)> {
@@ -339,6 +341,7 @@ mod tests {
         assert_eq!(parse("casillas_ventanas=36").tiler_grid, (9, 4));
         assert_eq!(parse("casillas_ventanas=48").tiler_grid, (12, 4));
         assert_eq!(parse("casillas_ventanas=8x8").tiler_grid, (8, 8));
+        assert_eq!(parse("casillas_ventanas=16x10").tiler_grid, (16, 10));
         assert_eq!(parse("casillas_ventanas=7").tiler_grid, (6, 4));
         assert_eq!(parse("casillas_ventanas=5x5").tiler_grid, (6, 4));
         assert_eq!(parse("aumentos_lupa=9").magnifier_zoom, 2);
