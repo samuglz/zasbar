@@ -87,7 +87,7 @@ Spanish works too: `10 km a millas`, `hace 1 semana`, `32% de 5`.
 | `Ctrl+K` | All the actions |
 
 Press the same letter again to go through other sizes. You can also draw the window by dragging
-on the grid.
+on the grid, which goes from 2 × 2 up to 16 × 10 cells.
 
 The commands (Left Half, First Third, Next Screen and so on) can be typed in the launcher too,
 and so can the names of your saved positions and layouts. In **Settings → Windows** you choose the

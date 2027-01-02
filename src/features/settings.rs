@@ -43,8 +43,8 @@ pub struct Values {
     pub todo_shortcut: String,
     /// Abre el panel de ventanas; puede estar vacío.
     pub tiler_shortcut: String,
-    /// Casillas de la rejilla para dibujar una ventana: una de GRIDS.
-    pub tiler_cells: u8,
+    /// Columnas y filas de la rejilla para dibujar una ventana: una de GRIDS.
+    pub tiler_grid: (u8, u8),
     /// Que el selector de ventanas del panel ofrezca también las minimizadas.
     pub tiler_minimized: bool,
     /// Margen con la pantalla y entre ventanas, en puntos lógicos.
@@ -90,7 +90,7 @@ impl Default for Values {
             speakers_shortcut: String::new(),
             todo_shortcut: String::new(),
             tiler_shortcut: "Alt+Shift+W".into(),
-            tiler_cells: 24,
+            tiler_grid: (6, 4),
             tiler_minimized: false,
             screen_gap: 0,
             window_gap: 0,
@@ -119,13 +119,16 @@ impl Default for Values {
     }
 }
 
-/// Rejillas que se pueden elegir: casillas, columnas y filas. Con más de 48 ya no se atina.
-pub const GRIDS: [(u8, u8, u8); 11] =
-    [(4, 2, 2), (6, 3, 2), (8, 4, 2), (9, 3, 3), (12, 4, 3), (16, 4, 4), (18, 6, 3), (24, 6, 4), (32, 8, 4), (36, 9, 4), (48, 12, 4)];
+/// Rejillas que se pueden elegir, en columnas y filas, de menos a más casillas.
+/// Entre dos con las mismas, primero la que ya existía: ver `grid`.
+pub const GRIDS: [(u8, u8); 18] = [
+    (2, 2), (3, 2), (4, 2), (3, 3), (4, 3), (4, 4), (6, 3), (6, 4), (8, 4), (9, 4), (6, 6), (12, 4), (8, 6), (8, 8), (12, 6),
+    (12, 8), (16, 8), (16, 10),
+];
 
-/// Columnas y filas para ese número de casillas, si es uno de los de `GRIDS`.
-pub fn grid_of(cells: u8) -> Option<(u8, u8)> {
-    GRIDS.iter().find(|(n, ..)| *n == cells).map(|&(_, columns, rows)| (columns, rows))
+/// La guardada como «6x6». Las versiones anteriores guardaban solo el número de casillas.
+fn grid(value: &str) -> Option<(u8, u8)> {
+    GRIDS.into_iter().find(|&(columns, rows)| value == format!("{columns}x{rows}") || value.parse() == Ok(columns * rows))
 }
 
 /// Por defecto solo vive en memoria; `load` lo conserva entre arranques.
@@ -192,7 +195,7 @@ fn parse(text: &str) -> Values {
             "atajo_ventanas" => values.tiler_shortcut = value.into(),
             "margen_pantalla" => values.screen_gap = value.parse().unwrap_or(0).min(32),
             "margen_ventanas" => values.window_gap = value.parse().unwrap_or(0).min(32),
-            "casillas_ventanas" => values.tiler_cells = value.parse().ok().filter(|&n| grid_of(n).is_some()).unwrap_or(24),
+            "casillas_ventanas" => values.tiler_grid = grid(value).unwrap_or((6, 4)),
             "ventanas_minimizadas" => values.tiler_minimized = value == "si",
             "atajo_apagar" => values.shutdown_shortcut = value.into(),
             "atajo_reiniciar" => values.restart_shortcut = value.into(),
@@ -234,7 +237,7 @@ pub fn pixels(text: &str) -> Option<f64> {
 fn serialize(values: &Values) -> String {
     let yes = |on| if on { "si" } else { "no" };
     format!(
-        "atajo_abrir={}\natajo_portapapeles={}\ncalculadora={}\narchivos={}\nguardar_portapapeles={}\nocultos={}\natajo_emojis={}\ncolumnas_emojis={}\ntono_emojis={}\nidioma={}\npx_por_rem={}\natajo_micro={}\natajo_altavoces={}\natajo_tareas={}\ntema={}\nmonitor={}\natajo_apagar={}\natajo_reiniciar={}\natajo_hibernar={}\ncompacto={}\natajo_ventanas={}\ncasillas_ventanas={}\nmargen_pantalla={}\nmargen_ventanas={}\nbuscar_actualizaciones={}\nventanas_minimizadas={}\natajo_lupa={}\naumentos_lupa={}\natajo_bloquear={}\natajo_suspender={}\natajo_papelera={}\npaginas_windows={}\natajo_color={}\natajo_selector={}\n{}{}",
+        "atajo_abrir={}\natajo_portapapeles={}\ncalculadora={}\narchivos={}\nguardar_portapapeles={}\nocultos={}\natajo_emojis={}\ncolumnas_emojis={}\ntono_emojis={}\nidioma={}\npx_por_rem={}\natajo_micro={}\natajo_altavoces={}\natajo_tareas={}\ntema={}\nmonitor={}\natajo_apagar={}\natajo_reiniciar={}\natajo_hibernar={}\ncompacto={}\natajo_ventanas={}\ncasillas_ventanas={}x{}\nmargen_pantalla={}\nmargen_ventanas={}\nbuscar_actualizaciones={}\nventanas_minimizadas={}\natajo_lupa={}\naumentos_lupa={}\natajo_bloquear={}\natajo_suspender={}\natajo_papelera={}\npaginas_windows={}\natajo_color={}\natajo_selector={}\n{}{}",
         values.open_shortcut,
         values.clipboard_shortcut,
         yes(values.calculator),
@@ -256,7 +259,8 @@ fn serialize(values: &Values) -> String {
         values.hibernate_shortcut,
         yes(values.compact),
         values.tiler_shortcut,
-        values.tiler_cells,
+        values.tiler_grid.0,
+        values.tiler_grid.1,
         values.screen_gap,
         values.window_gap,
         yes(values.check_updates),
@@ -311,7 +315,7 @@ mod tests {
             speakers_shortcut: "Ctrl+Alt+M".into(),
             todo_shortcut: "Alt+Shift+T".into(),
             tiler_shortcut: String::new(),
-            tiler_cells: 48,
+            tiler_grid: (6, 6),
             tiler_minimized: true,
             screen_gap: 8,
             window_gap: 4,
@@ -333,8 +337,13 @@ mod tests {
             check_updates: false,
         };
         assert_eq!(parse(&serialize(&values)), values);
-        assert!(GRIDS.iter().all(|&(n, columns, rows)| n == columns * rows));
-        assert_eq!(parse("casillas_ventanas=7").tiler_cells, 24);
+        // Lo que guardaban las versiones anteriores: el número de casillas.
+        assert_eq!(parse("casillas_ventanas=36").tiler_grid, (9, 4));
+        assert_eq!(parse("casillas_ventanas=48").tiler_grid, (12, 4));
+        assert_eq!(parse("casillas_ventanas=8x8").tiler_grid, (8, 8));
+        assert_eq!(parse("casillas_ventanas=16x10").tiler_grid, (16, 10));
+        assert_eq!(parse("casillas_ventanas=7").tiler_grid, (6, 4));
+        assert_eq!(parse("casillas_ventanas=5x5").tiler_grid, (6, 4));
         assert_eq!(parse("aumentos_lupa=9").magnifier_zoom, 2);
         assert_eq!(parse("basura\natajo_abrir=\n"), Values::default());
     }

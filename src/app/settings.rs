@@ -139,9 +139,9 @@ fn load(ui: &Ui, services: &Services) {
     state.set_microphone_shortcut(readable(&values.microphone_shortcut));
     state.set_speakers_shortcut(readable(&values.speakers_shortcut));
     state.set_todo_shortcut(readable(&values.todo_shortcut));
-    let grids: Vec<SharedString> = GRIDS.iter().map(|(n, columns, rows)| format!("{n}  ({columns} × {rows})").into()).collect();
+    let grids: Vec<SharedString> = GRIDS.iter().map(|(columns, rows)| format!("{}  ({columns} × {rows})", columns * rows).into()).collect();
     state.set_grids(ModelRc::new(VecModel::from(grids)));
-    state.set_grid(GRIDS.iter().position(|g| g.0 == values.tiler_cells).unwrap_or(0) as i32);
+    state.set_grid(GRIDS.iter().position(|&g| g == values.tiler_grid).unwrap_or(0) as i32);
     state.set_tiler_minimized(values.tiler_minimized);
     let gap_names: Vec<SharedString> = GAPS.iter().map(|&n| if n == 0 { tr("None").into() } else { format!("{n} px").into() }).collect();
     state.set_gaps(ModelRc::new(VecModel::from(gap_names)));
@@ -877,8 +877,8 @@ fn connect_windows(ui: &Ui, services: &Services) {
     let (weak, s) = (ui.as_weak(), services.clone());
     state.on_choose_grid(move |n| {
         let Some(ui) = weak.upgrade() else { return };
-        let Some(&(cells, ..)) = GRIDS.get(n as usize) else { return };
-        s.settings.update(|v| v.tiler_cells = cells);
+        let Some(&grid) = GRIDS.get(n as usize) else { return };
+        s.settings.update(|v| v.tiler_grid = grid);
         ui.invoke_focus_keys();
         load(&ui, &s);
     });

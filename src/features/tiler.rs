@@ -217,6 +217,11 @@ pub fn drawn(from: (i32, i32), to: (i32, i32), columns: i32, rows: i32, area: &A
     rect(part, area, gaps)
 }
 
+/// Si la ventana se ha quedado mayor que lo pedido: cada programa fija su tamaño mínimo.
+pub fn too_big(asked: Rect, got: Rect) -> bool {
+    got.width > asked.width + 4 || got.height > asked.height + 4
+}
+
 /// El mismo sitio, en proporción, en otro monitor.
 pub fn transfer(r: Rect, from: &Area, to: &Area) -> Rect {
     let part = fraction(r, from).map(f64::from);
@@ -294,6 +299,10 @@ mod tests {
         assert_eq!(target("shrink", full(&AREA), &AREA, NONE).unwrap(), r(60, 40, 1080, 720));
         assert_eq!(target("nada", full(&AREA), &AREA, NONE), None);
         assert_eq!(drawn((3, 1), (1, 0), 6, 4, &AREA, NONE), r(200, 0, 600, 400));
+        // La ventana con ancho o alto mínimos se queda mayor que lo pedido; un píxel de redondeo, no.
+        assert!(too_big(r(0, 0, 120, 800), r(0, 0, 600, 800)));
+        assert!(too_big(r(0, 0, 600, 100), r(0, 0, 600, 300)));
+        assert!(!too_big(r(0, 0, 600, 400), r(0, 0, 601, 399)));
         let other = Area { left: -1920, width: 1920, height: 1040, ..AREA };
         assert_eq!(transfer(r(600, 0, 600, 800), &AREA, &other), r(-960, 0, 960, 1040));
     }

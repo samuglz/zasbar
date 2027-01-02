@@ -2,7 +2,7 @@
 
 use super::{fill_menu, hwnd, notify, view, Actions, Dialog, TileCell, Tiler, Ui, View};
 use crate::{
-    features::{actions::action, i18n::tr, layouts::{self, Saved, Spot}, settings::{grid_of, Values, GRIDS}, tiler, Notice},
+    features::{actions::action, i18n::tr, layouts::{self, Saved, Spot}, settings::{Values, GRIDS}, tiler, Notice},
     platform::{arrange::{self, Snapshot}, screen::{self, Area, Screen}, window},
 };
 use crate::platform::shell;
@@ -44,21 +44,19 @@ pub fn open(ui: &Ui) {
 /// La rejilla elegida y las que se pueden elegir.
 fn show_grid(ui: &Ui) {
     let state = ui.global::<Tiler>();
-    let cells = settings().tiler_cells;
-    let names: Vec<SharedString> = GRIDS.iter().map(|(_, columns, rows)| format!("{columns} × {rows}").into()).collect();
+    let grid = settings().tiler_grid;
+    let names: Vec<SharedString> = GRIDS.iter().map(|(columns, rows)| format!("{columns} × {rows}").into()).collect();
     state.set_grids(ModelRc::new(VecModel::from(names)));
-    state.set_grid(GRIDS.iter().position(|g| g.0 == cells).unwrap_or(0) as i32);
-    if let Some((columns, rows)) = grid_of(cells) {
-        state.set_columns(columns.into());
-        state.set_rows(rows.into());
-    }
+    state.set_grid(GRIDS.iter().position(|&g| g == grid).unwrap_or(0) as i32);
+    state.set_columns(grid.0.into());
+    state.set_rows(grid.1.into());
 }
 
 /// Se guarda como si se eligiera en la configuración.
 pub fn choose_grid(ui: &Ui, n: i32) {
-    let Some(&(cells, ..)) = GRIDS.get(n as usize) else { return };
+    let Some(&grid) = GRIDS.get(n as usize) else { return };
     if let Some(services) = view().settings.borrow().as_ref() {
-        services.settings.update(|v| v.tiler_cells = cells);
+        services.settings.update(|v| v.tiler_grid = grid);
     }
     show_grid(ui);
 }
@@ -246,10 +244,18 @@ pub fn press(ui: &Ui, key: &str) {
 pub fn draw(ui: &Ui, from: (i32, i32), to: (i32, i32)) {
     let target = view().previous.get();
     let state = ui.global::<Tiler>();
+    let mut asked = None;
     let done = change(target, |_, area| {
-        arrange::place(target, tiler::drawn(from, to, state.get_columns(), state.get_rows(), area, gaps(area)))
+        let to = tiler::drawn(from, to, state.get_columns(), state.get_rows(), area, gaps(area));
+        asked = Some(to);
+        arrange::place(target, to)
     });
+    let small = done.is_ok()
+        && asked.zip(arrange::snapshot(target)).is_some_and(|(asked, now)| tiler::too_big(asked, now.frame));
     refresh(ui, done);
+    if small {
+        state.set_message(tr("This window cannot be made that small").into());
+    }
 }
 
 /// Un comando lanzado desde el buscador o con su atajo, sin panel.
