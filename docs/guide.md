@@ -163,10 +163,17 @@ no opacity).
 | **Toggle Microphone Mute**, **Toggle Speaker Mute** | Mutes or unmutes |
 | **Lock** | Locks the session |
 | **Sleep** | Suspends the computer, at once |
+| **Volume Up**, **Volume Down** | Moves the volume by 10 |
+| `volume 30` | Sets the volume to that percentage |
+| **Toggle Dark Mode** | Switches Windows and its apps between light and dark |
+| **Show Desktop** | Minimizes everything; run it again to bring it back |
+| **Play or Pause**, **Next Track**, **Previous Track** | Controls what is playing |
+| **Open Recycle Bin** | Opens it in Explorer |
+| **Sign Out** | After confirming |
 | **Empty Recycle Bin** | Deletes its files for good, after confirming |
 | **Shut Down**, **Restart**, **Hibernate** | After confirming |
 
-Lock, Sleep, Shut Down, Restart and Hibernate appear when you start typing their name. You can give
+Lock, Sleep, Sign Out, Shut Down, Restart and Hibernate appear when you start typing their name. You can give
 any of them a shortcut in **Settings → System Actions**.
 
 ![Confirmation before restarting](images/system.png)

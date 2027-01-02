@@ -139,6 +139,8 @@ export global SettingsState {
     in property <Shortcut> lock-shortcut;
     in property <Shortcut> sleep-shortcut;
     in property <Shortcut> bin-shortcut;
+    // Las acciones que no tienen fila propia.
+    in property <[WindowCommand]> system-commands;
     in property <Shortcut> picker-shortcut;
     in property <Shortcut> colors-shortcut;
     in property <int> emoji-columns;
@@ -485,6 +487,11 @@ export component SettingsPage inherits Rectangle {
                             note: @tr("Asks for confirmation. Backspace while recording removes it");
                             shortcut: SettingsState.bin-shortcut;
                             target: 14;
+                        }
+                        for command[i] in SettingsState.system-commands: ShortcutRow {
+                            title: command.name;
+                            shortcut: command.shortcut;
+                            target: 50 + i;
                         }
                     }
 

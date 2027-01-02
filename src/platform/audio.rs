@@ -23,6 +23,15 @@ fn endpoints(microphone: bool) -> windows::core::Result<Vec<IAudioEndpointVolume
     }
 }
 
+/// Pone el volumen de los altavoces, de 0 a 1; subirlo quita el silencio.
+pub fn set_volume(level: f32) -> bool {
+    let Ok(all) = endpoints(false) else { return false };
+    all.iter().all(|device| unsafe {
+        (level == 0.0 || device.SetMute(false, std::ptr::null()).is_ok())
+            && device.SetMasterVolumeLevelScalar(level, std::ptr::null()).is_ok()
+    })
+}
+
 /// Cambia el silencio y devuelve cómo ha quedado según Windows; `None` si no hay dispositivo.
 pub fn toggle_mute(microphone: bool) -> Option<bool> {
     let all = endpoints(microphone).ok()?;

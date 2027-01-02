@@ -27,7 +27,8 @@ shortcut without wasting memory or depending on external programs.
 - To-do list
 - Connector for [Claude Code](https://samuglz.github.io/zasbar/docs/guide/claude-code/): arrange windows, open apps and files, manage tasks
 - Mute the microphone and the speakers
-- Lock, sleep and empty the recycle bin
+- Lock, sleep, sign out and empty the recycle bin
+- Volume, dark mode, show desktop and media controls
 - Open 30 pages of Windows Settings by name
 - Shut down, restart and hibernate, with confirmation
 - Expanded or compact mode, light or dark theme, multiple screens, English and Spanish

@@ -174,6 +174,11 @@ fn load(ui: &Ui, services: &Services) {
     state.set_bin_shortcut(readable(&values.bin_shortcut));
     state.set_picker_shortcut(readable(&values.picker_shortcut));
     state.set_colors_shortcut(readable(&values.colors_shortcut));
+    let actions: Vec<WindowCommand> = Action::EXTRA
+        .iter()
+        .map(|a| WindowCommand { name: tr(a.name()).into(), shortcut: readable(values.system_shortcuts.get(a.name()).map_or("", String::as_str)) })
+        .collect();
+    state.set_system_commands(ModelRc::new(VecModel::from(actions)));
     state.set_emoji_columns(values.emoji_columns.into());
     state.set_emoji_tone(values.emoji_tone.into());
     state.set_magnifier_shortcut(readable(&values.magnifier_shortcut));
@@ -402,7 +407,10 @@ const FIXED: [Target; 16] = [
     Target::Colors,
 ];
 
-/// El atajo que se graba con ese número: los fijos; desde FIRST_COMMAND, cada comando de
+/// Desde este número, cada acción de `Action::EXTRA`.
+const FIRST_EXTRA: i32 = 50;
+
+/// El atajo que se graba con ese número: los fijos; las acciones; desde FIRST_COMMAND, cada comando de
 /// ventanas; desde FIRST_SAVED, cada posición guardada.
 fn target_of(n: i32) -> Option<Target> {
     let index = |first: i32| usize::try_from(n - first).ok();
@@ -410,6 +418,8 @@ fn target_of(n: i32) -> Option<Target> {
         index(FIRST_SAVED).map(Target::Saved)
     } else if n >= FIRST_COMMAND {
         COMMANDS.get(index(FIRST_COMMAND)?).map(|c| Target::Window(c.id))
+    } else if n >= FIRST_EXTRA {
+        Action::EXTRA.get(index(FIRST_EXTRA)?).map(|a| Target::System(*a))
     } else {
         FIXED.get(index(1)?).copied()
     }
@@ -417,7 +427,7 @@ fn target_of(n: i32) -> Option<Target> {
 
 fn all_targets() -> impl Iterator<Item = Target> {
     let saved = view().layouts.borrow().all().len();
-    FIXED.into_iter().chain(COMMANDS.iter().map(|c| Target::Window(c.id))).chain((0..saved).map(Target::Saved))
+    FIXED.into_iter().chain(Action::EXTRA.iter().map(|a| Target::System(*a))).chain(COMMANDS.iter().map(|c| Target::Window(c.id))).chain((0..saved).map(Target::Saved))
 }
 
 /// Dónde se guarda el atajo de cada cosa.
@@ -439,6 +449,7 @@ fn slot(values: &mut Values, target: Target) -> &mut String {
         Target::System(Action::Lock) => &mut values.lock_shortcut,
         Target::System(Action::Sleep) => &mut values.sleep_shortcut,
         Target::System(Action::EmptyBin) => &mut values.bin_shortcut,
+        Target::System(action) => values.system_shortcuts.entry(action.name().into()).or_default(),
         Target::Window(id) => values.window_shortcuts.entry(id.into()).or_default(),
         Target::Saved(n) => values.window_shortcuts.entry(saved_key(n).unwrap_or_default()).or_default(),
     }
