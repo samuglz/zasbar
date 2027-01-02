@@ -244,10 +244,18 @@ pub fn press(ui: &Ui, key: &str) {
 pub fn draw(ui: &Ui, from: (i32, i32), to: (i32, i32)) {
     let target = view().previous.get();
     let state = ui.global::<Tiler>();
+    let mut asked = None;
     let done = change(target, |_, area| {
-        arrange::place(target, tiler::drawn(from, to, state.get_columns(), state.get_rows(), area, gaps(area)))
+        let to = tiler::drawn(from, to, state.get_columns(), state.get_rows(), area, gaps(area));
+        asked = Some(to);
+        arrange::place(target, to)
     });
+    let small = done.is_ok()
+        && asked.zip(arrange::snapshot(target)).is_some_and(|(asked, now)| tiler::too_big(asked, now.frame));
     refresh(ui, done);
+    if small {
+        state.set_message(tr("This window cannot be made that small").into());
+    }
 }
 
 /// Un comando lanzado desde el buscador o con su atajo, sin panel.
